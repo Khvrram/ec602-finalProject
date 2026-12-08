@@ -1,4 +1,6 @@
 .venv/
+.trial-venv/
+locked-requirements.txt
 *.egg-info/
 __pycache__/
 *.py[cod]

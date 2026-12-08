@@ -1,8 +1,9 @@
 # Google Calendar setup and use
 
 The interactive app uses its own Google Desktop OAuth authorization. It works
-independently of chat connectors. Windows and macOS are supported; use Python
-3.14 and `uv sync --locked`, then `uv run --locked syllabus-calendar`.
+independently of chat connectors. Windows and macOS are the target platforms;
+follow [installation](installation.md) with Python 3.13, then run
+`uv sync --locked` and `uv run --locked syllabus-calendar`.
 
 ## Connect
 

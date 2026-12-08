@@ -1,5 +1,7 @@
 """Validated, immutable records and calendar-independent state transitions."""
 
+from __future__ import annotations
+
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 import hashlib

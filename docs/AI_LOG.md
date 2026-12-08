@@ -112,3 +112,19 @@ and the production adapter performed the writes. Test data, account identifiers,
 tokens and raw transcripts stay outside Git. The final observations, separate
 second-pass review and validation results are in [sprint3-review.md](sprint3-review.md).
 This is agent-assisted implementation and review, not an independent human review.
+
+## Sprint 4 validation and trial preparation
+
+Codex added installed-package/real-OCR validation, a Windows/ARM Mac/Intel Mac CI
+matrix, Python 3.13 compatibility and an Intel-specific OCR runtime dependency.
+It rejected an older cryptography wheel with known advisories and kept the
+current source build with documented Intel prerequisites. It extended acceptance
+of the three supplied PDFs through review, organization, reload and simulated
+Sync, and prepared an outside-student guide, synthetic input and blank result form.
+
+Codex also ran an isolated production Google trial using the supplied source
+labels and a synthetic no-syllabus item, including controlled reply loss after
+a successful write. Evidence and remaining gates are in [sprint4-review.md](sprint4-review.md).
+No Mac owner or outside student participated; their acceptance results remain
+unknown. Review is by the same agent in separate passes, not independent human
+or separate-agent review. Private inputs, account data and transcripts stay local.

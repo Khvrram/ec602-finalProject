@@ -1,0 +1,91 @@
+"""Probe the installed package; invoked with an isolated interpreter by verify_install."""
+
+from datetime import UTC, datetime
+from importlib.metadata import version
+import os
+from pathlib import Path
+import platform
+import subprocess
+import sys
+import sysconfig
+
+from PIL import Image, ImageDraw, ImageFont
+
+import syllabus_app
+from syllabus_app.application import import_file, weekly_view
+from syllabus_app.domain import Course, confirm, revise
+from syllabus_app.google import GoogleConnection
+from syllabus_app.google_auth import default_client_path
+from syllabus_app.ics import export_calendar
+from syllabus_app.simulation import SimulatedProvider
+from syllabus_app.store import Store
+from syllabus_app.sync import execute, preview, select_target
+
+
+def main() -> int:
+    directory = Path(sys.argv[1])
+    directory.mkdir(parents=True)
+    assert syllabus_app.__file__ is not None
+    assert Path(syllabus_app.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
+    assert callable(GoogleConnection) and callable(default_client_path)
+    print(f"Platform: {platform.system()} {platform.release()} / {platform.machine()} / Python {platform.python_version()}")
+    print(f"OCR: rapidocr {version('rapidocr')}, onnxruntime {version('onnxruntime')}")
+
+    # A synthetic image-only PDF exercises PDFium, Pillow, actual models and ONNX.
+    source = directory / "scanned syllabus.pdf"
+    with Image.new("RGB", (1600, 450), "white") as scan:
+        ImageDraw.Draw(scan).text((70, 100), "Final exam December 15, 2026 at 15:00.", fill="black", font=ImageFont.load_default(size=44))
+        scan.save(source, "PDF", resolution=150)
+    store = Store(directory / "work.sqlite3")
+    provider = SimulatedProvider(directory / "simulation.sqlite3")
+    try:
+        course = Course.create("TRIAL Caf\u00e9", "Fall", 2026, "America/New_York")
+        store.add_course(course)
+        store.set_setting("course", course.id)
+        imported = import_file(store, course, source)
+        assert imported.page_ocr == (True,)
+        candidates = store.candidates(course.id)
+        assert len(candidates) == 1, candidates
+        item = candidates[0]
+        assert (item.kind, item.day, item.start) == ("exam", "2026-12-15", "15:00"), item
+        assert item.evidence[0].ocr and item.evidence[0].page == 1
+        store.decide_candidate(item, item)
+        draft = revise(item, important=True, tags=("trial",), reminder_minutes=5)
+        store.save_item(draft, item.revision)
+        approved = confirm(draft, course)
+        store.save_item(approved, draft.revision)
+        target = select_target(store, provider, "primary")
+        results = execute(store, provider, preview(store, provider))
+        assert len(results) == 1 and results[0].status == "success"
+        store.close()
+        store = Store(directory / "work.sqlite3")
+        assert store.item(item.id) == approved
+        assert not preview(store, provider).operations
+        mapping = store.mapping(item.id, target.key)
+        assert mapping is not None
+        remote = provider.get(target, mapping["remote_id"])
+        assert remote is not None and remote.payload["colorId"] == course.color
+        assert remote.payload["reminders"]["overrides"] == [{"method": "popup", "minutes": 5}]
+        now = datetime(2026, 12, 14, 12, tzinfo=UTC)
+        assert len(weekly_view(store, now, course.timezone).week) == 1
+        exported, count = export_calendar(store, now)
+        assert count == 1 and "BEGIN:VEVENT" in exported
+        print("PASS image-only PDF, expected deadline, review, storage, simulated sync, week and ICS")
+    finally:
+        provider.close()
+        store.close()
+    entrypoint = Path(sysconfig.get_path("scripts")) / ("syllabus-calendar.exe" if os.name == "nt" else "syllabus-calendar")
+    result = subprocess.run(
+        [str(entrypoint), "--simulate", "--data-dir", str(directory)],
+        input="4\nAmerica/New_York\n2026-12-15\nyes\nno\n8\n", text=True,
+        encoding="utf-8", capture_output=True, check=True,
+        env={**os.environ, "PYTHONUTF8": "1"},
+    )
+    assert "TRIAL Caf\u00e9" in result.stdout and "Final exam" in result.stdout
+    assert "Saved work is ready" in result.stdout and "Could not" not in result.stdout
+    print("PASS installed terminal entrypoint, Unicode/spaced paths and saved weekly review")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
