@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "syllabus-calendar"
 version = "0.1.0"
-description = "Read a syllabus, find dates, and save JSON."
+description = "Review, organize and save syllabus work in an interactive terminal."
 requires-python = ">=3.14"
 dependencies = [
     "pypdf",
@@ -21,6 +21,10 @@ dependencies = [
 
 [tool.setuptools]
 py-modules = ["syllabus_calendar"]
+packages = ["syllabus_app"]
+
+[project.scripts]
+syllabus-calendar = "syllabus_app.terminal:main"
 
 [dependency-groups]
 dev = ["pytest", "ty"]
@@ -32,4 +36,4 @@ addopts = "--strict-markers"
 
 [tool.ty.src]
 include = ["**/*.py"]
-exclude = ["output/**", "tmp/**", "local-inputs/**"]
+exclude = ["output/**", "tmp/**", "local-inputs/**", "build/**", "dist/**"]
