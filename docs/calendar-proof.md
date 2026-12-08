@@ -2,6 +2,8 @@
 
 Tracked in [#17](https://github.com/Khvrram/ec602-finalProject/issues/17). **Live proof is pending.** The user confirmed that app-owned credentials/authorization do not exist yet and requested setup instructions while the other Sprint 1 tickets are completed. No calendar events have been created, no notification has been observed, and no provider is marked verified.
 
+Implement the entire standalone proof client in Python, including Google OAuth and the Notion MCP transport/authorization. The same Python requirement applies to the production adapters and their tests.
+
 ## Prepare Google Calendar
 
 1. Select/create a Google Cloud project and enable the Calendar API.

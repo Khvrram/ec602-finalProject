@@ -1,6 +1,6 @@
 # Syllabus to Calendar
 
-An interactive terminal application is being built in [five GitHub sprints](https://github.com/Khvrram/ec602-finalProject/milestones).
+An interactive terminal application written entirely in Python is being built in [five GitHub sprints](https://github.com/Khvrram/ec602-finalProject/milestones).
 The current runnable program reads PDF/text, finds date mentions, and saves JSON.
 It uses local OCR for PDF pages without a text layer. Interactive review,
 persistent work, Google/Notion Calendar delivery and planning features are

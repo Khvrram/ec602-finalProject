@@ -25,3 +25,10 @@ were removed before the final passing run and commit.
 Review/testing evidence and remaining gates are recorded in
 [sprint1-review.md](sprint1-review.md) and the linked GitHub issues/PR. No feature
 is marked complete solely because generated code, a fixture or a document exists.
+
+## Python implementation requirement
+
+At the user's request, Codex made the Python-only implementation requirement
+explicit in the specification, review workflow, and calendar proof instructions.
+This documentation change also applies to future authorization clients and
+helper scripts; it adds no new application behavior.
