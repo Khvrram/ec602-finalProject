@@ -32,3 +32,11 @@ At the user's request, Codex made the Python-only implementation requirement
 explicit in the specification, review workflow, and calendar proof instructions.
 This documentation change also applies to future authorization clients and
 helper scripts; it adds no new application behavior.
+
+## Credential instructions and platform targets
+
+Codex expanded the account setup instructions from current Google/Notion
+documentation and recorded Windows/macOS as the only support targets. CI now
+targets Windows and Apple Silicon macOS. Lockfile review found that ONNX Runtime
+has no Intel macOS wheel; Intel compatibility remains open for final validation.
+The earlier Sprint 1 Windows/Ubuntu evidence remains historical evidence.

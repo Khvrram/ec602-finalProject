@@ -6,6 +6,8 @@ This is the target behavior for the finished application, tracked in [#1](https:
 
 All project-authored executable code must be Python. This covers the terminal interface, PDF/OCR processing, extraction, domain rules, persistence, Google and Notion authorization/clients, sync, reminders, tests, and helper/proof scripts. Calendar integrations must run from Python. Configuration and data use their standard formats, such as TOML, YAML, and JSON.
 
+Windows and macOS are the only supported platform targets. Use platform-appropriate user-data locations, paths, browser callbacks, and credential storage. Validate installation, OCR, terminal behavior, authorization, and reminders on both before final delivery. Current macOS CI uses Apple Silicon; Intel Mac installation remains an open compatibility gate because the locked ONNX Runtime package has no Intel macOS wheel.
+
 ## Student workflow
 
 1. Create/select a course; confirm its term/year and IANA time zone.
