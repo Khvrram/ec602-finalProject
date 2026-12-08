@@ -50,3 +50,30 @@ all input cases, Python, and Windows/macOS targets. Primary-calendar testing use
 recorded test event IDs plus app/run metadata; it does not modify unrelated work
 or calendar-wide settings. Both expected Google client files exist locally; only
 their existence was checked, not their contents or account authorization.
+
+## Standalone Google capability experiment
+
+Codex implemented the Python OAuth and controlled-event proof for #17, using
+current Google and OAuth-library documentation. Both Desktop files were then
+validated privately; the user completed Google's consent screen. The Windows
+experiment created/updated the two planned events, exercised partial-batch and
+lost-response recovery, and verified repeat operations against the same IDs.
+Human-visible colors, actual reminder receipt, and cleanup are recorded separately
+in [google-proof-review.md](google-proof-review.md), with no completion inferred
+from stored reminder settings alone.
+
+Review found an incorrect local-time duration calculation around the daylight-saving
+fold and an external-version check that was too permissive before cleanup. The
+implementation was corrected and regression tests added before live writes.
+Tests use fake services and synthetic credentials; actual refresh tokens remain
+in the native credential store. No secrets or raw account responses were logged
+or committed. The production terminal/calendar integration remains later work.
+
+The user supplied a screenshot confirming the two course colors but reported no
+first reminder. That failed observation was retained. After the user signed into
+the separate in-app browser, Codex inspected the existing Alerts setting, ran a
+fresh test, and directly observed the Calendar alert plus its event-specific
+reminder banner with the Python proof process exited. Both runs were cleaned up;
+repeat cleanup and the visible calendar confirmed removal. The evidence records
+the browser-open condition and does not claim notification delivery with every
+Calendar client closed or native macOS delivery.

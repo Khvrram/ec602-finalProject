@@ -1,6 +1,6 @@
 # Google Calendar proof: setup and evidence
 
-Tracked in [#17](https://github.com/Khvrram/ec602-finalProject/issues/17). **Live proof is pending.** Google Calendar is the only service in scope. The two expected client JSON files are present at the agreed local Windows paths; only their existence has been checked. Their contents have not been validated, no app login has run, and no test event or notification has been verified.
+Tracked in [#17](https://github.com/Khvrram/ec602-finalProject/issues/17). **Live capability proof passed on Windows.** Both Desktop client files were validated; independent login, all-day/timed event operations, visible course colors, stable identity, interrupted-operation recovery, observed browser reminder delivery, and cleanup passed against the primary Google calendar. The first reminder was not received; a fresh test with Calendar open in its existing Alerts mode produced an observed alert and event-specific reminder banner after the Python process exited. Both runs were cleaned up. See [the review and evidence record](google-proof-review.md), including the limits of this experiment. Google Calendar is the only service in scope.
 
 Implement the entire standalone proof client in Python, including Google OAuth. The same Python requirement applies to the production adapter and its tests.
 
@@ -34,7 +34,43 @@ Your existing primary Google calendar is a valid destination. A separate test ca
 
 Implementation must use the [desktop OAuth flow](https://developers.google.com/identity/protocols/oauth2/native-app), with PKCE and a local callback, in the project's own Python client. Do not copy the quickstart's read-only scope as the event-write configuration. Store account tokens separately using platform-appropriate protection; no account token is downloaded manually from the Cloud console.
 
-No runnable login command is claimed yet. Validate the local Google client configuration, then implement and review the standalone Python proof client and complete its browser sign-in. Client JSON files identify the app; they do not establish account authorization. Completing that live experiment remains part of #17.
+The standalone Python proof is now runnable from the checkout. Client files identify the app; login authorizes an account. Refresh tokens are stored in Windows Credential Manager or macOS Keychain under `SyllabusCalendar.GoogleProof`, with no plaintext fallback. Access tokens remain in memory. The proof uses the current platform's client by default; `--client PATH` can select a downloaded file explicitly.
+
+## Run the standalone proof
+
+Run these commands from the repository root on Windows or macOS:
+
+```text
+uv sync --locked
+uv run --locked --no-sync python -m scripts.google_auth validate
+uv run --locked --no-sync python -m scripts.google_auth login
+uv run --locked --no-sync python -m scripts.google_proof prepare --calendar primary --lead-minutes 10
+```
+
+Login opens Google's browser consent screen. Approve both Calendar permissions. The callback listens only on `127.0.0.1` with a random port and uses PKCE. A denied/expired login or missing permission produces a recoverable error; run login again when needed.
+
+`prepare` reads the canonical account/calendar, event palette, calendar settings, and only IDs/versions of unrelated events in the test window. It saves two generated event IDs before any remote write. The plan is private local data under the platform's `SyllabusCalendar/proof` directory, outside Git. Review the selected target and displayed reminder time, then replace `RUN_ID` below with the printed ID:
+
+```text
+uv run --locked --no-sync python -m scripts.google_proof apply --run RUN_ID --yes --interrupt-after-first
+uv run --locked --no-sync python -m scripts.google_proof apply --run RUN_ID --yes --lose-insert-response
+uv run --locked --no-sync python -m scripts.google_proof apply --run RUN_ID --yes
+uv run --locked --no-sync python -m scripts.google_proof apply --run RUN_ID --yes
+uv run --locked --no-sync python -m scripts.google_proof verify --run RUN_ID
+```
+
+The first two commands deliberately stop (Python exit code 3): once after the first completed event and once after Google accepts the next insert but before its result is recorded. These are controlled failure probes. The next command reconciles the same IDs; the repeated apply and verify must produce no additional event writes. On a genuine timeout, retain the plan and resume it; do not start a new run to recover an uncertain operation.
+
+The two events are private, transparent/free, and have no attendees. The all-day event is tomorrow, with an exclusive next-day end and no reminder. The timed event has a one-minute popup reminder and a 15-minute display duration. The two courses have different colors; one color is changed during the update test. Calendar-wide settings are never written.
+
+Let the proof command exit before the reminder is due. For browser notifications, leave Google Calendar open, enable its notification setting, and allow the browser/site to show notifications; see [Google's notification instructions](https://support.google.com/calendar/answer/37242?hl=en). The Python terminal does not need to remain open. Actual receipt must be reported by the tester, separately from the API read-back. Once observed, record the real timestamp and client, replacing the uppercase placeholders:
+
+```text
+uv run --locked --no-sync python -m scripts.google_proof observe --run RUN_ID --colors-visible --terminal-was-closed --received-at ACTUAL_ISO_TIMESTAMP_WITH_OFFSET --notification-client "ACTUAL_APP_OR_DEVICE"
+uv run --locked --no-sync python -m scripts.google_proof cleanup --run RUN_ID --yes
+```
+
+Cleanup verifies the saved IDs, private app/run markers, absence of guests, expected fields, and remote versions. Conditional writes reject concurrent edits. If an event changed manually, the command stops for review instead of discarding the change. Repeat cleanup after a network failure; never clean up by title matching. Keep the private plan until cleanup is confirmed.
 
 ## Controlled experiment
 
@@ -51,13 +87,15 @@ Use the explicitly selected primary or other writable Google calendar. Test even
 
 | Requirement | Google |
 |---|---|
-| Validate app client files | Present locally; contents not yet validated |
-| Independent login and primary/writable calendar selection | Not run |
-| All-day/timed create/read/update/cleanup | Not run |
-| Course colors and preservation of other settings | Not run |
-| Reminder received after terminal closes | Not run |
-| Repeat operation / stable event identity / partial retry | Not run |
+| Validate app client files | Both valid; distinct platform client IDs in the same project |
+| Independent login and primary/writable calendar selection | Passed on Windows; native refresh-token storage and later process reuse verified |
+| All-day/timed create/read/update/cleanup | Passed live for both runs; repeated cleanup is safe; removal also verified in Calendar |
+| Course colors and preservation of other settings | API/settings checks passed; user screenshot and browser confirm Grape all-day and Sage timed events |
+| Reminder received after terminal closes | Passed in the fresh browser test: active JavaScript alert and event-specific reminder banner, with the Python process exited; first failed observation remains in the review record |
+| Repeat operation / stable event identity / partial retry | Passed live, including interrupted batch and simulated lost insert response |
 
 For each run, record the tested commit, operating system, selected Google calendar, operation, expected/actual result, redacted event reference, notification observation, and cleanup outcome. Keep raw credentials and private account responses local.
 
 If a required Google behavior is unavailable, describe the exact API response and supported alternatives for a product decision. Keep #17 and the affected release gate open until the required behavior is demonstrated.
+
+This experiment is separate from the production adapter (#6), full local sync coordinator (#5), and final Windows/macOS validation (#7). The live run is on Windows; macOS client-file validation and deterministic tests do not constitute a Mac browser/Keychain/notification trial. Intel Mac dependency compatibility remains tracked in #7.
