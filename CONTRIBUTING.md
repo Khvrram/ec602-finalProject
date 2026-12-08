@@ -19,7 +19,7 @@ No new formatter/linter is imposed in this sprint. Match surrounding style; type
 
 ## Before a commit
 
-1. Review the design against the ticket and `SPEC.md`: focused responsibilities, typed state, explicit boundaries and useful failure handling.
+1. Review the design against the ticket and `SPEC.md`: all project-authored executable code is Python, with focused responsibilities, typed state, explicit boundaries and useful failure handling. This includes provider authorization, proof clients, tests, and helper scripts.
 2. Add meaningful behavioral tests for relevant edge/failure cases, using independent expected results.
 3. Run the checks and the ticket's manual scenario. Record observations; a mock is not a live provider test.
 4. Make a separate second pass over the entire proposed diff. Inspect data loss, invalid input, time zones, retries and secrets as relevant. Fix findings and rerun affected checks.

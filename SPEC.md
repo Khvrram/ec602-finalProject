@@ -2,6 +2,10 @@
 
 This is the target behavior for the finished application, tracked in [#1](https://github.com/Khvrram/ec602-finalProject/issues/1). The current executable is still the date-extraction checkpoint. The terminal workflow and calendar integrations belong to later sprints; the capability proof in #17 remains an explicit release gate.
 
+## Implementation language
+
+All project-authored executable code must be Python. This covers the terminal interface, PDF/OCR processing, extraction, domain rules, persistence, Google and Notion authorization/clients, sync, reminders, tests, and helper/proof scripts. Calendar integrations must run from Python. Configuration and data use their standard formats, such as TOML, YAML, and JSON.
+
 ## Student workflow
 
 1. Create/select a course; confirm its term/year and IANA time zone.
