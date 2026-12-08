@@ -3,7 +3,7 @@
 An interactive terminal application written entirely in Python is being built in [five GitHub sprints](https://github.com/Khvrram/ec602-finalProject/milestones).
 The current runnable program reads PDF/text, finds date mentions, and saves JSON.
 It uses local OCR for PDF pages without a text layer. Interactive review,
-persistent work, Google/Notion Calendar delivery and planning features are
+persistent work, Google Calendar delivery and planning features are
 specified in [SPEC.md](SPEC.md) and are not yet implemented.
 
 ## Run
@@ -52,7 +52,10 @@ Synthetic examples cover missing syllabi, undated work and later updates.
 [Calendar proof instructions](docs/calendar-proof.md) describe the credentials,
 test accounts and observed evidence needed for #17. Standalone login, course
 colors and reminders have not yet been verified. The finished app must work
-independently of this chat's connectors.
+independently of this chat's connectors. Google Calendar is the only calendar
+service in scope. The Google workflow will accept your primary calendar; a
+separate test calendar is optional. The proof client must use stored event IDs
+and app metadata for cleanup, preserving unrelated entries.
 
 AI use is recorded in [docs/AI_LOG.md](docs/AI_LOG.md). The application itself
 does not use an LLM.

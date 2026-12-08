@@ -40,3 +40,13 @@ documentation and recorded Windows/macOS as the only support targets. CI now
 targets Windows and Apple Silicon macOS. Lockfile review found that ONNX Runtime
 has no Intel macOS wheel; Intel compatibility remains open for final validation.
 The earlier Sprint 1 Windows/Ubuntu evidence remains historical evidence.
+
+## Google-only scope
+
+The user removed Notion on 2026-12-08 and chose to use an existing Google calendar.
+Codex narrowed the specification, setup/proof plan, and GitHub work to Google
+Calendar, retaining course colors, tags, done status, reminders, weekly review,
+all input cases, Python, and Windows/macOS targets. Primary-calendar testing uses
+recorded test event IDs plus app/run metadata; it does not modify unrelated work
+or calendar-wide settings. Both expected Google client files exist locally; only
+their existence was checked, not their contents or account authorization.

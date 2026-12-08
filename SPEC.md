@@ -4,7 +4,7 @@ This is the target behavior for the finished application, tracked in [#1](https:
 
 ## Implementation language
 
-All project-authored executable code must be Python. This covers the terminal interface, PDF/OCR processing, extraction, domain rules, persistence, Google and Notion authorization/clients, sync, reminders, tests, and helper/proof scripts. Calendar integrations must run from Python. Configuration and data use their standard formats, such as TOML, YAML, and JSON.
+All project-authored executable code must be Python. This covers the terminal interface, PDF/OCR processing, extraction, domain rules, persistence, Google authorization/client, sync, reminders, tests, and helper/proof scripts. Calendar integration must run from Python. Configuration and data use their standard formats, such as TOML, YAML, and JSON.
 
 Windows and macOS are the only supported platform targets. Use platform-appropriate user-data locations, paths, browser callbacks, and credential storage. Validate installation, OCR, terminal behavior, authorization, and reminders on both before final delivery. Current macOS CI uses Apple Silicon; Intel Mac installation remains an open compatibility gate because the locked ONNX Runtime package has no Intel macOS wheel.
 
@@ -15,8 +15,8 @@ Windows and macOS are the only supported platform targets. Use platform-appropri
 3. Review candidates with file/version/page, source context, and warnings. Add, edit, reject, or leave an item undated. Importing never sends anything to a calendar.
 4. Set Important / Not important, other tags, done/not-done, and reminders. Assign a persistent color to each course, with a manual override.
 5. Save and reopen work without losing corrections. Review the week or the separate Needs dates list.
-6. Connect Google Calendar, Notion Calendar, or both through this application's own authorization. Select a writable calendar for each connection.
-7. Press Sync, choose connected destination(s), review proposed creates/updates/deletions, then confirm. Report every operation and destination's result.
+6. Connect Google Calendar through this application's own authorization. Select a writable Google calendar; the user's primary calendar is supported and a separate calendar is optional.
+7. Press Sync, review the selected Google calendar and proposed creates/updates/deletions, then confirm. Report each operation's result.
 
 The main terminal menu exposes Courses, Import/Add work, Review, This week, Connections, Sync, and Quit. Back/cancel preserves saved work and never confirms an edit or sends an event. Invalid input produces a useful message and returns to the current step. Color always has a readable text equivalent.
 
@@ -41,8 +41,8 @@ Use typed records with explicit validation. These are logical fields, not a requ
 | Source | Import ID; content SHA-256/version; course ID; original filename or manual/pasted provenance; import result; per-page OCR flag |
 | Work item | Stable UUID; course ID; title; assignment/exam/other/group kind; optional date and start/end time; all-day flag; date status; review status; importance; tags; done flag; reminder choice; source references; local revision |
 | Source reference | Source ID/version; optional one-based page; concise evidence; inferred or user-supplied year/time |
-| Connection | Service/account; selected writable calendar; verified underlying provider/calendar identity; capabilities; reference to credentials outside the repository |
-| Sync mapping | Item ID and canonical account/calendar target; remote event ID and version/last-sent fields; last successful local revision; pending operation; last outcome/error |
+| Connection | Google account; selected writable calendar and its canonical ID; verified capabilities; reference to credentials outside the repository |
+| Sync mapping | Item ID and Google account/calendar target; remote event ID and version/last-sent fields; last successful local revision; pending operation; last outcome/error |
 
 `date_status` is `needs_date`, `needs_review`, or `resolved`. `review_status` is `draft`, `confirmed`, or `removed`. Completion is a separate boolean, never a calendar RSVP status.
 
@@ -52,7 +52,7 @@ Use typed records with explicit validation. These are logical fields, not a requ
 | Confirm | Require a resolved date and valid all-day/timed representation; show proposed year/time zone |
 | Edit a confirmed item | Save a new revision; changed calendar fields return to review; retain remote identity |
 | Set a date later | Update the same item after review; preserve organization and history |
-| Remove | Keep a tombstone/mappings for a separately confirmed deletion at each selected destination |
+| Remove | Keep a tombstone/mappings for a separately confirmed deletion in the selected Google calendar |
 | Mark done/not done | Preserve the item; represent completion visibly; revise its reminder plan |
 
 Only confirmed, resolved, non-removed items create/update calendar events. Removed items may produce explicitly confirmed deletions of app-owned events. Undated items never become today's date, overdue work, reminders, or calendar events. An earlier confirmation does not authorize sending an edited, unresolved revision.
@@ -64,17 +64,17 @@ Use local SQLite for reviewed state and mappings, with transactions and a schema
 - Preserve edits, courses without documents, undated work, removals, organization, reminders, and sync outcomes across restarts.
 - Associate new/renamed/re-saved sources with a selected course. An identical content hash is a repeat import. Changed content produces proposed additions/changes/conflicts; filenames alone are not event identities.
 - Never match events using only a title. Present uncertain matches for review. Absence in a later source does not delete existing work. Preserve corrections unless the user accepts a replacement.
-- Persist an operation record before a remote write. Repeated Sync and retries after timeouts reconcile the same operation instead of blindly creating another event. One destination's failure does not resend a successful destination.
-- Both connection routes may expose the same calendar. Resolve canonical identity and write once. If identity is unknown, explain the ambiguity and require one target for that operation. #17 must resolve this capability before claiming full combined-mode support.
+- Persist an operation record before a remote write. Repeated Sync and retries after timeouts reconcile the same operation instead of blindly creating another event. If a batch partially succeeds, retry pending operations without repeating successful creates.
+- Resolve the chosen Google calendar to its canonical ID; store it with the account and event IDs. Treat `primary` as an account-relative selection, not a global calendar identity. Calendar names and event titles alone are insufficient for matching.
 - Keep the last successfully sent representation. Read/compare the remote version before update/delete. External changes require deliberate conflict resolution. Background and automatic two-way sync are outside this scope.
-- Send only to selected destinations, keeping changes pending elsewhere. Disconnect/reconnect preserves mappings. Revoked access and read-only calendars produce recoverable outcomes.
+- Each Sync targets the one Google calendar shown in its preview. Changing the selection preserves prior mappings and does not automatically move or delete earlier events; preview any creates in the new target. Reselecting a previously used calendar reuses its mappings. Disconnect/reconnect preserves identity. Revoked access and read-only calendars produce recoverable outcomes.
 - Preview deletions; delete only events the app created and still owns. Retain failed deletions for retry. Never delete unrelated entries.
 
 ## Calendar representation and planning
 
 Course colors are independent of importance. Assign a deterministic palette entry at course creation, persist it, and allow overrides. Expose course names in text. Re-importing does not recolor a course.
 
-Use a readable title such as `[EC602] [Important] Final exam`, with `[Done]` for completed work. Put extra tags, completion and concise provenance in the description; do not upload whole syllabi. Use proven native color/label/reminder controls. Text labels do not substitute for color or notifications.
+Use a readable title such as `[EC602] [Important] Final exam`, with `[Done]` for completed work. Put extra tags, completion and concise provenance in the description; do not upload whole syllabi. Prove Google event-level color and reminder controls in #17. Course-color assignment must preserve unrelated events and calendar-wide settings. Text labels do not substitute for color or notifications.
 
 Timed events use the confirmed IANA time zone and explicit start/end. A single-time deadline remains a point deadline locally; its calendar display uses a duration shown and accepted in setup (proposed default: 15 minutes) without changing the deadline. All-day events use dates with an exclusive next-day end. Flag daylight-saving gaps/ambiguities instead of silently normalizing them.
 
@@ -82,7 +82,7 @@ Show reminder defaults during course setup; allow off and per-item overrides. Pr
 
 Weekly review uses Monday 00:00 through the next Monday in the selected display time zone. Group dated work by course, showing importance, completion and sync errors. Overdue means unfinished work after its due instant; all-day work becomes overdue after its local date ends. Undated work stays in Needs dates. Support edit/complete actions from the view.
 
-Google-only, Notion-only and combined connections are required. Notion means the Notion Calendar app, not a database; Notion-only does not require a separate Google connection in this app. ICS export with stable UIDs is a secondary fallback, not a substitute for direct delivery.
+Google Calendar is the only calendar service in scope. Notion integration was removed by the user on 2026-12-08; #12 is retired rather than counted as delivered. ICS export with stable UIDs remains a secondary fallback, not a substitute for direct Google delivery.
 
 ## Module boundaries
 
@@ -93,7 +93,7 @@ Google-only, Notion-only and combined connections are required. Notion means the
 | Domain | Typed records, validation, eligibility and state transitions |
 | Application actions | Review, merge, weekly view, sync planning; explicit store/provider/clock dependencies |
 | Store | SQLite transactions/migrations behind a small interface |
-| Provider adapters | Authorization, capabilities and event mapping; typed outcomes, no terminal prompts inside mapping logic |
+| Google adapter | Authorization, capabilities and event mapping; typed outcomes, no terminal prompts inside mapping logic |
 | Terminal | Inputs, previews, confirmation and error presentation through application actions |
 
 Prefer small functions and composition. Separate pure planning/mapping from effects so fake providers and a fixed clock can test failures deterministically. Extract abstractions for actual shared behavior; avoid inheritance or wrappers without a purpose. Catch expected boundary errors without logging tokens.
@@ -105,8 +105,8 @@ Credentials belong in an OS-protected user location outside Git. Tests use synth
 Source labels and synthetic journeys are in `tests/fixtures/`. A passing fixture/identity check does not prove a future extraction or sync feature is implemented.
 
 - Sprint 2: demonstrate local review, no-syllabus/undated work, persistence, source changes, and the coordinator with a fake provider.
-- Sprint 3: demonstrate real event delivery, course colors and closed-terminal reminders for every connection mode.
-- Sprint 4: validate the complete matrix, clean installation, failures/shared calendars, and the outside-student trial.
-- #17: prove standalone authorization, event round-trips, color/reminder controls and cross-route identity. Documentation is not live proof; see `docs/calendar-proof.md`.
+- Sprint 3: demonstrate real Google event delivery, course colors and closed-terminal reminders, including use of the primary calendar.
+- Sprint 4: validate the complete matrix, clean installation, primary-calendar use, retries/failures, and the outside-student trial.
+- #17: prove standalone Google authorization, event round-trips, color/reminder controls and stable identity across retries. Documentation is not live proof; see `docs/calendar-proof.md`.
 
 If a required capability cannot be delivered, keep its gate open, record the exact limitation and obtain a product decision. Do not silently reduce scope or present mocks and proposed fallbacks as verified live integration.
