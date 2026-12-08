@@ -1,4 +1,4 @@
-"""Three basic checks for this first version."""
+"""Regression checks for the date-extraction checkpoint."""
 
 import json
 from pathlib import Path
