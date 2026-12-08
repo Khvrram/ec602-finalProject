@@ -11,6 +11,9 @@ from typing import Any, Callable
 
 from syllabus_app.application import add_manual, correct_proposal, import_file, import_text, merge_candidate, save_correction, suggested_matches, weekly_view
 from syllabus_app.domain import COLORS, Course, Kind, WorkItem, clean_text, confirm, revise, zone
+from syllabus_app.google import GoogleConnection
+from syllabus_app.google_auth import default_client_path
+from syllabus_app.ics import export_calendar, save_calendar
 from syllabus_app.simulation import SimulatedProvider
 from syllabus_app.store import Store
 from syllabus_app.sync import Provider, ProviderError, accept_remote_version, execute, inspect_conflict, preview, select_target
@@ -21,9 +24,10 @@ class Back(Exception):
 
 
 class Terminal:
-    def __init__(self, store: Store, provider: Provider | None = None, read: Callable[[str], str] = input, write: Callable[[str], None] = print, now: Callable[[], datetime] | None = None) -> None:
+    def __init__(self, store: Store, provider: Provider | None = None, read: Callable[[str], str] = input, write: Callable[[str], None] = print, now: Callable[[], datetime] | None = None, connection: GoogleConnection | None = None) -> None:
         self.store, self.provider, self.read, self.write = store, provider, read, write
         self.now = now or (lambda: datetime.now().astimezone())
+        self.connection = connection
 
     def say(self, text: str) -> None:
         # Source data can include terminal escape codes. Never interpret them.
@@ -78,18 +82,18 @@ class Terminal:
 
     def run(self) -> None:
         self.say("Syllabus Calendar — local review. /back cancels the current step.")
-        if self.provider:
+        if isinstance(self.provider, SimulatedProvider):
             self.say("SIMULATION: Sync changes a local test calendar only. No Google events or notifications are sent.")
         else:
-            self.say("Google connection and delivery are scheduled for Sprint 3. Local work is saved now.")
-        actions = [self.courses, self.import_add, self.review, self.week, self.connections, self.sync]
+            self.say("Google Calendar: changes are sent only after you approve a Sync preview. Local work is saved between sessions.")
+        actions = [self.courses, self.import_add, self.review, self.week, self.connections, self.sync, self.export_ics]
         try:
             while True:
                 try:
                     current = self.store.setting("course")
                     label = self.store.course(current).name if current else "no course selected"
-                    choice = self.choose(f"Main menu — {label}", ["Courses", "Import / Add work", "Review / Organize / Needs dates", "This week", "Connections", "Sync", "Quit"])
-                    if choice == 6:
+                    choice = self.choose(f"Main menu — {label}", ["Courses", "Import / Add work", "Review / Organize / Needs dates", "Weekly review", "Connections", "Sync", "Export ICS", "Quit"])
+                    if choice == 7:
                         break
                     actions[choice]()
                 except Back:
@@ -191,7 +195,7 @@ class Terminal:
 
     def label(self, item: WorkItem) -> str:
         course = self.store.course(item.course_id)
-        date_label = (item.day or "Needs date") + (f" {item.start}" if item.start else "")
+        date_label = (item.day or "Needs date") + (f" {item.start} {course.timezone}" if item.start else "")
         return f"[{course.name}/{COLORS[course.color]}] {item.title} | {date_label} | {'Important' if item.important else 'Not important'} | {'Done' if item.done else 'Not done'} | {item.review_status} / {item.date_status}"
 
     def show(self, item: WorkItem) -> None:
@@ -320,29 +324,57 @@ class Terminal:
                 else:
                     self.store.save_item(updated, item.revision)
                 self.say("Saved. No calendar write occurred.")
+                if updated.review_status == "draft":
+                    self.say("Confirm this revision, then Sync to change or cancel its Google reminder. The previously sent reminder remains active until then.")
 
     def week(self) -> None:
         timezone = self.value("Weekly display time zone", lambda s: zone(s).key, self.course().timezone)
-        view = weekly_view(self.store, self.now(), timezone)
+        selected = self.value("Any date in the week (YYYY-MM-DD)", date.fromisoformat, self.now().astimezone(zone(timezone)).date().isoformat())
+        include_done = self.yes("Include done work in the selected week", True)
+        view = weekly_view(self.store, self.now(), timezone, selected, include_done)
         self.say(f"Week: {view.start} through {view.end} (exclusive), {timezone}")
-        for title, items in [("This week", view.week), ("Overdue unfinished dated work", view.overdue), ("Needs dates (never overdue)", view.needs_dates)]:
+        self.say("Timed entries show their course-local time zone; week membership uses the selected display zone. All-day entries retain their date.")
+        for title, items in [("Selected week", view.week), ("Overdue unfinished dated work (as of now)", view.overdue), ("Needs dates (never overdue)", view.needs_dates)]:
             self.say(title)
             for item in items:
                 self.say("  " + self.label(item))
-        available = list(dict.fromkeys((*view.week, *view.overdue, *view.needs_dates)))
+        self.say("Sync failures / pending operations (all dates, including removed work)")
+        for failure in view.sync_failures:
+            self.say(f"  {self.label(failure.item)}\n    {failure.target}: {failure.message}")
+        available = list(dict.fromkeys((*view.week, *view.overdue, *view.needs_dates, *(f.item for f in view.sync_failures))))
         if available and self.yes("Edit or complete work from this view"):
             item = available[self.choose("Choose work", [self.label(i) for i in available])]
             self.show(item)
             self.edit_menu(item)
 
     def connections(self) -> None:
-        if not self.provider:
-            self.say("Google delivery is being integrated in Sprint 3 (#6). The standalone login proof is documented in docs/calendar-proof.md.\nFor the Sprint 2 local acceptance workflow, run with --simulate. It requires no credentials and does not contact Google.")
-            return
-        action = self.choose("Simulation connection (no Google account)", ["Select writable test calendar", "Disconnect (preserve mappings)"])
-        if action == 1:
-            self.store.set_setting("target", None)
-            return
+        if isinstance(self.provider, SimulatedProvider):
+            action = self.choose("Simulation connection (no Google account)", ["Select writable test calendar", "Disconnect (preserve mappings)"])
+            if action == 1:
+                self.store.set_setting("target", None)
+                return
+        else:
+            action = self.choose("Google Calendar", ["Use saved login / choose calendar", "Sign in or reconnect", "Disconnect and remove saved authorization", "Reminder setup help"])
+            if action == 3:
+                self.say("Google delivers popup reminders after the terminal exits. Keep calendar.google.com open with Settings > Notification settings > Alerts, or enable Calendar notifications in your mobile app and OS. Browser desktop notifications also need site permission. Focus/Do Not Disturb can suppress delivery. Test on your device. See docs/google-calendar.md.")
+                return
+            if action == 2:
+                if self.yes("Remove this app's saved Google login on this computer; keep events, local work and mappings"):
+                    if self.connection:
+                        self.connection.disconnect()
+                    self.provider = None
+                    self.store.set_setting("google_client", None)
+                    self.store.set_setting("target", None)
+                    self.say("Disconnected. Previously sent events and reminders remain in Google. Reconnect to change them.")
+                return
+            path = Path(self.ask("Google Desktop credentials JSON path", str(self.connection.client_path if self.connection else default_client_path())).strip('"')).expanduser()
+            if self.connection:
+                self.connection.close()
+            self.provider = None
+            self.connection = GoogleConnection(path)
+            self.provider = self.connection.open(login=action == 1)
+            self.store.set_setting("google_client", str(path.resolve()))
+        assert self.provider is not None
         targets = self.provider.calendars()
         target = targets[self.choose("Calendars", [f"{t.name} — {t.account} — {'writable' if t.writable else 'read-only'}" for t in targets])]
         if self.yes("Select this target; previous mappings will be retained"):
@@ -353,7 +385,10 @@ class Terminal:
             self.connections()
             return
         plan = preview(self.store, self.provider)
-        self.say(f"SIMULATION ONLY — target: {plan.target.name}, account {plan.target.account}, ID {plan.target.calendar_id}")
+        service = "SIMULATION ONLY" if plan.target.service == "simulation" else "GOOGLE CALENDAR"
+        self.say(f"{service} — target: {plan.target.name}, account {plan.target.account}, ID {plan.target.calendar_id}, time zone {plan.target.timezone or 'course default'}")
+        for warning in plan.warnings:
+            self.say("Needs attention before sending: " + warning)
         for op in plan.operations:
             self.say(f"  {op.kind.upper()}: {op.title} (revision {op.revision})")
             if op.payload:
@@ -368,9 +403,21 @@ class Terminal:
                     self.show_event(pending["payload"])
         if not plan.operations:
             self.say("No approved changes. Needs dates, drafts, and unchanged items are not sent.")
-        elif self.yes("Apply exactly this preview to the local test calendar, including listed deletions"):
+        elif self.yes("Apply exactly this preview to the selected calendar, including listed deletions"):
             for result in execute(self.store, self.provider, plan):
                 self.say(f"{result.title}: {result.status} — {result.message}")
+                if result.link:
+                    self.say("  Open event: " + result.link)
+
+    def export_ics(self) -> None:
+        content, count = export_calendar(self.store, self.now())
+        self.say(f"Export {count} confirmed dated events across all courses. This is a file snapshot; importing it does not establish Google sync mappings. Calendar importers may ignore alarms/colors and may duplicate repeated imports. Prefer direct Sync for managed updates and verified reminders.")
+        path = Path(self.ask("Output .ics path").strip('"')).expanduser()
+        if path.suffix.lower() != ".ics":
+            raise ValueError("Use an .ics filename")
+        if self.yes(f"{'Replace existing' if path.exists() else 'Write'} file {path}"):
+            save_calendar(path, content)
+            self.say(f"Exported {count} events to {path}.")
 
     def show_event(self, payload: dict[str, Any]) -> None:
         self.say("    " + payload.get("summary", "Untitled event"))
@@ -407,23 +454,37 @@ def data_directory() -> Path:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Review and save syllabus work locally")
+    parser = argparse.ArgumentParser(description="Review syllabus work and explicitly sync approved deadlines to Google Calendar")
     parser.add_argument("--data-dir", type=Path, help="Override the OS user-data directory")
     parser.add_argument("--simulate", action="store_true", help="Use a persistent local fake calendar; never contacts Google")
     args = parser.parse_args()
-    store = provider = None
+    store = simulation = connection = None
     try:
         directory = args.data_dir or data_directory()
         store = Store(directory / "work.sqlite3")
-        provider = SimulatedProvider(directory / "simulation.sqlite3") if args.simulate else None
-        Terminal(store, provider).run()
+        provider: Provider | None = None
+        if args.simulate:
+            simulation = SimulatedProvider(directory / "simulation.sqlite3")
+            provider = simulation
+        elif saved := store.setting("google_client"):
+            connection = GoogleConnection(Path(saved))
+            try:
+                provider = connection.open()
+            except ProviderError as error:
+                print(str(error))
+        terminal = Terminal(store, provider, connection=connection)
+        try:
+            terminal.run()
+        finally:
+            if terminal.connection:
+                terminal.connection.close()
         return 0
     except (ValueError, OSError, sqlite3.Error) as error:
         print(f"Could not open the application: {error}", file=sys.stderr)
         return 1
     finally:
-        if provider:
-            provider.close()
+        if simulation:
+            simulation.close()
         if store:
             store.close()
 

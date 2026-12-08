@@ -9,6 +9,8 @@ import pytest
 from keyring.backend import KeyringBackend
 
 from scripts import google_auth as auth
+from syllabus_app.google_auth import forget
+from keyring.errors import KeyringError
 
 
 @pytest.fixture
@@ -31,6 +33,9 @@ class MemoryKeyring:
 
     def set_password(self, service: str, name: str, password: str) -> None:
         self.items[service, name] = password
+
+    def delete_password(self, service: str, name: str) -> None:
+        del self.items[service, name]
 
 
 @pytest.mark.parametrize("field,value", [
@@ -93,6 +98,29 @@ def test_pkce_loopback_scope_check_and_refresh_only_storage(
 def test_missing_authorization_is_actionable(client_file: Path) -> None:
     with pytest.raises(auth.ProofError, match="login command"):
         auth.stored_credentials(auth.load_client(client_file), cast(KeyringBackend, MemoryKeyring()))
+
+
+def test_disconnect_removes_only_this_client_token_and_is_repeatable(client_file: Path) -> None:
+    backend = MemoryKeyring()
+    client = auth.load_client(client_file)
+    backend.set_password(auth.SERVICE, client.keyring_name, "synthetic-refresh")
+    backend.set_password(auth.SERVICE, "another-client", "preserved")
+    forget(client, cast(KeyringBackend, backend))
+    forget(client, cast(KeyringBackend, backend))
+    assert backend.items == {(auth.SERVICE, "another-client"): "preserved"}
+
+
+def test_credential_store_failure_is_actionable_and_redacted(client_file: Path) -> None:
+    class BrokenKeyring(MemoryKeyring):
+        def delete_password(self, service: str, name: str) -> None:
+            raise KeyringError("private-token")
+    client = auth.load_client(client_file)
+    backend = BrokenKeyring()
+    backend.set_password(auth.SERVICE, client.keyring_name, "synthetic-refresh")
+    with pytest.raises(auth.ProofError) as caught:
+        forget(client, cast(KeyringBackend, backend))
+    assert "private-token" not in str(caught.value)
+    assert backend.get_password(auth.SERVICE, client.keyring_name) == "synthetic-refresh"
 
 
 def test_supported_platform_locations(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "syllabus-calendar"
 version = "0.1.0"
-description = "Review, organize and save syllabus work in an interactive terminal."
+description = "Review syllabus work in a Python terminal and sync approved deadlines to Google Calendar."
 requires-python = ">=3.14"
 dependencies = [
     "pypdf",

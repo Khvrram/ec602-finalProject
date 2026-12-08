@@ -6,10 +6,11 @@ Create courses with or without a syllabus; import PDF/text or paste announcement
 review deadlines, keep undated work, and save importance, tags, course colors and
 completion in SQLite. PDF pages without a text layer use local OCR.
 
-Sprint 2 provides the local workflow and a persistent calendar simulation for
-testing previews, retries and conflicts. Production Google delivery is Sprint 3;
-the simulation does not connect to Google or send notifications. The full target
-behavior is in [SPEC.md](SPEC.md).
+Connect the app to a writable Google calendar, including your primary calendar,
+then approve a Sync preview to send deadlines, course colors and reminders.
+Google delivers reminders after the terminal exits; configure a Calendar client
+as described in [Google setup](docs/google-calendar.md). A local simulation is
+also available. The full target behavior is in [SPEC.md](SPEC.md).
 
 ## Run
 
@@ -20,8 +21,8 @@ uv sync --locked
 uv run --locked syllabus-calendar
 ```
 
-The menu has Courses, Import/Add work, Review/Organize/Needs dates, This week,
-Connections, Sync and Quit. Type `/back` to cancel a step. Dates use `YYYY-MM-DD`,
+The menu has Courses, Import/Add work, Review/Organize/Needs dates, Weekly review,
+Connections, Sync, Export ICS and Quit. Type `/back` to cancel a step. Dates use `YYYY-MM-DD`,
 times use 24-hour `HH:MM`, and `-` leaves a date unknown or chooses all-day work.
 Import proposals are saved separately until you keep, merge or discard them;
 you can correct a proposal in the inbox before merging it.
@@ -35,7 +36,7 @@ preserves work. `--data-dir "path/to/folder"` selects a separate local workspace
 back up that folder with the application closed. Source evidence is local data,
 not a secret store. Credentials remain in the OS credential store.
 
-To exercise the Sprint 2 calendar workflow:
+To exercise the calendar workflow without an account:
 
 ```text
 uv run --locked syllabus-calendar --simulate --data-dir "path/to/local-trial"
@@ -47,11 +48,15 @@ mappings; it does not move or delete earlier events. Read-only targets are refus
 Only explicitly approved changes are written, and every result is shown. Remote
 conflicts can be inspected from an item's Review menu; accepting a remote version
 still requires another Sync preview before any overwrite. Simulation mappings
-are isolated from future Google mappings. No real account credentials are needed.
+are isolated from Google mappings. No real account credentials are needed.
 
-The weekly list uses Monday through the next Monday in the selected display time
-zone, with a separate Needs dates list and edit/complete actions. Configurable
-reminder delivery and the full planning/integration acceptance continue in #14/#7.
+Weekly review accepts a date in any week and a display time zone. It groups work
+by course, optionally hides done work, and shows overdue work as of now, Needs
+dates, and sync failures across targets. Edit/complete actions return changed
+work to review. Confirm and Sync to change or cancel a previously sent reminder.
+Export ICS creates a snapshot of confirmed dated work with stable UIDs and alarms;
+importer support varies, and repeated imports can duplicate events. Use direct
+Google Sync for managed updates and verified reminder delivery.
 
 The earlier date-mention/debug command remains available:
 
@@ -99,16 +104,15 @@ for observed acceptance results and remaining integration gates.
 
 ## Calendar setup
 
-[Calendar proof instructions](docs/calendar-proof.md) include runnable Python
-login and controlled event experiments for #17, independent of this chat's
-connectors. The proof supports the primary calendar; a separate calendar is
-optional. It stores refresh tokens in the native OS credential store and uses
-saved event IDs, app markers, and version checks for updates and cleanup.
-See [the evidence record](docs/google-proof-review.md) for observed results and
-remaining platform gates. The Windows live proof includes a Google Calendar
-browser alert delivered after the Python process exited; Calendar must remain
-open for that browser alert mode. This standalone experiment is separate from the production
-terminal-to-calendar workflow. Google Calendar is the only service in scope.
+Follow [Google setup and use](docs/google-calendar.md) for the production app.
+It uses its own Desktop OAuth login and native Windows Credential Manager/macOS
+Keychain, independently of this chat. A separate calendar is optional. Existing
+Sprint 1 authorization is reused; the historical [proof instructions](docs/calendar-proof.md)
+remain available. Google Calendar is the only service in scope.
+
+[Sprint 3 review](docs/sprint3-review.md) records production integration checks.
+Native macOS notification delivery, Intel Mac compatibility, the complete
+acceptance matrix and the outside-student trial remain Sprint 4 work.
 
 AI use is recorded in [docs/AI_LOG.md](docs/AI_LOG.md). The application itself
 does not use an LLM.

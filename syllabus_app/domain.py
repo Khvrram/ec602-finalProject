@@ -223,7 +223,7 @@ def eligible(item: WorkItem) -> bool:
     return item.review_status == "confirmed" and item.date_status == "resolved" and item.day is not None
 
 
-def reminders(item: WorkItem, course: Course) -> list[dict[str, Any]]:
+def reminders(item: WorkItem, course: Course, calendar_timezone: str | None = None) -> list[dict[str, Any]]:
     if item.done or not eligible(item) or item.reminder_minutes == -1:
         return []
     minutes = item.reminder_minutes
@@ -241,11 +241,20 @@ def reminders(item: WorkItem, course: Course) -> list[dict[str, Any]]:
             minutes = int((midnight.astimezone(UTC) - before.astimezone(UTC)).total_seconds() / 60)
         else:
             minutes = course.timed_reminder_minutes
-    return [] if minutes == -1 else [{"method": "popup", "minutes": minutes}]
+    if minutes == -1:
+        return []
+    if item.all_day and calendar_timezone and calendar_timezone != course.timezone:
+        assert item.day is not None
+        course_midnight = local_instant(item.day, "00:00", course.timezone).astimezone(UTC)
+        calendar_midnight = local_instant(item.day, "00:00", calendar_timezone).astimezone(UTC)
+        minutes += int((calendar_midnight - course_midnight).total_seconds() / 60)
+        if not 0 <= minutes <= 40320:
+            raise ValueError("This all-day reminder falls outside Google's 0–40320 minute range in the selected calendar's time zone. Adjust the reminder or choose a matching calendar time zone.")
+    return [{"method": "popup", "minutes": minutes}]
 
 
-def event_payload(item: WorkItem, course: Course) -> dict[str, Any]:
-    """Google-shaped representation, shared by the fake and future Google adapter."""
+def event_payload(item: WorkItem, course: Course, calendar_timezone: str | None = None) -> dict[str, Any]:
+    """Reviewed event representation; all-day alarms account for the target zone."""
     if not eligible(item) or item.course_id != course.id:
         raise ValueError("Only confirmed, resolved work can be sent")
     assert item.day is not None
@@ -273,6 +282,6 @@ def event_payload(item: WorkItem, course: Course) -> dict[str, Any]:
     return {
         "summary": labels + item.title, "description": "\n".join(description),
         "start": start, "end": end, "colorId": course.color,
-        "reminders": {"useDefault": False, "overrides": reminders(item, course)},
+        "reminders": {"useDefault": False, "overrides": reminders(item, course, calendar_timezone)},
         "extendedProperties": {"private": {"app": "syllabus-calendar", "item": item.id}},
     }

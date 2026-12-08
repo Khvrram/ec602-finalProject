@@ -95,3 +95,20 @@ review are recorded in [sprint2-review.md](sprint2-review.md). Review evidence d
 not claim a separate human or independent-agent review. Production Google
 delivery, closed-terminal reminders through the production app, full platform
 validation and the student trial remain later sprint gates.
+
+## Sprint 3 Google integration
+
+Codex moved the existing Desktop OAuth implementation into the packaged Python
+application, retaining the proof CLI and native token namespace. It implemented
+the Google provider, connection lifecycle, semantic response verification, event
+links, safe recreation, selected-week review, failure visibility and ICS export.
+Tests exercise realistic Google response normalization, lost responses,
+conditional writes, read-only/account changes, protected events, reminder rules,
+export formatting and terminal connection/export journeys.
+
+Codex used the user's already-authorized Desktop credentials for an isolated
+primary-calendar trial with two synthetic events. Production terminal previews
+and the production adapter performed the writes. Test data, account identifiers,
+tokens and raw transcripts stay outside Git. The final observations, separate
+second-pass review and validation results are in [sprint3-review.md](sprint3-review.md).
+This is agent-assisted implementation and review, not an independent human review.

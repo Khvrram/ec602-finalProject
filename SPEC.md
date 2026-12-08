@@ -1,6 +1,6 @@
 # Final application contract
 
-This is the target behavior for the finished application, tracked in [#1](https://github.com/Khvrram/ec602-finalProject/issues/1). Sprint 2 implements the interactive local workflow, conservative work extraction, SQLite state and a resumable sync coordinator exercised with a local provider fake; see [its evidence and limits](docs/sprint2-review.md). The separate Python Google capability proof in [#17](https://github.com/Khvrram/ec602-finalProject/issues/17) has passed; see [its evidence and limits](docs/google-proof-review.md). Production Google integration and final end-to-end acceptance remain in later sprints.
+This is the target behavior for the finished application, tracked in [#1](https://github.com/Khvrram/ec602-finalProject/issues/1). Sprint 2 implements the interactive local workflow, work extraction, SQLite state and resumable sync coordinator; see [its evidence](docs/sprint2-review.md). Sprint 3 adds production Google integration, reminders, selected-week review and ICS export; see [its evidence and limits](docs/sprint3-review.md). The earlier [Google capability proof](docs/google-proof-review.md) remains historical evidence. Full platform/acceptance validation and the outside-student trial remain Sprint 4; final documentation/demo/delivery remain Sprint 5.
 
 ## Implementation language
 
@@ -18,7 +18,7 @@ Windows and macOS are the only supported platform targets. Use platform-appropri
 6. Connect Google Calendar through this application's own authorization. Select a writable Google calendar; the user's primary calendar is supported and a separate calendar is optional.
 7. Press Sync, review the selected Google calendar and proposed creates/updates/deletions, then confirm. Report each operation's result.
 
-The main terminal menu exposes Courses, Import/Add work, Review, This week, Connections, Sync, and Quit. Back/cancel preserves saved work and never confirms an edit or sends an event. Invalid input produces a useful message and returns to the current step. Color always has a readable text equivalent.
+The main terminal menu exposes Courses, Import/Add work, Review, Weekly review, Connections, Sync, Export ICS, and Quit. Back/cancel preserves saved work and never confirms an edit or sends an event. Invalid input produces a useful message and returns to the current step. Color always has a readable text equivalent.
 
 ## Inputs and incomplete information
 
@@ -69,6 +69,7 @@ Use local SQLite for reviewed state and mappings, with transactions and a schema
 - Keep the last successfully sent representation. Read/compare the remote version before update/delete. External changes require deliberate conflict resolution. Background and automatic two-way sync are outside this scope.
 - Each Sync targets the one Google calendar shown in its preview. Changing the selection preserves prior mappings and does not automatically move or delete earlier events; preview any creates in the new target. Reselecting a previously used calendar reuses its mappings. Disconnect/reconnect preserves identity. Revoked access and read-only calendars produce recoverable outcomes.
 - Preview deletions; delete only events the app created and still owns. Retain failed deletions for retry. Never delete unrelated entries.
+- Deliberately recreating an event after deletion uses a fresh remote ID because Google can retain deleted IDs. The local item ID remains stable; retries of an uncertain write retain its saved remote ID.
 
 ## Calendar representation and planning
 

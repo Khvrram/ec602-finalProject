@@ -36,7 +36,7 @@ def terminal_store(tmp_path: Path):
 def test_create_without_file_and_reprompt_invalid_values(tmp_path: Path) -> None:
     store = Store(tmp_path / "work.sqlite3")
     try:
-        transcript = run_menu(store, ["banana", "1", "1", "DEMO", "Fall", "not-a-year", "2026", "invalid/zone", "America/New_York", "yes", "7"])
+        transcript = run_menu(store, ["banana", "1", "1", "DEMO", "Fall", "not-a-year", "2026", "invalid/zone", "America/New_York", "yes", "8"])
         assert len(store.courses()) == 1 and not store.items()
         assert "Choose a number" in transcript and "whole number" in transcript
         assert "IANA time zone" in transcript and "no syllabus required" in transcript
@@ -46,7 +46,7 @@ def test_create_without_file_and_reprompt_invalid_values(tmp_path: Path) -> None
 
 def test_complete_no_file_journey_across_restart(terminal_store, tmp_path: Path) -> None:
     store, course = terminal_store
-    run_menu(store, ["2", "3", "Project outline", "assignment", "-", "yes", "7"])
+    run_menu(store, ["2", "3", "Project outline", "assignment", "-", "yes", "8"])
     original = store.items()[0]
     restarted = Store(tmp_path / "work.sqlite3")
     provider = SimulatedProvider(tmp_path / "remote.sqlite3")
@@ -57,7 +57,7 @@ def test_complete_no_file_journey_across_restart(terminal_store, tmp_path: Path)
             "3", "2", "1", "2", "yes", "team", "yes", "60", "yes",
             "3", "2", "1", "3", "yes",
             "5", "1", "1", "yes",
-            "6", "yes", "6", "7",
+            "6", "yes", "6", "8",
         ], provider)
         final = restarted.item(original.id)
         assert final.day == "2026-11-24" and final.review_status == "confirmed"
@@ -74,13 +74,13 @@ def test_complete_no_file_journey_across_restart(terminal_store, tmp_path: Path)
 def test_cancelled_edit_does_not_change_saved_work(terminal_store) -> None:
     store, course = terminal_store
     item = add_manual(store, course, "Original", "2026-12-09")
-    transcript = run_menu(store, ["3", "2", "1", "1", "Changed", "/back", "7"])
+    transcript = run_menu(store, ["3", "2", "1", "1", "Changed", "/back", "8"])
     assert store.item(item.id) == item and "Cancelled" in transcript
 
 
 def test_invalid_date_and_time_reprompt_before_saving(terminal_store) -> None:
     store, course = terminal_store
-    transcript = run_menu(store, ["2", "3", "Report", "assignment", "2026-02-30", "2026-12-09", "25:00", "18:00", "17:00", "19:00", "yes", "7"])
+    transcript = run_menu(store, ["2", "3", "Report", "assignment", "2026-02-30", "2026-12-09", "25:00", "18:00", "17:00", "19:00", "yes", "8"])
     item = store.items()[0]
     assert (item.day, item.start, item.end) == ("2026-12-09", "18:00", "19:00")
     assert "End must be later" in transcript
@@ -89,7 +89,7 @@ def test_invalid_date_and_time_reprompt_before_saving(terminal_store) -> None:
 def test_manual_correction_retains_original_evidence(terminal_store) -> None:
     store, course = terminal_store
     item = add_manual(store, course, "Original", "2026-12-09")
-    run_menu(store, ["3", "2", "1", "1", "Changed", "assignment", "2026-12-10", "-", "yes", "7"])
+    run_menu(store, ["3", "2", "1", "1", "Changed", "assignment", "2026-12-10", "-", "yes", "8"])
     final = store.item(item.id)
     assert final.title == "Changed" and final.day == "2026-12-10"
     assert final.evidence[0] == item.evidence[0] and len(final.evidence) == 2
@@ -103,7 +103,7 @@ def test_cancelled_sync_and_eof_do_not_write(terminal_store, tmp_path: Path) -> 
     provider = SimulatedProvider(tmp_path / "remote.sqlite3")
     try:
         target = select_target(store, provider, "primary")
-        transcript = run_menu(store, ["6", "no", "7"], provider)
+        transcript = run_menu(store, ["6", "no", "8"], provider)
         assert "CREATE" in transcript and store.mapping(item.id, target.key) is None
         def eof(prompt: str) -> str:
             raise EOFError
@@ -115,9 +115,50 @@ def test_cancelled_sync_and_eof_do_not_write(terminal_store, tmp_path: Path) -> 
 
 def test_plain_local_mode_has_no_fake_google_claim(terminal_store) -> None:
     store, course = terminal_store
-    transcript = run_menu(store, ["5", "6", "7"])
-    assert "Sprint 3" in transcript and "does not contact Google" in transcript
+    transcript = run_menu(store, ["5", "4", "6", "/back", "8"])
+    assert "after the terminal exits" in transcript and "No Google events" not in transcript
     assert store.setting("target") is None
+
+
+def test_google_connection_reconnect_selection_and_disconnect_preserve_mappings(terminal_store, monkeypatch):
+    from syllabus_app.sync import Target
+    import syllabus_app.terminal as module
+    store, course = terminal_store
+    item = add_manual(store, course, "Report", "2026-12-09")
+    target = Target("google", "synthetic", "canonical-primary", "Primary", True, "UTC")
+    store.save_mapping(item.id, target.key, {"outcome": "sent", "remote_id": "keep"}, None)
+    calls = []
+    class Provider:
+        def calendars(self):
+            return [target]
+        def resolve(self, calendar_id):
+            return target
+    class Connection:
+        def __init__(self, path):
+            self.client_path = path
+        def close(self):
+            calls.append("close")
+        def open(self, login=False):
+            calls.append(("open", login))
+            return Provider()
+        def disconnect(self):
+            calls.append("disconnect")
+    monkeypatch.setattr(module, "GoogleConnection", Connection)
+    transcript = run_menu(store, ["5", "1", "synthetic.json", "1", "yes", "5", "2", "", "1", "yes", "5", "3", "yes", "8"])
+    assert ("open", False) in calls and ("open", True) in calls and "disconnect" in calls
+    assert store.setting("google_client") is None and store.setting("target") is None
+    assert store.mapping(item.id, target.key)["remote_id"] == "keep"
+    assert "Previously sent events and reminders remain" in transcript
+
+
+def test_ics_menu_requires_confirmation_before_replacing_file(terminal_store, tmp_path):
+    store, course = terminal_store
+    path = tmp_path / "snapshot.ics"
+    path.write_text("preserve", encoding="utf-8")
+    run_menu(store, ["7", str(path), "no", "8"])
+    assert path.read_text(encoding="utf-8") == "preserve"
+    run_menu(store, ["7", str(path), "yes", "8"])
+    assert path.read_bytes().startswith(b"BEGIN:VCALENDAR\r\n")
 
 
 def test_source_control_characters_cannot_escape_the_terminal(terminal_store) -> None:
@@ -132,7 +173,7 @@ def test_tag_edit_keeps_existing_flags_and_reprompts_reminder(terminal_store) ->
     item = add_manual(store, course, "Report", "2026-12-09")
     changed = revise(item, important=True, done=True)
     store.save_item(changed, item.revision)
-    transcript = run_menu(store, ["3", "2", "1", "2", "", "team", "", "50000", "default", "yes", "7"])
+    transcript = run_menu(store, ["3", "2", "1", "2", "", "team", "", "50000", "default", "yes", "8"])
     final = store.item(item.id)
     assert final.important and final.done and final.tags == ("team",)
     assert "09:00 on the previous local day" in transcript and "0–40320" in transcript
@@ -141,7 +182,7 @@ def test_tag_edit_keeps_existing_flags_and_reprompts_reminder(terminal_store) ->
 def test_correct_import_proposal_before_merging(terminal_store) -> None:
     store, course = terminal_store
     import_text(store, course, "Report due 03/04/2026")
-    run_menu(store, ["3", "1", "1", "5", "Final report", "assignment", "2026-03-04", "-", "yes", "7"])
+    run_menu(store, ["3", "1", "1", "5", "Final report", "assignment", "2026-03-04", "-", "yes", "8"])
     assert not store.items()
     candidate = store.candidates(course.id)[0]
     assert candidate.title == "Final report" and candidate.day == "2026-03-04"
@@ -155,7 +196,7 @@ def test_preview_is_readable_and_shows_actual_reminder(terminal_store, tmp_path:
     provider = SimulatedProvider(tmp_path / "remote.sqlite3")
     try:
         select_target(store, provider, "primary")
-        transcript = run_menu(store, ["6", "no", "7"], provider)
+        transcript = run_menu(store, ["6", "no", "8"], provider)
         assert "1440 minutes before (popup)" in transcript
         assert "Start: 2026-12-09T18:00:00-05:00 America/New_York" in transcript
         assert "{'dateTime':" not in transcript
