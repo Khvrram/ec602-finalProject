@@ -11,7 +11,7 @@ uv sync --locked
 uv run --locked --no-sync python scripts/check.py
 ```
 
-The script runs the complete `tests/` suite, `ty check` across the project, a working-tree whitespace check, and the current commit's whitespace check. It stops on failure. GitHub Actions runs the same command on Windows and Ubuntu for every PR and pushes to main. PR checks explicitly check out the proposed head commit; CI uses the committed lockfile.
+The script runs the complete `tests/` suite, `ty check` across the project, a working-tree whitespace check, and the current commit's whitespace check. It stops on failure. GitHub Actions runs the same command on Windows and macOS for every PR and pushes to main. PR checks explicitly check out the proposed head commit; CI uses the committed lockfile. Windows and macOS are the only support targets; the current macOS runner is Apple Silicon. A CI pass does not establish Intel Mac compatibility or live account/notification behavior.
 
 Add tests anywhere under `tests/`, including nested directories. Source PDFs and live accounts are unnecessary for automated checks. Generate small synthetic PDFs and replace external effects with fakes; separately record real OCR/account evidence where required.
 

@@ -8,7 +8,7 @@ specified in [SPEC.md](SPEC.md) and are not yet implemented.
 
 ## Run
 
-With Python 3.14 and `uv` installed, run from this folder:
+The supported platform targets are Windows and macOS. With Python 3.14 and `uv` installed, run from this folder:
 
 ```powershell
 uv sync --locked
@@ -28,7 +28,8 @@ uv run --locked --no-sync python scripts/check.py
 ```
 
 The shared command runs all tests under `tests/`, project-wide type checks and
-Git diff checks. GitHub Actions uses the same command on Windows and Ubuntu.
+Git diff checks. GitHub Actions uses the same command on Windows and macOS
+(Apple Silicon). Intel Mac installation/OCR compatibility remains to be verified.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the review, commit and merge gates.
 
 ## Local acceptance inputs
