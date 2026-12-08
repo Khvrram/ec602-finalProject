@@ -1,5 +1,9 @@
 # Sprint 1 review evidence
 
+Historical evidence for PR #18. The user subsequently removed Notion on
+2026-12-08; current Google-only scope and pending proof are in `SPEC.md` and
+`calendar-proof.md`. References below describe the original reviewed change.
+
 This change addresses the specification (#1), reference inputs (#2), and quality
 workflow (#16), and prepares setup instructions for #17. The live calendar proof
 is still open. This record describes checks actually performed; future terminal
