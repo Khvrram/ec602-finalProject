@@ -9,15 +9,22 @@ checks and an agent's Windows trial do not satisfy those human acceptance gates.
 
 | Requirement | Evidence / result | Remaining gate |
 | --- | --- | --- |
-| Windows installation and terminal paths | Windows 11 x64, Python 3.13.15: clean locked wheel install, installed CLI outside checkout, spaced/Unicode workspace, restart | Exact-head CI before merge |
-| Real OCR | Generated image-only PDF recognized by actual RapidOCR/ONNX models; independent exam date/time expectation | Same installed-package probe in both Mac CI jobs |
+| Windows installation and terminal paths | Windows 11 x64, Python 3.13.15: clean locked wheel install, installed CLI outside checkout, spaced/Unicode workspace, restart; PR CI passed | None for the demonstrated Windows scenario |
+| Real OCR | Generated image-only PDF recognized by actual RapidOCR/ONNX models; independent exam date/time expectation; installed probe passed in all four CI jobs | Native Mac source-file trial remains separate |
 | Three supplied PDFs | Real OCR/text routes and independent labels match; details below | Native Mac source-file trial when available |
 | Review and organization | Preserve IDs, importance, tags, completion and reminders across repeat/renamed imports; confirm, reopen, colors, weekly review and simulated send pass | None for the demonstrated Windows scenario |
 | No syllabus / incomplete source | Undated manual item survives restart; later announcement merges into the same item; only confirmed dated work can Sync | Outside-student understanding of this flow |
 | Google integration | Primary-calendar production trial and injected lost-reply recovery; see live observations below | Native Mac authorization and reminder observation |
 | Edge/failure handling | 156 tests cover partial batches, retries, target/account switching, conflicts, protected events, time zones, removed work and invalid input | Primary is the only writable live calendar; target switching covered with fakes |
-| macOS installation / OCR | CI matrix now includes macOS 15 ARM and Intel with real installed-package OCR | CI must pass on the proposed head; record run on the PR |
+| macOS installation / OCR | macOS 15 ARM and Intel CI passed real installed-package OCR on the reviewed head | Real Mac authorization/Keychain/reminder trial |
 | Outside-student trial | [Guide](student-trial.md), [synthetic sample](../examples/student-trial.txt), [blank form](student-trial-results.md) prepared | Recruit, observe, record feedback, fix/retest blockers |
+
+[PR #25](https://github.com/Khvrram/ec602-finalProject/pull/25) merged after
+[all four jobs](https://github.com/Khvrram/ec602-finalProject/actions/runs/48151266095)
+passed for reviewed head `467082bdf99f81d27fa21e481bc2bc3b1404885c`.
+[Main CI](https://github.com/Khvrram/ec602-finalProject/actions/runs/48152402882)
+also passed for merge `e40ea2b1a3cc985922d0a04cd07ac97ea17c6819`.
+These completed checks do not close the human acceptance gates.
 
 ## Input-by-input results, December 8, 2026
 

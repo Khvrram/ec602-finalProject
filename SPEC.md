@@ -1,6 +1,6 @@
 # Final application contract
 
-This is the target behavior for the finished application, tracked in [#1](https://github.com/Khvrram/ec602-finalProject/issues/1). Sprint 2 implements the interactive local workflow, work extraction, SQLite state and resumable sync coordinator; see [its evidence](docs/sprint2-review.md). Sprint 3 adds production Google integration, reminders, selected-week review and ICS export; see [its evidence and limits](docs/sprint3-review.md). The earlier [Google capability proof](docs/google-proof-review.md) remains historical evidence. Full platform/acceptance validation and the outside-student trial remain Sprint 4; final documentation/demo/delivery remain Sprint 5.
+This is the target behavior for the finished application, tracked in [#1](https://github.com/Khvrram/ec602-finalProject/issues/1). Sprint 2 implements the interactive local workflow, work extraction, SQLite state and resumable sync coordinator; see [its evidence](docs/sprint2-review.md). Sprint 3 adds production Google integration, reminders, selected-week review and ICS export; see [its evidence and limits](docs/sprint3-review.md). The earlier [Google capability proof](docs/google-proof-review.md) remains historical evidence. [Sprint 4](docs/sprint4-review.md) passed Windows/live Google and Windows/Mac CI checks; native Mac acceptance and the outside-student trial remain open. [Sprint 5 preparation](docs/sprint5-review.md) proceeds in parallel by user request. The [working report](REPORT.md), [demo guide](docs/demo.md) and [delivery checklist](docs/delivery.md) retain final acceptance/recording/submission gates.
 
 ## Implementation language
 
@@ -73,7 +73,7 @@ Use local SQLite for reviewed state and mappings, with transactions and a schema
 
 ## Calendar representation and planning
 
-Course colors are independent of importance. Assign a deterministic palette entry at course creation, persist it, and allow overrides. Expose course names in text. Re-importing does not recolor a course.
+Course colors are independent of importance. Assign a deterministic palette entry at course creation, persist it, and allow overrides. Google's 11-color event palette can repeat across courses; do not promise unlimited unique colors. Expose course names in text. Re-importing does not recolor a course.
 
 Use a readable title such as `[EC602] [Important] Final exam`, with `[Done]` for completed work. Put extra tags, completion and concise provenance in the description; do not upload whole syllabi. Prove Google event-level color and reminder controls in #17. Course-color assignment must preserve unrelated events and calendar-wide settings. Text labels do not substitute for color or notifications.
 
