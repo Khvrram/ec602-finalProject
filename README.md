@@ -14,7 +14,9 @@ also available. The full target behavior is in [SPEC.md](SPEC.md).
 
 ## Run
 
-The supported platform targets are Windows and macOS. With Python 3.14 and `uv` installed, run from this folder:
+The platform targets are Windows 11 x64 and macOS 15+ (Apple Silicon and Intel).
+Use Python 3.13 and `uv`; see [installation](docs/installation.md), including
+Intel Mac build prerequisites and the `uv pip install` option. From this folder:
 
 ```powershell
 uv sync --locked
@@ -74,8 +76,10 @@ uv run --locked --no-sync python scripts/check.py
 ```
 
 The shared command runs all tests under `tests/`, project-wide type checks and
-Git diff checks. GitHub Actions uses the same command on Windows and macOS
-(Apple Silicon). Intel Mac installation/OCR compatibility remains to be verified.
+Git diff checks. GitHub Actions uses the same command on Windows and both Mac
+architectures, then checks a clean wheel install and actual OCR with
+`scripts/verify_install.py`. Native Mac OAuth/reminder acceptance still needs a
+person with a Mac; CI cannot establish that result.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the review, commit and merge gates.
 
 ## Local acceptance inputs
@@ -111,8 +115,9 @@ Sprint 1 authorization is reused; the historical [proof instructions](docs/calen
 remain available. Google Calendar is the only service in scope.
 
 [Sprint 3 review](docs/sprint3-review.md) records production integration checks.
-Native macOS notification delivery, Intel Mac compatibility, the complete
-acceptance matrix and the outside-student trial remain Sprint 4 work.
+[Sprint 4 validation](docs/sprint4-review.md) tracks the acceptance matrix and
+remaining native Mac trial. The [student trial kit](docs/student-trial.md) is
+ready for recruitment; no outside-student feedback has been collected yet.
 
 AI use is recorded in [docs/AI_LOG.md](docs/AI_LOG.md). The application itself
 does not use an LLM.

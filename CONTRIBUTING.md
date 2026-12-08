@@ -4,16 +4,23 @@ Use the [GitHub tracker](https://github.com/Khvrram/ec602-finalProject/issues/11
 
 ## One check command
 
-From a fresh checkout with Python 3.14 and uv:
+From a fresh checkout with Python 3.13 and uv (follow the
+[Intel Mac prerequisites](docs/installation.md) when applicable):
 
 ```text
 uv sync --locked
 uv run --locked --no-sync python scripts/check.py
 ```
 
-The script runs the complete `tests/` suite, `ty check` across the project, a working-tree whitespace check, and the current commit's whitespace check. It stops on failure. GitHub Actions runs the same command on Windows and macOS for every PR and pushes to main. PR checks explicitly check out the proposed head commit; CI uses the committed lockfile. Windows and macOS are the only support targets; the current macOS runner is Apple Silicon. A CI pass does not establish Intel Mac compatibility or live account/notification behavior.
+The script runs the complete `tests/` suite, `ty check` across the project, a working-tree whitespace check, and the current commit's whitespace check. It stops on failure. GitHub Actions runs the same command on Windows and macOS for every PR and pushes to main. PR checks explicitly check out the proposed head commit; CI uses the committed lockfile. The matrix includes Windows Python 3.13/3.14 and macOS 15 Apple Silicon/Intel Python 3.13. A CI pass does not establish native account/notification behavior.
 
-Add tests anywhere under `tests/`, including nested directories. Source PDFs and live accounts are unnecessary for automated checks. Generate small synthetic PDFs and replace external effects with fakes; separately record real OCR/account evidence where required.
+CI also runs `uv run --locked --no-sync python scripts/verify_install.py`: a
+non-editable wheel, locked dependencies, installed CLI in a path containing
+spaces/Unicode, real OCR of a generated scan, and saved review/simulated sync.
+Run it locally for packaging, dependency or platform changes. Intel Mac builds
+the current cryptography dependency with Rust/OpenSSL instead of downgrading it.
+
+Add tests anywhere under `tests/`, including nested directories. Source PDFs and live accounts are unnecessary for automated checks. Generate small synthetic PDFs and replace account effects with fakes; the installation probe uses actual OCR models. Separately record real-input and live-account evidence where required.
 
 No new formatter/linter is imposed in this sprint. Match surrounding style; type, behavior and diff checks are the automated gates. If adopted later, configure and lock the formatter and add it to this shared command.
 

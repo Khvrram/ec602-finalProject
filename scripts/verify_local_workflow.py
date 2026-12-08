@@ -6,13 +6,14 @@ simulated in a temporary local database; this does not prove Google delivery.
 
 import argparse
 from dataclasses import replace
+from datetime import UTC, date, datetime
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
 from verify_samples import MANIFEST, ExpectedSource, inspect_source
-from syllabus_app.application import add_manual, import_file, import_text, merge_candidate
+from syllabus_app.application import add_manual, import_file, import_text, merge_candidate, weekly_view
 from syllabus_app.domain import Course, confirm, revise
 from syllabus_app.simulation import SimulatedProvider
 from syllabus_app.store import Store
@@ -59,16 +60,76 @@ def check_sources(store: Store, files: list[Path]) -> None:
         existing = {i.title: i for i in store.items(course.id)}
         for candidate in candidates:
             if candidate.title in existing:
-                merged = merge_candidate(store, candidate, existing[candidate.title], False)
-                if merged.id != existing[candidate.title].id:
-                    raise ValueError("Re-import changed identity")
+                previous = existing[candidate.title]
+                merged = merge_candidate(store, candidate, previous, False)
+                fields = ("id", "day", "start", "end", "important", "tags", "done", "reminder_minutes")
+                if any(getattr(merged, field) != getattr(previous, field) for field in fields):
+                    raise ValueError("Re-import lost identity, corrections or organization")
             else:
                 store.decide_candidate(candidate, candidate)
+                draft = revise(candidate, important=True, tags=("acceptance",), done=candidate.title == "Midterm exam", reminder_minutes=5)
+                store.save_item(draft, candidate.revision)
         if import_file(store, course, path).id != source.id or store.candidates(course.id):
             raise ValueError("Repeat import was not idempotent")
+        # Renaming identical bytes must also leave the saved edits and IDs alone.
+        with TemporaryDirectory(prefix="syllabus-renamed-") as renamed_directory:
+            renamed = Path(renamed_directory) / "renamed.pdf"
+            renamed.write_bytes(path.read_bytes())
+            before = store.items(course.id)
+            if import_file(store, course, renamed).id != source.id or store.items(course.id) != before:
+                raise ValueError("Renamed source duplicated work or lost saved edits")
         print(f"PASS {path.name}: {len(record['dated_candidates'])} dated, {len(record['undated_candidates'])} undated; page routes/evidence match; repeat import preserved identity")
     if len(store.items()) != 5:
         raise ValueError("The two snapshots duplicated work or a source item was lost")
+
+
+def check_reviewed_sources(directory: Path) -> None:
+    """Continue the real imported items through review, restart and simulated send."""
+    store = Store(directory / "work.sqlite3")
+    provider = SimulatedProvider(directory / "source-remote.sqlite3")
+    try:
+        for course in store.courses():
+            custom = replace(course, color="9" if course.name == "EC602" else "10", color_override=True)
+            store.update_course(custom, course)
+            for item in store.items(course.id):
+                if not item.important or item.tags != ("acceptance",) or item.reminder_minutes != 5:
+                    raise ValueError("Organization did not survive save/reload/re-import")
+                if item.day:
+                    store.save_item(confirm(item, custom), item.revision)
+        expected = store.items()
+        store.close()
+        store = Store(directory / "work.sqlite3")
+        if store.items() != expected:
+            raise ValueError("Review state did not survive restart")
+        view = weekly_view(store, datetime(2026, 12, 8, tzinfo=UTC), "America/New_York", date(2026, 12, 15))
+        if len(view.week) != 1 or len(view.needs_dates) != 3:
+            raise ValueError("Weekly review lost the final exam or invented EC719 dates")
+        target = select_target(store, provider, "primary")
+        plan = preview(store, provider)
+        if len(plan.operations) != 2:
+            raise ValueError("Only the two confirmed exams should be eligible")
+        if any(result.status != "success" for result in execute(store, provider, plan)):
+            raise ValueError("Simulated source sync failed")
+        if preview(store, provider).operations:
+            raise ValueError("Repeat source sync was not empty")
+        for item in store.items():
+            mapping = store.mapping(item.id, target.key)
+            if not item.day:
+                if mapping:
+                    raise ValueError("Undated work acquired a remote event")
+                continue
+            if not mapping:
+                raise ValueError("Confirmed exam has no mapping")
+            event = provider.get(target, mapping["remote_id"])
+            if not event or event.payload["colorId"] != "9":
+                raise ValueError("Course color was not delivered")
+            alarms = [] if item.done else [{"method": "popup", "minutes": 5}]
+            if event.payload["reminders"]["overrides"] != alarms:
+                raise ValueError("Done/reminder state was not delivered")
+        print("PASS real-source review: organization/confirm/restart, course color, done/reminder, week, two simulated events; three EC719 items stay undated; repeat sync empty")
+    finally:
+        provider.close()
+        store.close()
 
 
 def check_no_syllabus(directory: Path) -> None:
@@ -139,8 +200,9 @@ def main() -> int:
             check_sources(store, args.files)
         finally:
             store.close()
-        check_no_syllabus(directory)
-    print("Sprint 2 local acceptance passed. No Google writes were performed.")
+        check_reviewed_sources(directory)
+        check_no_syllabus(directory / "no-syllabus")
+    print("Local acceptance passed. No Google writes were performed.")
     return 0
 
 

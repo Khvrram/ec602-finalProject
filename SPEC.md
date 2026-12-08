@@ -6,7 +6,7 @@ This is the target behavior for the finished application, tracked in [#1](https:
 
 All project-authored executable code must be Python. This covers the terminal interface, PDF/OCR processing, extraction, domain rules, persistence, Google authorization/client, sync, reminders, tests, and helper/proof scripts. Calendar integration must run from Python. Configuration and data use their standard formats, such as TOML, YAML, and JSON.
 
-Windows and macOS are the only supported platform targets. Use platform-appropriate user-data locations, paths, browser callbacks, and credential storage. Validate installation, OCR, terminal behavior, authorization, and reminders on both before final delivery. Current macOS CI uses Apple Silicon; Intel Mac installation remains an open compatibility gate because the locked ONNX Runtime package has no Intel macOS wheel.
+Windows and macOS are the only supported platform targets. Use platform-appropriate user-data locations, paths, browser callbacks, and credential storage. Validate installation, OCR, terminal behavior, authorization, and reminders on both before final delivery. The validation targets are Windows 11 x64 and macOS 15+ Apple Silicon/Intel with Python 3.13; Windows also has a Python 3.14 CI job. Intel uses its compatible ONNX Runtime wheel and builds current cryptography with documented prerequisites. See [installation](docs/installation.md) and [Sprint 4 evidence](docs/sprint4-review.md); real Mac authorization/reminder acceptance remains open.
 
 ## Student workflow
 
