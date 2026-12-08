@@ -15,5 +15,6 @@ local-inputs/
 .env.*
 credentials*.json
 client_secret*.json
+google-desktop*.json
 token*.json
 .credentials/

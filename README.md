@@ -3,7 +3,7 @@
 An interactive terminal application written entirely in Python is being built in [five GitHub sprints](https://github.com/Khvrram/ec602-finalProject/milestones).
 The current runnable program reads PDF/text, finds date mentions, and saves JSON.
 It uses local OCR for PDF pages without a text layer. Interactive review,
-persistent work, Google Calendar delivery and planning features are
+persistent work, production Google Calendar delivery and planning features are
 specified in [SPEC.md](SPEC.md) and are not yet implemented.
 
 ## Run
@@ -49,13 +49,16 @@ Synthetic examples cover missing syllabi, undated work and later updates.
 
 ## Calendar setup
 
-[Calendar proof instructions](docs/calendar-proof.md) describe the credentials,
-test accounts and observed evidence needed for #17. Standalone login, course
-colors and reminders have not yet been verified. The finished app must work
-independently of this chat's connectors. Google Calendar is the only calendar
-service in scope. The Google workflow will accept your primary calendar; a
-separate test calendar is optional. The proof client must use stored event IDs
-and app metadata for cleanup, preserving unrelated entries.
+[Calendar proof instructions](docs/calendar-proof.md) include runnable Python
+login and controlled event experiments for #17, independent of this chat's
+connectors. The proof supports the primary calendar; a separate calendar is
+optional. It stores refresh tokens in the native OS credential store and uses
+saved event IDs, app markers, and version checks for updates and cleanup.
+See [the evidence record](docs/google-proof-review.md) for observed results and
+remaining platform gates. The Windows live proof includes a Google Calendar
+browser alert delivered after the Python process exited; Calendar must remain
+open for that browser alert mode. This standalone experiment is separate from the production
+terminal-to-calendar workflow. Google Calendar is the only service in scope.
 
 AI use is recorded in [docs/AI_LOG.md](docs/AI_LOG.md). The application itself
 does not use an LLM.

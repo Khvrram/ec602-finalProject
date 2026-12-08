@@ -1,6 +1,6 @@
 # Final application contract
 
-This is the target behavior for the finished application, tracked in [#1](https://github.com/Khvrram/ec602-finalProject/issues/1). The current executable is still the date-extraction checkpoint. The terminal workflow and calendar integrations belong to later sprints; the capability proof in #17 remains an explicit release gate.
+This is the target behavior for the finished application, tracked in [#1](https://github.com/Khvrram/ec602-finalProject/issues/1). The main executable is still the date-extraction checkpoint. The separate Python Google capability proof in [#17](https://github.com/Khvrram/ec602-finalProject/issues/17) has passed; see [its evidence and limits](docs/google-proof-review.md). The interactive terminal workflow and production calendar integration belong to later sprints.
 
 ## Implementation language
 
