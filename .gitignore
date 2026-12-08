@@ -9,3 +9,11 @@ output/
 tmp/
 *.dates.json
 dates.json
+local-inputs/
+*.pdf
+.env
+.env.*
+credentials*.json
+client_secret*.json
+token*.json
+.credentials/

@@ -1,16 +1,18 @@
 # Syllabus to Calendar
 
-One Python script that reads a PDF/text file, finds dates, and saves them as JSON.
-The PDF reader uses local OCR when the file has no text layer, as with the
-provided EC602 PDF.
+An interactive terminal application is being built in [five GitHub sprints](https://github.com/Khvrram/ec602-finalProject/milestones).
+The current runnable program reads PDF/text, finds date mentions, and saves JSON.
+It uses local OCR for PDF pages without a text layer. Interactive review,
+persistent work, Google/Notion Calendar delivery and planning features are
+specified in [SPEC.md](SPEC.md) and are not yet implemented.
 
 ## Run
 
 With Python 3.14 and `uv` installed, run from this folder:
 
 ```powershell
-uv sync
-uv run python syllabus_calendar.py ec602_syl.pdf --year 2026
+uv sync --locked
+uv run --locked python syllabus_calendar.py "path/to/syllabus.pdf" --year 2026
 ```
 
 Results go into `dates.json`. Use `--output other.json` to change the filename.
@@ -22,14 +24,34 @@ holidays. Filtering deadlines and exporting a calendar will come later.
 ## Basic checks
 
 ```powershell
-uv run pytest -q
-uv run ty check syllabus_calendar.py test_syllabus_calendar.py
+uv run --locked --no-sync python scripts/check.py
 ```
 
-There are three tests: common date formats, uncertain dates, and saving results.
-`SPEC.md` holds the short contract; `pyproject.toml` makes the script installable.
+The shared command runs all tests under `tests/`, project-wide type checks and
+Git diff checks. GitHub Actions uses the same command on Windows and Ubuntu.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the review, commit and merge gates.
 
-AI use: Codex helped draft and simplify the script. Date extraction and saving
-are checked with the tests and the provided PDF. An initial assumption that
-the PDF had selectable text was wrong; inspecting empty extraction results
-showed that local OCR was needed. The application itself does not use an LLM.
+## Local acceptance inputs
+
+Keep the three original course PDFs outside Git. Their fingerprints, page routes,
+and independently reviewed answers are in [the reference fixtures](tests/fixtures/README.md).
+The originally bundled EC602 PDF is no longer tracked; an existing local copy
+can still be used. No raw input or account credential is needed by CI.
+
+```text
+uv run --locked --no-sync python scripts/verify_samples.py "path/to/ec602_syl.pdf" "path/to/course2.pdf" "path/to/course-information-f26(1).pdf"
+```
+
+This checks the registered input versions and text/OCR routes. It does not claim
+that deadline filtering, source merging or calendar integration is complete.
+Synthetic examples cover missing syllabi, undated work and later updates.
+
+## Calendar setup
+
+[Calendar proof instructions](docs/calendar-proof.md) describe the credentials,
+test accounts and observed evidence needed for #17. Standalone login, course
+colors and reminders have not yet been verified. The finished app must work
+independently of this chat's connectors.
+
+AI use is recorded in [docs/AI_LOG.md](docs/AI_LOG.md). The application itself
+does not use an LLM.

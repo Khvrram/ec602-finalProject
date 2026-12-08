@@ -1,0 +1,27 @@
+# AI-use log
+
+## Checkpoint
+
+Codex helped draft and simplify the PDF/text date extractor. Tests covered date
+formats, uncertainty, and JSON saving. The initial assumption that the EC602 PDF
+had selectable text was wrong; empty extraction and visual inspection showed
+that local OCR was necessary. The application itself does not call an LLM.
+
+## Sprint 1
+
+Codex prepared the final specification, source labels and synthetic acceptance
+examples, test-discovery/CI configuration, review workflow, and calendar setup
+instructions. Sources were visually reviewed; source identities and per-page
+reader routes were checked against the actual local PDFs. Calendar documentation
+was researched, but no live account proof is claimed.
+
+An initial type-check configuration used `include = ["."]`. The first run printed
+success with a warning that no Python files were found. The warning was caught
+in output review and the include pattern was corrected to `**/*.py`. A deliberate
+nested type error was then rejected by the shared check command. A separate
+nested failing test was also discovered and rejected. Both temporary probes
+were removed before the final passing run and commit.
+
+Review/testing evidence and remaining gates are recorded in
+[sprint1-review.md](sprint1-review.md) and the linked GitHub issues/PR. No feature
+is marked complete solely because generated code, a fixture or a document exists.

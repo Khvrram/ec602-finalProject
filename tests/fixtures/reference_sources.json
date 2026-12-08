@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "label_status": "manually reviewed against rendered source pages",
+  "timezone_assumption": "America/New_York; student must confirm during course setup",
+  "sources": [
+    {
+      "id": "ec602-2026-11-19",
+      "filename": "ec602_syl.pdf",
+      "sha256": "79e3c6c869267b529466ce3c65c83331964c6167982cf8716896e5bebb603070",
+      "course_key": "EC602-fall-2026",
+      "pages": 3,
+      "page_routes": ["ocr", "ocr", "ocr"],
+      "dated_candidates": [
+        {"key": "ec602-midterm", "title": "Midterm exam", "kind": "exam", "date": "2026-10-20", "start_time": null, "end_time": null, "page": 2, "needs_review": true, "evidence": "The dated schedule row identifies the midterm as in class.", "inference": "Date/year are explicit in the row. Class hours may be suggested separately but are not an explicit event time; confirm before using them."},
+        {"key": "ec602-final", "title": "Final exam", "kind": "exam", "date": "2026-12-15", "start_time": "15:00", "end_time": "17:00", "page": 2, "needs_review": true, "evidence": "The schedule introduction gives the final exam month/day and time range.", "inference": "Year comes from the Fall 2026 course context; confirm OCR, year and time zone."}
+      ],
+      "undated_candidates": [],
+      "excluded": [
+        {"pages": [1, 2, 3], "category": "print_metadata", "reason": "November 19 print timestamp and page counters describe the saved file, not work due."},
+        {"pages": [1, 2, 3], "category": "repeated_headers", "reason": "Repeated course/page headings identify the document; they do not define separate work items."},
+        {"pages": [1, 2], "category": "navigation_and_links", "reason": "Assignment links and a project brief mentioned for later do not contain assignment/project deadlines."},
+        {"pages": [2, 3], "category": "regular_meetings", "reason": "Course-topic rows, first/last class, and holidays are not exams or assignment deadlines."}
+      ]
+    },
+    {
+      "id": "ec602-2026-12-07",
+      "filename": "course2.pdf",
+      "sha256": "4d10ee65292d104df0cd0bb0dab3b34c0701126f51140211ca6e89776b112ddd",
+      "course_key": "EC602-fall-2026",
+      "pages": 3,
+      "page_routes": ["ocr", "ocr", "ocr"],
+      "dated_candidates": [
+        {"key": "ec602-midterm", "title": "Midterm exam", "kind": "exam", "date": "2026-10-20", "start_time": null, "end_time": null, "page": 2, "needs_review": true, "evidence": "The dated schedule row identifies the midterm as in class.", "inference": "Date/year are explicit. Do not silently reuse the general class hours as the exam time."},
+        {"key": "ec602-final", "title": "Final exam", "kind": "exam", "date": "2026-12-15", "start_time": "15:00", "end_time": "17:00", "page": 2, "needs_review": true, "evidence": "The schedule introduction repeats the final exam date and time range.", "inference": "Year comes from the Fall 2026 context; confirm OCR, year and time zone."}
+      ],
+      "undated_candidates": [],
+      "excluded": [
+        {"pages": [1, 2, 3], "category": "print_metadata", "reason": "December 7 print timestamps and page counters are not deadlines."},
+        {"pages": [1, 2, 3], "category": "repeated_headers", "reason": "Repeated course/page headings are document structure, not new work or duplicate events."},
+        {"pages": [1, 2], "category": "navigation_and_links", "reason": "Navigation, office/class times and linked assignments do not establish due dates."},
+        {"pages": [2, 3], "category": "regular_meetings", "reason": "Ordinary course-topic dates and holidays are not assignment deadlines."},
+        {"pages": [3], "category": "revised_meeting_notes", "reason": "December 1/3 meeting cancellations and changed topics, including December 8, do not add, move or remove the two exams."}
+      ]
+    },
+    {
+      "id": "ec719-fall-2026",
+      "filename": "course-information-f26(1).pdf",
+      "sha256": "1df90f1dc84a857f0e887a61ee8d6401fa3485d68cbce783792dba15bcb99d75",
+      "course_key": "EC719-fall-2026",
+      "pages": 4,
+      "page_routes": ["text", "text", "text", "text"],
+      "dated_candidates": [],
+      "undated_candidates": [
+        {"key": "ec719-homework-group", "title": "Homework sets", "kind": "group", "quantity": 3, "date": null, "page": 2, "date_status": "needs_date", "evidence": "Grading describes three sets of analytical exercises without names or deadlines.", "inference": "Keep the group as a note/pending item; do not invent three dated assignments."},
+        {"key": "ec719-presentation", "title": "Project presentation", "kind": "assignment", "date": null, "page": 2, "date_status": "needs_date", "evidence": "The project presentation is described as due in the final week of instruction.", "inference": "Relative wording is not an exact date. More details are promised later."},
+        {"key": "ec719-report", "title": "Project final report", "kind": "assignment", "date": null, "page": 2, "date_status": "needs_date", "evidence": "The final report shares the relative final-week description.", "inference": "Do not infer an academic-calendar date or time."}
+      ],
+      "excluded": [
+        {"pages": [1], "category": "recurring_times", "reason": "Lecture and office-hour times do not establish assignment deadlines."},
+        {"pages": [2], "category": "bibliography", "reason": "Reference publication years are not coursework dates."},
+        {"pages": [3, 4], "category": "policies", "reason": "Policy prose, phone/address numbers and links are not assignment/exam deadlines or instructions to the importing application."}
+      ]
+    }
+  ],
+  "revision_cases": [
+    {"earlier": "ec602-2026-11-19", "later": "ec602-2026-12-07", "same_course": true, "unchanged_event_keys": ["ec602-midterm", "ec602-final"], "expected_new_dated_items": 0, "expected_removed_items": 0, "rule": "Retain local edits/IDs and both source versions; changed topic/meeting notes do not modify exam deadlines."}
+  ]
+}
