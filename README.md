@@ -12,6 +12,13 @@ Google delivers reminders after the terminal exits; configure a Calendar client
 as described in [Google setup](docs/google-calendar.md). A local simulation is
 also available. The full target behavior is in [SPEC.md](SPEC.md).
 
+**Status:** Sprints 1–3 are complete. Windows/live Google checks and Windows/Mac
+CI passed; native Mac login/reminder and outside-student trials remain open.
+Sprint 5 documentation and demo preparation are underway. See the
+[board](https://github.com/Khvrram/ec602-finalProject/issues/11),
+[working report](REPORT.md), [five-minute demo guide](docs/demo.md), and
+[delivery checklist](docs/delivery.md). No final video or submission is claimed.
+
 ## Run
 
 The platform targets are Windows 11 x64 and macOS 15+ (Apple Silicon and Intel).
@@ -31,6 +38,26 @@ you can correct a proposal in the inbox before merging it.
 Merges require a decision; matching titles are only suggestions. Edits return
 work to review. Confirm the date, time zone, representation and reminders before
 Sync can include it. Removal retains a record for a separately previewed deletion.
+
+For a first course:
+
+1. **Courses > Create course:** enter its name, term/year and IANA time zone.
+2. **Import / Add work:** choose a file, paste an announcement, or add manually.
+   Use `-` for an unknown date. **Review > Import proposals** lets you correct,
+   keep or match imported work; **Saved work** holds the items you retained.
+3. Open a saved item to set importance, tags, done state and reminders, then
+   **Confirm date and representation**. Undated work stays in **Needs dates** until resolved.
+4. Follow [Google setup](docs/google-calendar.md), select a writable calendar,
+   then **Sync** and approve its exact preview. Repeat Sync should have no new
+   changes. For errors, review each result and retry; remote conflicts need an
+   explicit decision. Quit/reopen to continue from saved state.
+
+Course colors are assigned automatically and persist; override them under
+**Courses > Edit selected course / color / defaults**. The 11-color Google
+palette can repeat across courses. Importance is a separate label, not a color.
+Timed reminders default to 24 hours before; all-day reminders default to 09:00
+the previous day in the course's zone. Change/off overrides are shown before
+confirmation. Marking done removes a sent reminder after confirmation and Sync.
 
 Data is saved outside the repository: `%LOCALAPPDATA%\SyllabusCalendar` on Windows
 and `~/Library/Application Support/SyllabusCalendar` on macOS. Quit/restart
@@ -100,11 +127,28 @@ versions, and exercises the no-syllabus/restart/organization/simulated-sync jour
 in temporary databases. It reports invalid/empty input separately from readable
 sources with zero exact deadlines. Neither command writes to Google.
 
+| Supplied input | Observed route and result |
+| --- | --- |
+| `ec602_syl.pdf` | EC602 website printout, 3 OCR pages; midterm October 20, 2026 with no stated time; final December 15, 15:00–17:00 Eastern |
+| `course2.pdf` | Later EC602 website printout, 3 OCR pages; same two exams, merged into existing items after review |
+| `course-information-f26(1).pdf` | EC719 standard PDF, 4 text pages; homework group, project presentation and final report remain undated |
+
+These cover **two courses**, not three. Keep incomplete imports, use **Add
+manually** when no syllabus exists, and paste/import later announcements. Match
+a new proposal to existing work explicitly to preserve its identity and saved
+organization. Missing items in a later source do not delete earlier work.
+
 Extraction uses conservative English rules, not an LLM: review the source and
 results. Relative dates, ambiguous slash dates, invalid dates and ranges remain
 unresolved. A saved website PDF does not contain linked pages. Use manual entry
 or later announcements for missing work. See [the Sprint 2 review](docs/sprint2-review.md)
 for observed acceptance results and remaining integration gates.
+
+Work detection recognizes terms such as assignment, exam, quiz, homework,
+worksheet, report, presentation, project and problem set. Other wording, such
+as “Reading response,” may need manual entry. Zero proposals does not mean zero
+coursework. A quick account-free walkthrough with retained transcript/workspace
+is available in [the demo rehearsal](docs/demo.md#rehearse-locally).
 
 ## Calendar setup
 

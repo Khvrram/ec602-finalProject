@@ -128,3 +128,32 @@ a successful write. Evidence and remaining gates are in [sprint4-review.md](spri
 No Mac owner or outside student participated; their acceptance results remain
 unknown. Review is by the same agent in separate passes, not independent human
 or separate-agent review. Private inputs, account data and transcripts stay local.
+
+## Sprint 5 documentation and demo preparation
+
+The user authorized preparation while Mac/student trials remain unavailable,
+confirmed the 2–3 page report and five-minute video requirements, and confirmed
+that Khurram Valiyev is the sole member. Both code implementation and document
+creation were Codex-assisted. Codex drafted the report, expanded the README,
+reconciled specification/evidence, and prepared a timed demo guide, delivery
+checklist and Python terminal rehearsal. It used repository/source inspection,
+GitHub issue/CI reads and tracker updates, pytest/type checks, a real local
+terminal session, and ReportLab/Poppler for a temporary report layout check.
+No final video, student feedback or native Mac observation was fabricated.
+
+The initial demo announcement said “Reading response due December 17, 2026.”
+The real menu rehearsal produced zero proposals and exhausted its scripted
+answers. Inspection showed that the conservative work-term rules do not
+recognize that phrase. Codex corrected the demo to “Project report,” documented
+the manual-entry fallback and reran the journey. This repaired the example; it
+did not silently expand extraction claims. Review also corrected a missing
+course argument in the helper's proposal check and inaccurate confirmation-menu
+wording in the draft documentation.
+
+The report retains the earlier type-check configuration mistake and its
+deliberate failure-probe correction. The current preparation was checked against
+actual code, prior live evidence and the user's contribution statement; review
+remains separate passes by the same agent. The course page was unreachable and
+the submission route remains unknown. [Sprint 5 evidence](sprint5-review.md)
+records the local checks and open delivery gates; exact-commit CI is linked in
+the preparation PR before merge. The app still uses no LLM service.
