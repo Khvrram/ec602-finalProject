@@ -1,6 +1,6 @@
 # Final application contract
 
-This is the target behavior for the finished application, tracked in [#1](https://github.com/Khvrram/ec602-finalProject/issues/1). The main executable is still the date-extraction checkpoint. The separate Python Google capability proof in [#17](https://github.com/Khvrram/ec602-finalProject/issues/17) has passed; see [its evidence and limits](docs/google-proof-review.md). The interactive terminal workflow and production calendar integration belong to later sprints.
+This is the target behavior for the finished application, tracked in [#1](https://github.com/Khvrram/ec602-finalProject/issues/1). Sprint 2 implements the interactive local workflow, conservative work extraction, SQLite state and a resumable sync coordinator exercised with a local provider fake; see [its evidence and limits](docs/sprint2-review.md). The separate Python Google capability proof in [#17](https://github.com/Khvrram/ec602-finalProject/issues/17) has passed; see [its evidence and limits](docs/google-proof-review.md). Production Google integration and final end-to-end acceptance remain in later sprints.
 
 ## Implementation language
 

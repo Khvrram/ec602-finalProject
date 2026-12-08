@@ -77,3 +77,21 @@ reminder banner with the Python proof process exited. Both runs were cleaned up;
 repeat cleanup and the visible calendar confirmed removal. The evidence records
 the browser-open condition and does not claim notification delivery with every
 Calendar client closed or native macOS delivery.
+
+## Sprint 2 local workflow
+
+Codex implemented typed course/work/source records, conservative work extraction,
+SQLite storage, explicit source proposals and merges, organization, a terminal
+menu, and a resumable sync coordinator with a persistent local simulation.
+All authored executable code is Python. No LLM service participates in extraction.
+The real supplied PDFs were read using the text/OCR route and compared against
+the independently labeled answers from Sprint 1. Tests use synthetic documents
+and deterministic provider failures, including lost responses and external edits.
+
+Initial testing caught plural presentation headings being skipped, multiple tasks
+in a single pasted paragraph, and a type-check failure in terminal presentation.
+Those were corrected before commit. Manual terminal use and a separate full diff
+review are recorded in [sprint2-review.md](sprint2-review.md). Review evidence does
+not claim a separate human or independent-agent review. Production Google
+delivery, closed-terminal reminders through the production app, full platform
+validation and the student trial remain later sprint gates.

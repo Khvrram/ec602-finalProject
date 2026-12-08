@@ -1,0 +1,278 @@
+"""Validated, immutable records and calendar-independent state transitions."""
+
+from dataclasses import asdict, dataclass, replace
+from datetime import UTC, date, datetime, time, timedelta
+import hashlib
+import json
+from typing import Any, Literal
+from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+Kind = Literal["assignment", "exam", "other", "group"]
+DateStatus = Literal["needs_date", "needs_review", "resolved"]
+ReviewStatus = Literal["draft", "confirmed", "removed"]
+COLORS = {
+    "1": "Lavender", "2": "Sage", "3": "Grape", "4": "Flamingo",
+    "5": "Banana", "6": "Tangerine", "7": "Peacock", "8": "Graphite",
+    "9": "Blueberry", "10": "Basil", "11": "Tomato",
+}
+
+
+def new_id() -> str:
+    return uuid4().hex
+
+
+def check_id(value: str) -> None:
+    try:
+        UUID(value)
+    except (ValueError, AttributeError) as error:
+        raise ValueError("Invalid local identity") from error
+
+
+def clean_text(value: str, limit: int = 300) -> str:
+    """Make terminal/source strings printable, including removal of ANSI controls."""
+    value = " ".join("".join(c for c in value if c.isprintable() or c.isspace()).split())
+    if not value or len(value) > limit:
+        raise ValueError(f"Enter between 1 and {limit} printable characters")
+    return value
+
+
+def zone(name: str) -> ZoneInfo:
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError) as error:
+        raise ValueError("Use an IANA time zone, for example America/New_York") from error
+
+
+def local_instant(day: str, clock: str, timezone: str) -> datetime:
+    """Reject nonexistent and ambiguous wall times; never silently choose a fold."""
+    naive = datetime.combine(date.fromisoformat(day), time.fromisoformat(clock))
+    tz = zone(timezone)
+    first, second = naive.replace(tzinfo=tz, fold=0), naive.replace(tzinfo=tz, fold=1)
+    try:
+        roundtrip = first.astimezone(UTC).astimezone(tz).replace(tzinfo=None)
+    except OverflowError as error:
+        raise ValueError("This date is outside the supported time-zone conversion range") from error
+    if roundtrip != naive:
+        raise ValueError("This local time does not exist because of daylight saving time")
+    if first.utcoffset() != second.utcoffset():
+        raise ValueError("This local time is ambiguous because of daylight saving time")
+    return first
+
+
+@dataclass(frozen=True)
+class Course:
+    id: str
+    name: str
+    term: str
+    year: int
+    timezone: str
+    color: str
+    color_override: bool = False
+    point_minutes: int = 15
+    timed_reminder_minutes: int = 1440
+    all_day_reminders: bool = True
+
+    def __post_init__(self) -> None:
+        check_id(self.id)
+        clean_text(self.name, 100)
+        clean_text(self.term, 100)
+        if not 1 <= self.year <= 9998:
+            raise ValueError("Course year must be between 1 and 9998")
+        zone(self.timezone)
+        if self.color not in COLORS:
+            raise ValueError("Select a course color from 1 through 11")
+        if not 1 <= self.point_minutes <= 1440:
+            raise ValueError("Point-deadline display must be 1–1440 minutes")
+        if not -1 <= self.timed_reminder_minutes <= 40320:
+            raise ValueError("Reminder must be off (-1) or 0–40320 minutes")
+
+    @classmethod
+    def create(cls, name: str, term: str, year: int, timezone: str) -> Course:
+        name, term = clean_text(name, 100), clean_text(term, 100)
+        color = str(int(hashlib.sha256(f"{name.casefold()}|{term}|{year}".encode()).hexdigest(), 16) % 11 + 1)
+        return cls(new_id(), name, term, year, timezone, color)
+
+
+@dataclass(frozen=True)
+class Evidence:
+    source_id: str
+    page: int | None
+    context: str
+    ocr: bool = False
+    inference: str = ""
+
+    def __post_init__(self) -> None:
+        check_id(self.source_id)
+        if self.page is not None and self.page < 1:
+            raise ValueError("Source pages start at 1")
+
+
+@dataclass(frozen=True)
+class Source:
+    id: str
+    course_id: str
+    digest: str
+    name: str
+    version: int
+    page_ocr: tuple[bool, ...]
+    warnings: tuple[str, ...] = ()
+    result: str = "readable"
+
+    def __post_init__(self) -> None:
+        check_id(self.id)
+        check_id(self.course_id)
+        clean_text(self.name)
+        if len(self.digest) != 64 or any(c not in "0123456789abcdef" for c in self.digest):
+            raise ValueError("Source content requires a SHA-256 fingerprint")
+        if self.version < 1:
+            raise ValueError("Source versions start at 1")
+
+
+@dataclass(frozen=True)
+class WorkItem:
+    id: str
+    course_id: str
+    title: str
+    kind: Kind = "assignment"
+    day: str | None = None
+    start: str | None = None
+    end: str | None = None
+    all_day: bool = True
+    date_status: DateStatus = "needs_date"
+    review_status: ReviewStatus = "draft"
+    important: bool = False
+    tags: tuple[str, ...] = ()
+    done: bool = False
+    reminder_minutes: int | None = None
+    evidence: tuple[Evidence, ...] = ()
+    warnings: tuple[str, ...] = ()
+    revision: int = 1
+
+    def __post_init__(self) -> None:
+        check_id(self.id)
+        check_id(self.course_id)
+        clean_text(self.title)
+        if self.kind not in ("assignment", "exam", "other", "group"):
+            raise ValueError("Choose assignment, exam, other, or group")
+        if self.date_status not in ("needs_date", "needs_review", "resolved"):
+            raise ValueError("Invalid date status")
+        if self.review_status not in ("draft", "confirmed", "removed") or self.revision < 1:
+            raise ValueError("Invalid review state or revision")
+        if self.day:
+            parsed = date.fromisoformat(self.day)
+            if parsed.isoformat() != self.day or parsed.year > 9998:
+                raise ValueError("Use YYYY-MM-DD with a year no later than 9998")
+        elif self.date_status == "resolved" or self.review_status == "confirmed":
+            raise ValueError("An undated item cannot be resolved or confirmed")
+        for value in (self.start, self.end):
+            if value is not None:
+                if len(value) != 5 or time.fromisoformat(value).isoformat(timespec="minutes") != value:
+                    raise ValueError("Use HH:MM in 24-hour time")
+        if self.all_day and (self.start or self.end):
+            raise ValueError("All-day work cannot have start or end times")
+        if not self.all_day and not self.start:
+            raise ValueError("Timed work needs a start time")
+        if self.end and self.start and self.end <= self.start:
+            raise ValueError("End must be later on the same day; review overnight ranges manually")
+        if self.review_status == "confirmed" and self.date_status != "resolved":
+            raise ValueError("Resolve the date before confirming")
+        if len(self.tags) > 20:
+            raise ValueError("Use at most 20 tags")
+        for tag in self.tags:
+            clean_text(tag, 50)
+        if self.reminder_minutes is not None and not -1 <= self.reminder_minutes <= 40320:
+            raise ValueError("Reminder must be default, off (-1), or 0–40320 minutes")
+
+    @classmethod
+    def from_data(cls, data: dict[str, Any]) -> WorkItem:
+        data = dict(data)
+        data["tags"] = tuple(data["tags"])
+        data["warnings"] = tuple(data["warnings"])
+        data["evidence"] = tuple(Evidence(**e) for e in data["evidence"])
+        return cls(**data)
+
+
+def encode(record: Any) -> str:
+    return json.dumps(asdict(record), ensure_ascii=False, sort_keys=True)
+
+
+def revise(item: WorkItem, **changes: Any) -> WorkItem:
+    if "id" in changes or "course_id" in changes or "revision" in changes:
+        raise ValueError("Identity cannot be edited")
+    changes.setdefault("review_status", "draft")
+    return replace(item, **changes, revision=item.revision + 1)
+
+
+def confirm(item: WorkItem, course: Course) -> WorkItem:
+    if item.review_status == "removed" or not item.day:
+        raise ValueError("Supply a date and review the representation before confirming")
+    if item.course_id != course.id:
+        raise ValueError("The work item belongs to another course")
+    if item.start:
+        local_instant(item.day, item.start, course.timezone)
+        if item.end:
+            local_instant(item.day, item.end, course.timezone)
+    approved = revise(item, date_status="resolved", review_status="confirmed")
+    # Validate the complete representation/reminder plan before saving approval.
+    event_payload(approved, course)
+    return approved
+
+
+def eligible(item: WorkItem) -> bool:
+    return item.review_status == "confirmed" and item.date_status == "resolved" and item.day is not None
+
+
+def reminders(item: WorkItem, course: Course) -> list[dict[str, Any]]:
+    if item.done or not eligible(item) or item.reminder_minutes == -1:
+        return []
+    minutes = item.reminder_minutes
+    if minutes is None:
+        if item.all_day:
+            if not course.all_day_reminders:
+                return []
+            assert item.day is not None
+            try:
+                previous = date.fromisoformat(item.day) - timedelta(days=1)
+            except OverflowError as error:
+                raise ValueError("A previous-day reminder is outside the supported date range") from error
+            midnight = local_instant(item.day, "00:00", course.timezone)
+            before = local_instant(previous.isoformat(), "09:00", course.timezone)
+            minutes = int((midnight.astimezone(UTC) - before.astimezone(UTC)).total_seconds() / 60)
+        else:
+            minutes = course.timed_reminder_minutes
+    return [] if minutes == -1 else [{"method": "popup", "minutes": minutes}]
+
+
+def event_payload(item: WorkItem, course: Course) -> dict[str, Any]:
+    """Google-shaped representation, shared by the fake and future Google adapter."""
+    if not eligible(item) or item.course_id != course.id:
+        raise ValueError("Only confirmed, resolved work can be sent")
+    assert item.day is not None
+    labels = f"[{course.name}] " + ("[Important] " if item.important else "") + ("[Done] " if item.done else "")
+    description = [
+        "Importance: " + ("Important" if item.important else "Not important"),
+        "Status: " + ("Done" if item.done else "Not done"),
+        "Tags: " + (", ".join(item.tags) or "none"),
+    ]
+    for evidence in item.evidence[-5:]:
+        description.append(f"Source {evidence.source_id} page {evidence.page or '-'}: {evidence.context[:240]}")
+    if item.all_day:
+        start = {"date": item.day}
+        end = {"date": (date.fromisoformat(item.day) + timedelta(days=1)).isoformat()}
+    else:
+        assert item.start is not None
+        instant = local_instant(item.day, item.start, course.timezone)
+        finish = local_instant(item.day, item.end, course.timezone) if item.end else (
+            instant.astimezone(UTC) + timedelta(minutes=course.point_minutes)
+        ).astimezone(zone(course.timezone))
+        start = {"dateTime": instant.isoformat(), "timeZone": course.timezone}
+        end = {"dateTime": finish.isoformat(), "timeZone": course.timezone}
+        if not item.end:
+            description.append(f"Point deadline; calendar display duration: {course.point_minutes} minutes")
+    return {
+        "summary": labels + item.title, "description": "\n".join(description),
+        "start": start, "end": end, "colorId": course.color,
+        "reminders": {"useDefault": False, "overrides": reminders(item, course)},
+        "extendedProperties": {"private": {"app": "syllabus-calendar", "item": item.id}},
+    }
