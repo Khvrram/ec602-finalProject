@@ -110,24 +110,35 @@ def merge_candidate(store: Store, candidate: WorkItem, existing: WorkItem, accep
 
 
 @dataclass(frozen=True)
+class SyncFailure:
+    item: WorkItem
+    target: str
+    message: str
+
+
+@dataclass(frozen=True)
 class WeekView:
     start: date
     end: date
     week: tuple[WorkItem, ...]
     overdue: tuple[WorkItem, ...]
     needs_dates: tuple[WorkItem, ...]
+    sync_failures: tuple[SyncFailure, ...] = ()
 
 
-def weekly_view(store: Store, now: datetime, timezone: str) -> WeekView:
+def weekly_view(store: Store, now: datetime, timezone: str, selected_day: date | None = None, include_done: bool = True) -> WeekView:
     if now.tzinfo is None:
         raise ValueError("Weekly review requires a timezone-aware clock")
     local = now.astimezone(zone(timezone))
-    start = local.date() - timedelta(days=local.weekday())
+    selected = selected_day or local.date()
+    if not 2 <= selected.year <= 9998:
+        raise ValueError("Choose a review week between years 2 and 9998")
+    start = selected - timedelta(days=selected.weekday())
     end = start + timedelta(days=7)
     week, overdue, needs = [], [], []
     courses = {c.id: c for c in store.courses()}
     for item in store.items():
-        if item.review_status == "removed":
+        if item.review_status == "removed" or (item.done and not include_done):
             continue
         if not item.day or item.date_status == "needs_date":
             needs.append(item)
@@ -146,7 +157,11 @@ def weekly_view(store: Store, now: datetime, timezone: str) -> WeekView:
             continue
         if start <= display_day < end:
             week.append(item)
-        if item.date_status == "resolved" and not item.done and due.astimezone(UTC) < now.astimezone(UTC):
+        if item.date_status == "resolved" and not item.done and due.astimezone(UTC) <= now.astimezone(UTC):
             overdue.append(item)
     order = lambda i: (courses[i.course_id].name, i.day or "", i.start or "", i.title)
-    return WeekView(start, end, tuple(sorted(week, key=order)), tuple(sorted(overdue, key=order)), tuple(sorted(needs, key=order)))
+    failures = [SyncFailure(store.item(item_id), target, mapping["outcome"])
+                for item_id, target, mapping in store.mappings()
+                if mapping.get("pending") or mapping.get("outcome", "").startswith(("retry", "conflict"))]
+    return WeekView(start, end, tuple(sorted(week, key=order)), tuple(sorted(overdue, key=order)),
+                    tuple(sorted(needs, key=order)), tuple(sorted(failures, key=lambda f: order(f.item))))

@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 import json
 from typing import Any, Protocol
 
@@ -24,6 +25,7 @@ class Target:
     calendar_id: str
     name: str
     writable: bool = True
+    timezone: str | None = None
 
     @property
     def key(self) -> str:
@@ -36,6 +38,8 @@ class RemoteEvent:
     id: str
     version: str
     payload: dict[str, Any]
+    link: str = ""
+    modifiable: bool = True
 
 
 class Provider(Protocol):
@@ -61,6 +65,7 @@ class Operation:
 class Preview:
     target: Target
     operations: tuple[Operation, ...]
+    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -69,6 +74,32 @@ class Outcome:
     title: str
     status: str
     message: str
+    link: str = ""
+
+
+def same_payload(left: dict[str, Any] | None, right: dict[str, Any] | None) -> bool:
+    """Compare controlled fields, accepting Google's equivalent UTC spellings."""
+    def normalized(payload: dict[str, Any] | None) -> Any:
+        if payload is None:
+            return None
+        result = deepcopy(payload)
+        for name in ("start", "end"):
+            value = result.get(name, {})
+            if "dateTime" in value:
+                try:
+                    instant = datetime.fromisoformat(value["dateTime"])
+                    if instant.tzinfo is not None:
+                        value["dateTime"] = instant.astimezone(UTC).isoformat()
+                        # Single events can return a canonical zone alias. The
+                        # explicit UTC instant determines their actual timing.
+                        value.pop("timeZone", None)
+                except (ValueError, TypeError):
+                    pass
+        reminders = result.get("reminders", {})
+        if not reminders.get("useDefault", True):
+            reminders["overrides"] = sorted(reminders.get("overrides", []), key=lambda r: (r["method"], r["minutes"]))
+        return result
+    return normalized(left) == normalized(right)
 
 
 def select_target(store: Store, provider: Provider, calendar_id: str) -> Target:
@@ -94,26 +125,31 @@ def selected_target(store: Store, provider: Provider) -> Target:
 def preview(store: Store, provider: Provider) -> Preview:
     target = selected_target(store, provider)
     operations = []
+    warnings = []
     for item in store.items():
         mapping = store.mapping(item.id, target.key)
-        payload = event_payload(item, store.course(item.course_id)) if eligible(item) else None
+        try:
+            payload = event_payload(item, store.course(item.course_id), target.timezone) if eligible(item) else None
+        except ValueError as error:
+            warnings.append(f"{item.title}: {error}")
+            payload = None
         if mapping and mapping.get("pending"):
             kind = "reconcile"
         elif item.review_status == "removed" and mapping and not mapping.get("deleted"):
             kind = "delete"
         elif payload is not None and (not mapping or mapping.get("deleted")):
             kind = "create"
-        elif payload is not None and mapping and payload != mapping.get("last_payload"):
+        elif payload is not None and mapping and not same_payload(payload, mapping.get("last_payload")):
             kind = "update"
         else:
             continue
         operations.append(Operation(item.id, item.title, item.revision, kind, payload, mapping))
-    return Preview(target, tuple(operations))
+    return Preview(target, tuple(operations), tuple(warnings))
 
 
 def owned(remote: RemoteEvent, item_id: str) -> bool:
     markers = remote.payload.get("extendedProperties", {}).get("private", {})
-    return markers.get("app") == "syllabus-calendar" and markers.get("item") == item_id
+    return remote.modifiable and markers.get("app") == "syllabus-calendar" and markers.get("item") == item_id
 
 
 def _prepare(store: Store, target: Target, op: Operation) -> dict[str, Any]:
@@ -122,9 +158,15 @@ def _prepare(store: Store, target: Target, op: Operation) -> dict[str, Any]:
         "last_revision": 0, "deleted": False, "pending": None, "outcome": "never sent",
     }
     if op.kind != "reconcile":
+        if op.kind == "create" and mapping.get("deleted") and (mapping["last_revision"] or mapping.get("recreate")):
+            # A deliberately recreated event needs a fresh Google ID; deleted
+            # IDs may remain reserved. Uncertain writes retain their saved ID.
+            mapping["remote_id"] = new_id()
+            mapping.pop("recreate", None)
         mapping["pending"] = {
             "kind": op.kind, "payload": op.payload, "revision": op.revision,
             "expected_version": mapping["version"], "operation_id": new_id(),
+            "calendar_timezone": target.timezone,
         }
     mapping["outcome"] = "pending"
     # Commit the remote ID and operation before any provider write.
@@ -141,9 +183,12 @@ def _run_pending(store: Store, provider: Provider, target: Target, item: WorkIte
     if remote and (remote.id != mapping["remote_id"] or not owned(remote, item.id)):
         raise Conflict("Ownership changed; this event will not be modified")
     already_applied = (kind == "delete" and remote is None) or (
-        kind != "delete" and remote is not None and remote.payload == payload
+        kind != "delete" and remote is not None and same_payload(remote.payload, payload)
     )
     if not already_applied:
+        if (kind != "delete" and payload and "date" in payload.get("start", {})
+                and pending.get("calendar_timezone", target.timezone) != target.timezone):
+            raise Conflict("The calendar time zone changed. Review the remote state and preview the all-day reminder again.")
         current = store.item(item.id)
         if current.revision != pending["revision"]:
             # A changed local revision cannot authorize a previously unperformed
@@ -171,19 +216,20 @@ def _run_pending(store: Store, provider: Provider, target: Target, item: WorkIte
             else:
                 provider.delete(target, remote.id, remote.version)
                 remote = None
-    if remote and (not owned(remote, item.id) or remote.id != mapping["remote_id"] or remote.payload != payload):
+    if remote and (not owned(remote, item.id) or remote.id != mapping["remote_id"] or not same_payload(remote.payload, payload)):
         raise Conflict("Provider returned an unexpected event; inspect before retrying")
     result = deepcopy(mapping)
     result.update(
         version=remote.version if remote else None, last_payload=payload if kind != "delete" else None,
         last_revision=pending["revision"], deleted=kind == "delete", pending=None, outcome="sent",
+        link=remote.link if remote else "",
     )
     return result
 
 
 def execute(store: Store, provider: Provider, plan: Preview) -> list[Outcome]:
     """Called only after the UI/user accepts this exact target and operation list."""
-    if selected_target(store, provider).key != plan.target.key:
+    if selected_target(store, provider) != plan.target:
         raise StaleState("Calendar selection changed; preview again")
     outcomes = []
     for op in plan.operations:
@@ -192,7 +238,7 @@ def execute(store: Store, provider: Provider, plan: Preview) -> list[Outcome]:
             mapping = _prepare(store, plan.target, op)
             completed = _run_pending(store, provider, plan.target, store.item(op.item_id), mapping)
             store.save_mapping(op.item_id, plan.target.key, completed, mapping)
-            outcomes.append(Outcome(op.item_id, op.title, "success", completed["outcome"]))
+            outcomes.append(Outcome(op.item_id, op.title, "success", completed["outcome"], completed.get("link", "")))
         except (ProviderError, TimeoutError, ConnectionError, StaleState) as error:
             status = "conflict" if isinstance(error, Conflict) else "retry"
             # Do not overwrite another process's state when compare-and-swap fails.
@@ -218,7 +264,7 @@ def inspect_conflict(store: Store, provider: Provider, item_id: str) -> RemoteEv
 def accept_remote_version(store: Store, provider: Provider, item_id: str, expected: RemoteEvent | None) -> None:
     """Explicit permission to use a reviewed remote version in the NEXT preview.
 
-    A missing event becomes a proposed recreation with the same identity. No
+    A missing event becomes a proposed recreation with a fresh remote ID. No
     provider mutation occurs here; a separately confirmed Sync is still needed.
     """
     target = selected_target(store, provider)
@@ -233,5 +279,6 @@ def accept_remote_version(store: Store, provider: Provider, item_id: str, expect
     result = deepcopy(mapping)
     result.update(version=remote.version if remote else None, pending=None,
                   last_payload=remote.payload if remote else None, deleted=remote is None,
+                  recreate=remote is None,
                   outcome="remote version reviewed; preview local changes again")
     store.save_mapping(item_id, target.key, result, mapping)

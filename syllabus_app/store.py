@@ -189,6 +189,9 @@ class Store:
         row = self.db.execute("SELECT data FROM mappings WHERE item_id=? AND target=?", (item_id, target)).fetchone()
         return json.loads(row[0]) if row else None
 
+    def mappings(self) -> list[tuple[str, str, dict[str, Any]]]:
+        return [(row[0], row[1], json.loads(row[2])) for row in self.db.execute("SELECT item_id,target,data FROM mappings")]
+
     def save_mapping(self, item_id: str, target: str, value: dict[str, Any], expected: dict[str, Any] | None, revision: int | None = None) -> None:
         """Compare-and-swap prevents a stale preview/process replacing an operation."""
         with self.db:

@@ -268,7 +268,7 @@ def test_missing_remote_requires_explicit_recreation_review(sync_state) -> None:
     accept_remote_version(store, provider, item.id, None)
     assert preview(store, provider).operations[0].kind == "create"
     assert send(store, provider)[0].status == "success"
-    assert store.mapping(item.id, target.key)["remote_id"] == remote.id
+    assert store.mapping(item.id, target.key)["remote_id"] != remote.id
 
 
 def test_unrelated_event_and_changed_ownership_are_never_deleted(sync_state) -> None:
