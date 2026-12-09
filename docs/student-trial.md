@@ -2,34 +2,61 @@
 
 This is a ready-to-run protocol for
 [#8](https://github.com/Khvrram/ec602-finalProject/issues/8), **not a completed
-study**. Recruit one student who did not implement the app. Allow about 45 minutes,
-including installation and a reminder wait. Prepare/rehearse the handoff now;
-run the formal acceptance trial after #7, as recorded in the ticket dependency.
+study**. Recruit a student who did not implement the app. Allow about an hour,
+plus any extra installation time. Start with the platform-specific
+[Mac instructions](trial-macos.md) or [Windows instructions](trial-windows.md).
+Use the [user manual](user-manual.md) for help while performing the tasks.
+
+At the user's request, one outside student on a Mac may supply both #7's native
+acceptance and #8's usability evidence in the same session. Complete the Mac
+installation/source checks first, then observe the student workflow and its real
+Google login/reminder. Keep the technical evidence and usability observations
+separate. A Windows volunteer can provide #8 observations while the Mac trial is
+pending. Close #8 only after #7 and any blocking-fix retests are satisfied.
 
 ## Prepare the handoff
 
-Give the student the exact reviewed commit/PR, [installation instructions](installation.md),
-[Google setup](google-calendar.md), and [the feedback form](student-trial-results.md).
-Ask them to use their own writable Google calendar; primary is fine. Prepare a
-Desktop OAuth client and add their account to its test audience when required.
-Have them download/place their own client JSON locally. Never collect their
-tokens, credentials, account details or private coursework in the feedback form.
+For Khurram/the observer, before inviting someone to start:
 
-Use a new workspace: `uv run --locked syllabus-calendar --data-dir "student trial"`.
-For the non-editable install, use the equivalent installed command. Do not reuse
-an existing coursework database. The sample below is synthetic and can be shared.
-If they lack Google access, the local part can run with `--simulate`; record the
-live-calendar and reminder tasks as not run, not passed.
+1. Send their platform instructions and the reviewed commit/PR. Confirm the
+   recorded checkout has passing checks and prepare the [results form](student-trial-results.md).
+2. Ask privately which Google account they will use. In the project's
+   **Google Auth platform > Audience > Test users > Add users**, add that account
+   and save, where External/Testing is used. Check that the audience permits the
+   participant's account. [Google's consent setup](https://developers.google.com/workspace/guides/configure-oauth-consent)
+   describes this configuration; school/admin restrictions may need resolution.
+3. Privately provide the platform's **Desktop client configuration**,
+   `google-desktop-macos.json` or `google-desktop-windows.json`, from your Cloud
+   project's Clients page. The volunteer signs into their own account locally.
+   Do not send your refresh/access tokens or password, and do not ask for theirs.
+   They do not need access to your Cloud project or to create one themselves.
+4. For a Mac session, also privately provide the three original course PDFs for
+   the source checks, with permission to use them. They stay outside Git. If
+   unavailable, record that portion as not run; do not substitute the text sample.
+5. Arrange observation (in person or screen sharing with the student's agreement),
+   or ask for detailed written observations. Note whether live observation was
+   possible and every hint given. Do not require recording their sign-in screen.
+
+Use a new workspace with the command in the platform guide. The shared sample
+is synthetic. If Google access is unavailable, local practice can use
+`--simulate`, but the live-calendar/reminder tasks stay **not run** and the trial
+cannot close either missing live gate. No test-user invitation has been sent by
+preparing these instructions.
 
 ## Student tasks
 
-1. Install and launch the app from the instructions. Create a course named
-   `TRIAL 101`, term Fall, year 2026, with your actual IANA time zone.
-2. Import [student-trial.txt](../examples/student-trial.txt). Review the source
-   evidence for every proposal and keep the three drafts. Correct Assignment
-   Alpha to a date/time **at least ten minutes ahead of now**. Set Important,
-   tag `trial`, Not done, and a one-minute reminder. Confirm its date,
-   representation and reminder. Leave the exam as a draft for now.
+1. Install and launch using your platform guide. In **Courses**, create
+   `TRIAL 101`, term Fall, year 2026, with your actual IANA time zone. These
+   sample dates are fixed examples; use an explicit future date for the reminder.
+2. In **Import / Add work > PDF or UTF-8 text/Markdown**, enter
+   `examples/student-trial.txt`. In **Review > Import proposals**, inspect and
+   **Keep as new draft** each of the three items. Then use **Review > Saved work
+   > Assignment Alpha > Edit title/date/time/kind** to set a date/time at least
+   ten minutes ahead of now; use end `-` for a point deadline and save. Reopen
+   Alpha, choose **Importance / tags / done / reminder**, set Important `yes`,
+   tag `trial`, Done `no`, reminder `1`, and save. Reopen it again and choose
+   **Confirm date and representation**, inspect the preview and save. Leave
+   Final exam as a draft; it is intentionally not part of the Google send.
 3. Find Project outline in Needs dates. Explain why it cannot be sent yet.
    Add a new course `TRIAL 102` without a syllabus. Manually add an undated
    `Project report`. Quit and reopen the same workspace; find both undated items.
@@ -37,21 +64,27 @@ live-calendar and reminder tasks as not run, not passed.
    for example `Project report due December 20, 2026.` (choose a future date
    when running later). Review it, match it to the existing report, accept the
    proposed date, and confirm all-day. There should still be one report.
-5. Give the courses different colors using Courses → Edit. Reconfirm the two
-   dated trial items after changing course settings. Show the selected week
-   containing Alpha; also find Needs dates. Explain important versus done.
+5. Give the courses different colors using **Courses > Edit selected course /
+   color / defaults**: use `9` (Blueberry) for TRIAL 101 and `10` (Basil) for
+   TRIAL 102. Keep other defaults. Reconfirm Alpha and the report after changing
+   course settings. Show Alpha's week in **Weekly review**; also find Needs
+   dates. Explain Important versus Done in your own words.
 6. Connect Google and select your writable calendar. Set up Calendar Alerts as
    described in Google setup. If Alpha is now less than ten minutes away, move
    it ten minutes ahead and reconfirm before sending. Preview Sync. Check the
    named destination and the two events; approve only the trial writes. Open
    both Google links and verify the date/time, different course colors,
    importance/tag details and one-minute reminder. Repeat Sync; expect no changes.
-7. Quit the terminal **before Alpha's reminder time**. Keep Google Calendar open
+7. Choose **Quit** **before Alpha's reminder time** (one minute before its start).
+   Keep Google Calendar open
    with Alerts enabled, as described in Google setup. Record whether the actual
    notification appeared, where, expected time and observed time. A saved
    reminder setting is not a delivery result. If setup took too long, edit Alpha
    to ten minutes ahead, reconfirm, Sync and retry; record both attempts.
-8. Reopen the same workspace. Mark Alpha done, confirm and Sync. Verify Done in
+8. Reopen the same workspace. Check **Connections > Use saved login / choose
+   calendar** and reselect the same target. Record whether the native saved login
+   works and any prompt/error; do not disconnect to test this. Select TRIAL 101,
+   mark Alpha done, confirm and Sync. Verify Done in
    Google and that its reminder has been removed. Mark Not done, change its
    date/time, reconfirm and Sync. Verify the same event updated without a duplicate.
 9. Reimport the identical sample into `TRIAL 101`. Your corrected Alpha date,
@@ -59,7 +92,15 @@ live-calendar and reminder tasks as not run, not passed.
 10. Clean up: remove Alpha and the report from their respective courses' Saved work,
     preview and approve **only those two Google deletions**, then repeat Sync.
     Confirm their links no longer show live events. Keep the local workspace
-    until cleanup succeeds. Do not delete unrelated calendar events.
+    until cleanup succeeds. Do not delete unrelated calendar events. If you want
+    to remove the saved app login, do so only after cleanup through **Connections
+    > Disconnect and remove saved authorization**. Record unrelated events/settings
+    as unchanged if observed; do not include their private details in the form.
+
+Before cleanup, expect **four saved items**: Alpha, a draft Final exam, undated
+Project outline and the now-dated manual report. Expect **two Google events**,
+not four. After cleanup, those two Google events should be gone; the local removed
+records remain available for history. Do not delete the database to remove events.
 
 ## Observer guidance and completion
 
@@ -77,9 +118,11 @@ provide a positive review for the trial to be useful.
 
 ## Additional native Mac acceptance for #7
 
-On a real Mac, record macOS version, Intel/Apple Silicon and Python version.
-Run the clean install and OCR probe, then perform the Google tasks above. Confirm
-the OAuth browser returns successfully, quit/relaunch and reconnect using macOS
-Keychain, and observe the reminder with the terminal closed. Record the browser
-or native client and OS notification settings actually used. A hosted Mac CI
-pass covers installation/OCR/logic only; it cannot stand in for these observations.
+Follow the [Mac instructions](trial-macos.md) for version/architecture, clean
+installation, actual OCR, the three supplied files, OAuth and saved Keychain
+authorization. The shared workflow supplies the real Google send, closed-terminal
+reminder, repeat/update and cleanup observations. One participant may supply both
+sets of evidence, but record only their actual Mac architecture and client. CI
+covers both architectures' installation/OCR; one person's trial does not become
+two native device trials. Final acceptance still requires reviewing the results
+and fixing/retesting blockers before closing #7 and then #8.

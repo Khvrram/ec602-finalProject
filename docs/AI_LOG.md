@@ -157,3 +157,30 @@ remains separate passes by the same agent. The course page was unreachable and
 the submission route remains unknown. [Sprint 5 evidence](sprint5-review.md)
 records the local checks and open delivery gates; exact-commit CI is linked in
 the preparation PR before merge. The app still uses no LLM service.
+
+## User manual and Mac/Windows trial handoff
+
+At the user's request, Codex wrote the general user manual and separate Mac and
+Windows volunteer instructions, expanded the common task checklist/results form,
+and clarified the owner's Google test-audience/client-file preparation. The
+volunteer signs into their own account; preparation does not send an invitation
+or share credentials. A combined outside-student Mac session may supply both
+tickets' evidence, while #8 closure still waits for #7 and any blocking retests.
+
+Codex checked installer/consent/notification guidance against official uv and
+Google documentation, and menu/state behavior against the application. A local
+Python driver exercised the actual terminal sequence with a simulated provider:
+four saved items, two confirmed calendar items, unchanged identities across
+updates/re-import, and only those two deletions during cleanup. It produced no
+Google, Keychain or human-trial evidence. The full shared checks and a separate
+document diff/link review are recorded in the handoff PR before merge.
+
+Review corrected the earlier handoff's implication that every invited tester
+must create/download their own Cloud client, made native saved-login reuse an
+explicit observation, and distinguished the draft exam from the two sent items.
+The separate final diff review placed saved-login reuse after initial Google
+authorization, clarified returning the form by email/document, and checked all
+110 local links/anchors across 23 Markdown files. All 158 tests, type checks and
+Git checks passed before commit. No actual native Mac trial was run here.
+No runtime code or dependency change was needed, and no new tests were added for
+prose. Mac observations and outside-student feedback remain uncollected.

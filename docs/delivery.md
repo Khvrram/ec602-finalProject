@@ -30,9 +30,12 @@ external deadline separately when the course route becomes available.
    and record actual OS/architecture/Python, login/Keychain behavior, source
    results, observed reminder with the terminal closed and cleanup. CI supports
    installation evidence; it cannot stand in for this account/device trial.
-2. Recruit an outside student after #7's validation gate. Use the guide and
-   [blank results form](student-trial-results.md); retain observations, points of
-   confusion and feedback. Do not fill the form with an agent's simulated run.
+2. Recruit an outside student and use the [Mac](trial-macos.md) or
+   [Windows](trial-windows.md) handoff plus the [results form](student-trial-results.md).
+   A combined Mac/student session may collect both gates' evidence; Windows
+   observations may be collected while Mac acceptance is pending. Retain actual
+   confusion, feedback and assistance; close #8 only after #7 and any blocking
+   retests pass. Do not fill the form with an agent's simulated run.
 3. Turn blocking findings into GitHub tickets, implement/review fixes, and retest
    affected workflows plus the shared checks. Reconcile README, SPEC, report,
    AI log and demo with the accepted behavior. Add actual feedback and its
