@@ -1,12 +1,16 @@
 # Syllabus to Calendar
 
-**Khurram Valiyev · EC602 · December 8, 2026**
+**Khurram Valiyev · EC602 · December 9, 2026**
 
 **Working report, not final submission.** Sprint 5 preparation builds on the
 validated Sprint 4 merge `e40ea2b`. Native Mac acceptance and an outside-student
-trial remain open. The user confirmed a 2–3 page report and five-minute video;
-the submission route is unknown. [Delivery status](docs/delivery.md) records the
-remaining gates and, eventually, the exact demonstrated version.
+trial remain open. The [current course instructions](https://curl.bu.edu/ec602/fall2026/assignments/project)
+require a 2–3 page report and a video of at most six minutes, due December 10 at
+11:59 p.m. [Delivery status](docs/delivery.md) records the email route, remaining
+course confirmations and, eventually, the exact demonstrated version.
+
+**Video link: pending recording and viewer-access check.** Replace this line
+with the actual link before submission.
 
 ## Problem and delivered behavior
 
@@ -115,13 +119,16 @@ Output inspection caught this; the pattern changed to `**/*.py`, and a deliberat
 nested type error was then rejected. Generated output was therefore checked
 against behavior, not accepted from a success label alone. The
 [AI-use log](docs/AI_LOG.md) records tools, uses, corrections and rejected choices.
-The application itself does not call an LLM.
+Codex-assisted code was checked with pytest, `ty`, installation/OCR probes and
+manual workflows. Generated fixes were rejected or corrected when behavior or
+checks disagreed; for example, a vulnerable dependency downgrade was rejected
+in favor of a documented Intel build. The application itself does not call an LLM.
 
 No outside-student feedback exists yet. A [trial kit](docs/student-trial.md) is
 ready; observed findings and any blocking fixes must be added before finalizing
 this report. Native Mac login, Keychain and reminder acceptance also remain
-unverified despite passing Mac CI. The five-minute demo is scripted and locally
+unverified despite passing Mac CI. The demo is scripted and locally
 rehearsable, but no final video, release tag or submission is claimed. Finish
 those trials, retest fixes, finalize the report, record the verified version,
-confirm the submission route and retain delivery evidence before closing the
+and retain submission evidence before closing the
 project's remaining tickets.

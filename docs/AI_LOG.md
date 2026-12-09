@@ -1,5 +1,24 @@
 # AI-use log
 
+## Course requirements audit, December 9, 2026
+
+Codex checked the authenticated course project page, assignments list and
+GitHub state. Direct public retrieval reached a sign-in page; the in-app browser
+exposed the actual instructions. The deadline changed on December 8 to December
+10 at 11:59 p.m.; the video limit became six minutes, and the final repository
+link is submitted by email with the video linked in `REPORT.md`.
+
+Review found that the earlier demo timeline omitted an explicit test run and
+actual code shown and explained on screen. Both now have time in the storyboard.
+The report now contains a short AI-use/check/rejection summary as well as this
+longer log's link. The owner then confirmed solo approval and checkpoint
+submission. Codex found and read the local proposal; it still contains a
+teammate placeholder and a generic outside user. Proposal submission/version
+and the intended user's identity remain to be confirmed. No trial, video or
+submission was invented. The dated entries below retain what was known at the
+time; current requirements are in
+[delivery](delivery.md).
+
 ## Checkpoint
 
 Codex helped draft and simplify the PDF/text date extractor. Tests covered date

@@ -1,9 +1,13 @@
-# Five-minute terminal-to-calendar demo
+# Terminal-to-calendar video demo
 
 Preparation for [#10](https://github.com/Khvrram/ec602-finalProject/issues/10).
-This is a storyboard and runnable rehearsal, not the final video. The user
-confirmed the five-minute requirement on December 8, 2026. Final recording waits
-for the Mac/student acceptance gates and any fixes; see [delivery](delivery.md).
+This is a storyboard and runnable rehearsal, not the final video. The
+[course instructions](https://curl.bu.edu/ec602/fall2026/assignments/project#the-demonstration),
+checked on December 9, allow **at most six minutes**; the limit changed from
+five on December 8. The video must show the app doing what its user needs,
+tests running, and actual code explained on screen. Khurram, the sole member,
+must narrate it. Final recording waits for the Mac/student acceptance gates and
+any fixes; see [delivery](delivery.md).
 
 ## Rehearse locally
 
@@ -71,7 +75,8 @@ remove a prior workspace just to rerun the helper: use a new `--output` name.
 
 ## Timeline and narration
 
-These allocations total **5:00**. Speak while navigating; trim idle navigation
+These allocations total **5:50**, leaving ten seconds below the course limit.
+Speak while navigating; trim idle navigation
 and label the reminder time jump. Keep actual previews, results and received
 notification visible. The script below is suggested narration, not a claim that
 the final acceptance trials or recording already occurred.
@@ -84,7 +89,8 @@ the final acceptance trials or recording already occurred.
 | 2:25–3:15 | **Sync**: show two creates, exact selected calendar, colors and reminders; approve. Open the two real Google events, showing Blueberry/Basil and event details. **Sync** again: no approved changes. | “Sync shows exactly what will be written to this calendar. Only the two confirmed dated items are included. The real events carry the course colors and readable labels. Running Sync again proposes nothing. If a reply is lost, persisted operations and event identities let a retry reconcile the existing write.” |
 | 3:15–3:50 | Quit the terminal. Clearly labeled later clip: matching Google alert/banner, event title and observation time; Calendar remains open. | “The terminal is closed. This is the notification actually received for Assignment Alpha after the displayed wait. Google delivers it through the configured Calendar client; no Python background timer is running. Stored alarm settings alone would not prove delivery, and this observation does not promise exact arrival times on every device.” |
 | 3:50–4:35 | Reopen the same workspace and select DEMO 101. **Weekly review**, choose a date in Alpha's week and include done work. Select Alpha, edit organization to Done, save, then **Review > Saved work > Alpha > Confirm date and representation**. **Sync** the update; repeat shows no change. | “The saved workspace survives restart. Weekly review shows the selected week, overdue work and a separate Needs dates list. I mark Alpha done, confirm the changed item and Sync. The event identity stays the same, its title shows Done and its managed reminder is removed. A local edit alone would not change Google.” |
-| 4:35–5:00 | Repository/report at the demonstrated commit; concise architecture and actual validation status. | “The terminal delegates to typed domain rules, SQLite storage and a Google adapter. The report explains the design choices and validation evidence. I’m the sole member; code and documentation were Codex-assisted. The report and delivery record identify this version and any remaining limitations.” |
+| 4:35–5:05 | Run `uv run --locked --no-sync python scripts/check.py` on screen at the demonstrated commit. Show pytest executing and its actual final count, then the type-check result. | “These are the tests running on the demonstrated version. They exercise review rules, persistence, source changes and sync failures. The provider fakes make failure cases reproducible; they do not establish real notification delivery. The same checks and an installed-package OCR probe also run in CI.” |
+| 5:05–5:50 | Show `eligible()` and the opening guard in `reminders()` in `syllabus_app/domain.py`; briefly show `test_only_confirmed_resolved_work_creates_or_updates` in `tests/test_sync_workflow.py`. End on the repository/report at the same commit. | “These checks keep draft or undated work out of outgoing events. The reminder guard returns no alarm for completed, ineligible or explicitly disabled work. They are pure rules, separate from network writes, so we can test them without a Google account. This test verifies that unconfirmed, undated and removed items cause no provider writes. I’m the sole member; code and documentation were Codex-assisted. The report identifies this version and its actual limitations.” |
 
 Use actual menu labels when they include extra wording; item numbers depend on
 the workspace. On this synthetic example, unrecognized wording can produce no
@@ -96,8 +102,11 @@ claim the synthetic text demonstration itself ran all three original PDFs.
 
 After recording, remove only these demo items through reviewed Sync, verify the
 recorded events are gone, then repeat Sync. Preserve the workspace until cleanup
-succeeds. Play the exported video from start to finish, check its five-minute
-duration, audio, readable text and link permissions, and fill in
+succeeds. Play the exported video from start to finish; verify it is **no longer
+than 6:00**, includes the actual test run and code explanation, and has clear
+audio and readable text. Put the video link directly in `REPORT.md`, check that
+the instructor can open it from a BU account (for example, a suitably shared
+Drive file or unlisted YouTube video), and fill in
 [the delivery record](delivery.md#final-delivery-record).
 
 Before submitting, be able to follow an item through these files and explain

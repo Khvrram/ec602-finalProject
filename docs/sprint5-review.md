@@ -7,6 +7,12 @@ with the remaining Sprint 4 trials at the user's request. Baseline: merge
 video, release, native Mac trial, outside-student feedback or submission is
 claimed. Both tickets and the Sprint 5 milestone remain open.
 
+**December 9 update:** the authenticated course page is now checked. The final
+deadline is December 10 at 11:59 p.m., the video limit is six minutes and the
+submission route is email. [Delivery](delivery.md) contains the current rubric
+audit. The evidence below describes the earlier preparation; the then-unknown
+route and five-minute limit are historical, not current instructions.
+
 ## Design and document review
 
 The README now provides a first-course path, organization/reminder behavior,
@@ -76,7 +82,39 @@ The same clean-wheel/OCR probe still runs in every PR CI job.
 ## Remaining delivery
 
 Complete #7's real Mac trial, #8's outside-student trial and any blocking fixes;
-then update actual feedback in the report, record/play back the five-minute
-Google demonstration at the final verified commit, confirm the submission
-route and preserve delivery evidence. [The delivery record](delivery.md) keeps
-those fields pending. Preparation does not close #9/#10 or the project board.
+then update actual feedback in the report, record/play back the Google
+demonstration of at most six minutes at the final verified commit, and submit
+by the confirmed email route. [The delivery record](delivery.md) tracks actual
+evidence and the remaining course confirmations. Preparation does not close
+#9/#10 or the project board.
+
+## Course audit validation, December 9, 2026
+
+The signed-in project page and assignments list confirmed the current deadline,
+submission route, six-minute video limit and Track 2 rubric. Public retrieval
+had reached Google sign-in rather than the instructions. The local proposal
+was read without changing it; the owner confirmed solo permission and checkpoint
+submission, while the proposal's submitted version and specific outside user
+remain unverified.
+
+The current application matched merged `5579dcb`; all four main CI jobs passed
+in [run 48230422804](https://github.com/Khvrram/ec602-finalProject/actions/runs/48230422804).
+After the documentation corrections, the shared command passed 158 tests,
+`ty` and Git checks again. The application annotation scan found no missing
+public-function argument or return annotations. All 115 local documentation
+links/anchors resolved across 23 Markdown files. The revised working report
+rendered to three US Letter pages at 11-point Helvetica with 14-point leading;
+all three pages were visually inspected. Pagination depends on the renderer
+and must be rechecked when adding final trial findings and the video link.
+
+The storyboard now reserves 30 seconds for tests actually running and 45 seconds
+for code on screen with explanation; the total is 5:50, under the six-minute
+limit. Its named functions and test were checked against the current code.
+No runtime code, dependencies, account state or historical proposal changed;
+new behavioral tests are not needed for this documentation correction. The
+report, video and acceptance tickets remain open.
+
+A separate full diff review checked the six changed documents against the
+course page, current code and confirmed evidence before committing. It retained
+unknown proposal/trial/video fields instead of treating prepared artifacts as
+completed milestones. GitHub CI for the documentation PR remains a merge gate.
