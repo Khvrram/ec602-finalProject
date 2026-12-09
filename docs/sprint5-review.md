@@ -93,9 +93,10 @@ evidence and the remaining course confirmations. Preparation does not close
 The signed-in project page and assignments list confirmed the current deadline,
 submission route, six-minute video limit and Track 2 rubric. Public retrieval
 had reached Google sign-in rather than the instructions. The local proposal
-was read without changing it; the owner confirmed solo permission and checkpoint
-submission, while the proposal's submitted version and specific outside user
-remain unverified.
+was read without changing it; the owner confirmed that this version and the
+checkpoint were submitted, and that the professor's reply approved solo work.
+The teammate was a placeholder. The submitted proposal's generic outside user
+still needs to become an identified trial participant.
 
 The current application matched merged `5579dcb`; all four main CI jobs passed
 in [run 48230422804](https://github.com/Khvrram/ec602-finalProject/actions/runs/48230422804).
@@ -116,5 +117,7 @@ report, video and acceptance tickets remain open.
 
 A separate full diff review checked the six changed documents against the
 course page, current code and confirmed evidence before committing. It retained
-unknown proposal/trial/video fields instead of treating prepared artifacts as
-completed milestones. GitHub CI for the documentation PR remains a merge gate.
+unobserved trial/video fields instead of treating prepared artifacts as
+completed milestones. The owner's subsequent proposal/approval confirmations
+were incorporated and reviewed separately; no original proposal was rewritten.
+GitHub CI for the documentation PR remains a merge gate.

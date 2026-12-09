@@ -13,9 +13,11 @@ actual code shown and explained on screen. Both now have time in the storyboard.
 The report now contains a short AI-use/check/rejection summary as well as this
 longer log's link. The owner then confirmed solo approval and checkpoint
 submission. Codex found and read the local proposal; it still contains a
-teammate placeholder and a generic outside user. Proposal submission/version
-and the intended user's identity remain to be confirmed. No trial, video or
-submission was invented. The dated entries below retain what was known at the
+teammate placeholder and a generic outside user. The owner confirmed that this
+version was submitted and that the professor replied approving solo work,
+resolving the teammate placeholder. The actual outside student still needs to
+be recruited/identified. No trial, video or final submission was invented.
+The dated entries below retain what was known at the
 time; current requirements are in
 [delivery](delivery.md).
 

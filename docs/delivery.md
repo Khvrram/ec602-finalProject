@@ -17,7 +17,7 @@ native Mac and outside-student trials are unavailable.
 | Outside-student feedback, #8 | [Trial kit](student-trial.md) ready; no participant or findings yet |
 | Sole member and AI disclosure | Khurram Valiyev; code implementation and documentation creation were Codex-assisted |
 | Course permission for solo work | Confirmed by the project owner on December 9: solo work was approved |
-| Proposal/checkpoint and named outside user | Owner confirms checkpoint submission. The local `PROPOSAL.md` was found and read; it still has a teammate placeholder and a generic outside user. Proposal submission/version and the specific outside user need confirmation. |
+| Proposal/checkpoint and named outside user | Owner confirms that the local `PROPOSAL.md` was submitted and the checkpoint was submitted. The professor's reply approved solo work, resolving the teammate placeholder. The proposal names only a generic student; recruit and identify the actual outside user. |
 | Final submission route and external deadline | Email the repository link to `jbc@bu.edu` by **December 10, 2026, 11:59 p.m. Boston time**; copy all group members; put the video link in `REPORT.md` |
 | Final commit/tag, video link and submission receipt | Not yet assigned |
 
@@ -40,10 +40,10 @@ our expanded Windows/Mac and student-trial acceptance gates.
 | Public function annotations and clean `ty check` | Annotation scan of the application found no missing public-function argument/return annotations; `ty check` passed on December 9. |
 | One-command pytest suite | `uv run --locked --no-sync python scripts/check.py` passed **158 tests**, type and Git checks again on December 9. All four jobs passed for merged `5579dcb` in [main CI](https://github.com/Khvrram/ec602-finalProject/actions/runs/48230422804). |
 | README installation and usage example | Present, with the [user manual](user-manual.md), Mac/Windows guides, and actual install/menu verification recorded in PR #27. |
-| A real outside user named in the proposal | The local proposal identifies only a generic student, not a specific person. Confirm the submitted version and actual intended user. The trial kit is ready; a simulated run cannot supply student feedback. |
+| A real outside user named in the proposal | The submitted proposal identifies only a generic student, not a specific person. Recruit and identify the actual outside user and record their needs and trial findings. The trial kit is ready; a simulated run cannot supply student feedback. |
 | Two-to-three-page report with work/unfinished work, two decisions, AI log/mistake, and contributions | Working report covers these subjects; the initial draft rendered to three pages. Final findings, final layout check and actual video link remain. AI tool/use/check/rejection details are summarized inside the report and expanded in [the log](AI_LOG.md). |
 | Video: app use, tests running, code shown/explained, every member speaking; six minutes or less | The storyboard now explicitly includes the test command running and `eligible()`/reminder guards explained on screen. Khurram must narrate the actual recording and be able to explain all submitted code. No final video exists yet. |
-| Solo permission and earlier milestones | Owner confirms solo approval and checkpoint submission on December 9. The proposal file exists locally, but its submission/version and response still need confirmation. Proposal was due November 5; checkpoint November 19, both at 11:59 p.m. They account for 10 and 15 project points respectively; final code, report and video account for 40, 15 and 20. |
+| Solo permission and earlier milestones | Owner confirmed on December 9 that this proposal and the checkpoint were submitted, and that the professor replied approving solo work. The teammate was a placeholder. Proposal was due November 5; checkpoint November 19, both at 11:59 p.m. They account for 10 and 15 project points respectively; final code, report and video account for 40, 15 and 20. |
 | Final hand-in and access | Route and deadline now confirmed. Public repository currently needs no private-repository invitation; if made private, invite GitHub user `jbcarruthers`. Video must open from the instructor's BU account. No submission receipt exists. |
 
 The Mac login/Keychain/closed-terminal reminder trial and observed student trial
@@ -54,12 +54,11 @@ the relevant tickets open. Do not describe preparation as actual acceptance.
 
 ## Order of completion
 
-1. Confirm the submitted proposal/version and its specific outside user now,
-   in parallel with testing. Solo approval and checkpoint submission are already
-   owner-confirmed. Preserve email evidence privately; do not backdate or rewrite
-   the historical proposal to imply it was the submitted version. Its original
-   teammate, in-class-demo and 1:30 p.m. plans are superseded by the approved solo
-   scope and current course instructions.
+1. Recruit and identify the specific outside user. Solo approval, the submitted
+   proposal/version and checkpoint submission are owner-confirmed. Preserve
+   email evidence privately and keep the historical proposal unchanged. Its
+   teammate placeholder was resolved by the professor's solo approval; the
+   in-class-demo and 1:30 p.m. plans are superseded by current course instructions.
 2. Complete the native Mac checklist in [the trial guide](student-trial.md#additional-native-mac-acceptance-for-7)
    and record actual OS/architecture/Python, login/Keychain behavior, source
    results, observed reminder with the terminal closed and cleanup. CI supports
@@ -109,7 +108,7 @@ Fill this record from observed results. The current placeholders are deliberate.
 | Mac trial evidence | Pending #7 |
 | Student findings and fixed/open issues | Pending #8 |
 | Demo-event cleanup evidence | Pending final recording |
-| Solo permission and prior milestone confirmations | Owner confirms solo approval and checkpoint submission; proposal submission/version and named user remain to be confirmed |
+| Solo permission and prior milestone confirmations | Owner confirms proposal/checkpoint submission and the professor's reply approving solo work; actual outside student still to be identified |
 | Submission route and external deadline | Email `jbc@bu.edu`, copy all group members; December 10, 2026, 11:59 p.m. Boston time |
 | Submission timestamp and receipt | Not submitted |
 
