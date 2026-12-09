@@ -20,8 +20,14 @@ or [Windows student guide](docs/trial-windows.md), then return the linked result
 CI passed; native Mac login/reminder and outside-student trials remain open.
 Sprint 5 documentation and demo preparation are underway. See the
 [board](https://github.com/Khvrram/ec602-finalProject/issues/11),
-[working report](REPORT.md), [five-minute demo guide](docs/demo.md), and
+[working report](REPORT.md), [video demo guide](docs/demo.md), and
 [delivery checklist](docs/delivery.md). No final video or submission is claimed.
+
+**Course delivery:** the [current project instructions](https://curl.bu.edu/ec602/fall2026/assignments/project)
+were checked on December 9. Repository/report/video are due **December 10, 2026,
+11:59 p.m. Boston time**. The video limit is **six minutes**, with its link in
+`REPORT.md`; email the repository link to the instructor. See the delivery
+checklist for the exact route and remaining course confirmations.
 
 ## Run
 
