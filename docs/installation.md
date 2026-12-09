@@ -6,8 +6,31 @@ targets; native Mac login and notification acceptance is still pending in
 Use **Python 3.13** on all three targets. The repository selects it automatically;
 `uv` can download it. Windows is also checked with Python 3.14.
 
-Install [Git](https://git-scm.com/downloads) and
-[uv](https://docs.astral.sh/uv/getting-started/installation/), then open a terminal:
+## Get Git and uv
+
+On **Windows**, install [Git for Windows](https://git-scm.com/downloads/win) if
+missing. In PowerShell, uv's documented WinGet option is:
+
+```powershell
+winget install --id=astral-sh.uv -e
+```
+
+On **macOS**, run `git --version`; if missing, run `xcode-select --install` and
+finish Apple's Command Line Tools installer. Install uv with its official installer:
+
+```sh
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+If Homebrew is already installed, `brew install uv` is an alternative. Reopen
+your terminal after installation, then check `git --version` and `uv --version`.
+See [uv's official installation page](https://docs.astral.sh/uv/getting-started/installation/)
+for other methods. You do not need to install/activate Python separately for the
+locked development install below; uv can obtain Python 3.13.
+
+## Get the application
+
+From a folder where you want a fresh checkout:
 
 ```text
 git clone https://github.com/Khvrram/ec602-finalProject.git

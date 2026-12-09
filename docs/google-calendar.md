@@ -7,12 +7,19 @@ follow [installation](installation.md) with Python 3.13, then run
 
 ## Connect
 
-Create a Google Cloud project, enable Calendar API, configure its test audience,
-and download a Desktop client JSON for each platform using the detailed
-[Cloud Console steps](calendar-proof.md#prepare-google-calendar).
-Add the account to the test users and grant both requested permissions:
-calendar-list read access and event read/write access. The app does not request
-permission to change calendar-wide settings.
+**Invited testers:** ask the project owner to add your Google account to the test
+audience and privately provide the Desktop client JSON for your platform. Place
+it as described below and sign into your own account. You do not need to create
+a Cloud project, access the owner's Cloud console, or exchange account tokens.
+See the [owner's handoff checklist](student-trial.md#prepare-the-handoff).
+
+**Setting up your own project:** enable Calendar API, configure its audience and
+download the platform clients using the detailed
+[Cloud Console steps](calendar-proof.md#prepare-google-calendar). For an
+External/Testing app, add authorized testers in **Audience > Test users** as
+described by [Google](https://developers.google.com/workspace/guides/configure-oauth-consent).
+Each user grants both requested permissions: calendar-list read access and event
+read/write access. The app does not request permission to change calendar-wide settings.
 
 Keep the downloaded file outside Git:
 

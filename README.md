@@ -12,6 +12,10 @@ Google delivers reminders after the terminal exits; configure a Calendar client
 as described in [Google setup](docs/google-calendar.md). A local simulation is
 also available. The full target behavior is in [SPEC.md](SPEC.md).
 
+**New user?** Follow the [user manual](docs/user-manual.md) from installation to
+daily use. **Testing for the project?** Use the [Mac student guide](docs/trial-macos.md)
+or [Windows student guide](docs/trial-windows.md), then return the linked results form.
+
 **Status:** Sprints 1–3 are complete. Windows/live Google checks and Windows/Mac
 CI passed; native Mac login/reminder and outside-student trials remain open.
 Sprint 5 documentation and demo preparation are underway. See the
@@ -160,8 +164,9 @@ remain available. Google Calendar is the only service in scope.
 
 [Sprint 3 review](docs/sprint3-review.md) records production integration checks.
 [Sprint 4 validation](docs/sprint4-review.md) tracks the acceptance matrix and
-remaining native Mac trial. The [student trial kit](docs/student-trial.md) is
-ready for recruitment; no outside-student feedback has been collected yet.
+remaining native Mac trial. The [student trial kit](docs/student-trial.md) supports
+one combined Mac and outside-student session or a separate Windows usability trial. No
+outside-student feedback has been collected yet.
 
 AI use is recorded in [docs/AI_LOG.md](docs/AI_LOG.md). The application itself
 does not use an LLM.
