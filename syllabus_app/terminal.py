@@ -1,6 +1,7 @@
 """Interactive local review. Prompts are kept out of domain/store/provider code."""
 
 import argparse
+import difflib
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 import os
@@ -1625,8 +1626,10 @@ class Terminal:
                 "it will show exactly what remains."
             )
             return
+        practice = plan.target.service == "simulation"
         for result in results:
-            self.say(f"{result.title}: {result.status} — {result.message}")
+            message = result.message.replace(" in Google", " in the practice calendar") if practice else result.message
+            self.say(f"{result.title}: {result.status} — {message}")
             if result.link:
                 self.say("  Open event: " + result.link)
         done = sum(r.status == "success" for r in results)
@@ -1692,8 +1695,9 @@ class Terminal:
         if self.proceed(
             f"{'Replace existing' if path.exists() else 'Write'} file {path}",
             "Replace file" if path.exists() else "Write file",
-            cancel="Don't write",
+            cancel="Keep existing file" if path.exists() else "Don't write",
             declined="Not exported — no file was written or replaced.",
+            default=not path.exists(),  # Enter never overwrites a file that is already there
         ):
             save_calendar(path, content)
             self.say(f"Exported {count} events to {path}.")
@@ -1716,34 +1720,54 @@ class Terminal:
             self.say(line)
 
     def diff_lines(self, before: dict[str, Any], after: dict[str, Any]) -> list[str]:
-        """Only the fields an update changes, as before -> after."""
-        old, new = self.event_lines(before), self.event_lines(after)
-        changed = [f"    Changed: {b.strip()}  ->  {a.strip()}" for b, a in zip(old, new) if a != b]
-        return changed or ["    Changed: nothing visible here (organization or description details only)."]
+        """Only what an update changes: one before -> after line per field, then the description line by line."""
+        old, new = dict(self.event_fields(before)), dict(self.event_fields(after))
+        lines = [
+            f"    Changed {name}: {old.get(name, 'none')}  ->  {new.get(name, 'none')}"
+            for name in dict.fromkeys((*old, *new))
+            if old.get(name) != new.get(name)
+        ]
+        before_text, after_text = self.event_description(before), self.event_description(after)
+        if before_text != after_text:
+            lines.append("    Changed description:")
+            for line in difflib.unified_diff(before_text.splitlines(), after_text.splitlines(), lineterm="", n=0):
+                if line[:3] not in {"---", "+++"} and not line.startswith("@@"):
+                    lines.append(f"      {line[0]} {line[1:]}")
+        return lines or ["    Changed: nothing visible here (organization details only)."]
 
     @staticmethod
-    def event_lines(payload: dict[str, Any]) -> list[str]:
-        lines = ["    " + payload.get("summary", "Untitled event")]
+    def event_description(payload: dict[str, Any]) -> str:
+        return payload.get("description") or "No description"
+
+    @staticmethod
+    def event_fields(payload: dict[str, Any]) -> list[tuple[str, str]]:
+        fields = [("Title", payload.get("summary", "Untitled event"))]
         for name in ("start", "end"):
             value = payload.get(name, {})
-            lines.append(
-                f"    {name.title()}: {value.get('date', value.get('dateTime', 'unspecified'))} {value.get('timeZone', '')}"
+            fields.append(
+                (name.title(), f"{value.get('date', value.get('dateTime', 'unspecified'))} {value.get('timeZone', '')}")
             )
-        lines.append("    Color: " + COLORS.get(payload.get("colorId", ""), "provider default"))
+        fields.append(("Color", COLORS.get(payload.get("colorId", ""), "provider default")))
         reminders = payload.get("reminders", {})
-        reminder_text = (
-            "calendar default"
-            if reminders.get("useDefault")
-            else ", ".join(f"{r['minutes']} minutes before ({r['method']})" for r in reminders.get("overrides", []))
-            or "off"
-        )
-        lines.append("    Reminders: " + reminder_text)
-        if "transparency" in payload:
-            lines.append(
-                "    Visibility: Private; shown as " + ("Busy" if payload["transparency"] == "opaque" else "Free")
+        fields.append(
+            (
+                "Reminders",
+                "calendar default"
+                if reminders.get("useDefault")
+                else ", ".join(f"{r['minutes']} minutes before ({r['method']})" for r in reminders.get("overrides", []))
+                or "off",
             )
-        lines.append("    " + payload.get("description", "No description"))
-        return lines
+        )
+        if "transparency" in payload:
+            visibility = "Private; shown as " + ("Busy" if payload["transparency"] == "opaque" else "Free")
+            fields.append(("Visibility", visibility))
+        return fields
+
+    def event_lines(self, payload: dict[str, Any]) -> list[str]:
+        """The event as the student will see it; every description line keeps the same indent."""
+        fields = self.event_fields(payload)
+        lines = ["    " + fields[0][1], *(f"    {name}: {text.strip()}" for name, text in fields[1:])]
+        return lines + ["    " + line for line in self.event_description(payload).splitlines()]
 
     def remote_conflict(self, item: WorkItem) -> None:
         if not self.provider:
