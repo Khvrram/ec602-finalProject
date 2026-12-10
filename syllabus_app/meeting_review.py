@@ -87,7 +87,7 @@ def review_meetings(ui: Terminal) -> None:
         pages = ", ".join(f"{e.page}{'*' if e.ocr else ''}" for e in item.evidence)
         ui.say(f"{item.day}  {item.start}–{item.end}  {item.title} / p. {pages}")
     while True:
-        answer = ui.ask(f"Save {len(new)} new class sessions locally and finish this proposal? yes / no / details", "no").lower()
+        answer = ui.class_decision(len(new))
         if answer in {"y", "yes"}:
             ui.store.save_meetings(proposal, tuple(new), existing, course)
             ui.say("Class sessions saved. Sync is still required to send them to Google Calendar.")

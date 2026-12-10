@@ -63,6 +63,7 @@ def main() -> int:
     mode.add_argument("--install-only", action="store_true", help="Install without opening guided setup")
     mode.add_argument("--launch", action="store_true", help="Open the installed app without reinstalling or forcing setup")
     parser.add_argument("--simulate", action="store_true", help="Practice with a local fake calendar")
+    parser.add_argument("--plain", action="store_true", help="Use numbered prompts instead of the interactive interface")
     parser.add_argument("--data-dir", type=Path, help="Use a separate workspace (for example a student trial)")
     parser.add_argument("--clear-through", metavar="YYYY-MM-DD", help="With --launch, preview and confirm clearing app-created calendar events")
     args = parser.parse_args()
@@ -87,6 +88,8 @@ def main() -> int:
             command.append("--setup")
         if args.simulate:
             command.append("--simulate")
+        if args.plain:
+            command.append("--plain")
         if args.data_dir:
             command.extend(["--data-dir", str(args.data_dir.expanduser().resolve())])
         if args.clear_through:

@@ -1,5 +1,6 @@
 """Probe the installed package; invoked with an isolated interpreter by verify_install."""
 
+import asyncio
 from datetime import UTC, datetime
 from importlib.metadata import version
 import os
@@ -22,6 +23,28 @@ from syllabus_app.ics import export_calendar
 from syllabus_app.simulation import SimulatedProvider
 from syllabus_app.store import Store
 from syllabus_app.sync import execute, preview, select_target
+from syllabus_app.tui import CalendarApp
+from syllabus_app.tui_widgets import PromptPane
+
+
+async def interactive_probe(directory: Path) -> None:
+    app = CalendarApp(directory, simulate=True)
+    async with app.run_test(size=(80, 24)) as pilot:
+        for _ in range(200):
+            await pilot.pause(0.01)
+            if app.failure:
+                raise app.failure
+            request = app.active_request
+            if request and request.prompt.home and app.query(PromptPane):
+                break
+        else:
+            raise AssertionError("Installed interactive home did not open")
+        await pilot.press("ctrl+q")
+        for _ in range(200):
+            await pilot.pause(0.01)
+            if app.session_finished.is_set():
+                break
+        assert app.session_finished.is_set() and app.failure is None
 
 
 def main() -> int:
@@ -114,6 +137,8 @@ def main() -> int:
         provider.close()
         store.close()
     print("PASS installed clear command: cancellation, inclusive cutoff, verified deletion and no recreation")
+    asyncio.run(interactive_probe(directory))
+    print("PASS installed interactive terminal opens saved workspace at 80x24 and quits cleanly")
     return 0
 
 

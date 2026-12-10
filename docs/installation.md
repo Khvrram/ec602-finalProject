@@ -20,11 +20,14 @@ Python 3.9+ starts setup; the installer supplies the app's Python 3.13.
 Setup needs internet access, installs isolated tools/dependencies and opens the
 Google/course wizard. It leaves global packages and PATH alone. Skip Google until
 credentials are ready; rerun a failed installation without losing coursework.
+After updating the project, rerun setup once to install new dependencies; saved
+work stays in its existing workspace.
 
 | Option | Use |
 | --- | --- |
 | `--launch` | Reopen without reinstalling |
 | `--install-only` | Install without the wizard |
+| `--plain` | Use numbered prompts instead of the interactive interface |
 | `--simulate --data-dir "practice workspace"` | Practice without Google |
 
 Keep the same `--data-dir` when reopening. See [Run after installation](../USER_MANUAL.md#run-after-installation).

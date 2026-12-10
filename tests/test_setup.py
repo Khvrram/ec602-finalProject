@@ -53,7 +53,7 @@ def test_launch_forwards_calendar_clear_without_installing(tmp_path: Path, monke
     python = setup_app.python_path(tmp_path / ".venv")
     python.parent.mkdir(parents=True)
     python.touch()
-    monkeypatch.setattr(sys, "argv", ["setup_app.py", "--launch", "--simulate", "--data-dir", str(tmp_path / "work space"), "--clear-through", "2026-12-09"])
+    monkeypatch.setattr(sys, "argv", ["setup_app.py", "--launch", "--plain", "--simulate", "--data-dir", str(tmp_path / "work space"), "--clear-through", "2026-12-09"])
     monkeypatch.setattr(setup_app, "build_environment", lambda **kwargs: {})
     def unexpected_install(environment):
         pytest.fail("A clear launch must not reinstall or run setup")
@@ -64,7 +64,7 @@ def test_launch_forwards_calendar_clear_without_installing(tmp_path: Path, monke
         return subprocess.CompletedProcess(command, 2)
     monkeypatch.setattr(subprocess, "run", launch)
     assert setup_app.main() == 2  # Preserve the application's cancellation status.
-    assert calls == [[str(python), "-m", "syllabus_app.terminal", "--simulate", "--data-dir", str(tmp_path / "work space"), "--clear-through", "2026-12-09"]]
+    assert calls == [[str(python), "-m", "syllabus_app.terminal", "--simulate", "--plain", "--data-dir", str(tmp_path / "work space"), "--clear-through", "2026-12-09"]]
 
 
 def test_build_environment_does_not_follow_an_unrelated_venv(monkeypatch) -> None:

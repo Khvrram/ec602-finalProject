@@ -120,7 +120,7 @@ def test_plain_local_mode_has_no_fake_google_claim(terminal_store) -> None:
     assert store.setting("target") is None
 
 
-def test_google_connection_reconnect_selection_and_disconnect_preserve_mappings(terminal_store, monkeypatch):
+def test_google_connection_reconnect_selection_and_disconnect_preserve_mappings(terminal_store, monkeypatch, tmp_path):
     from syllabus_app.sync import Target
     import syllabus_app.terminal as module
     store, course = terminal_store
@@ -138,13 +138,15 @@ def test_google_connection_reconnect_selection_and_disconnect_preserve_mappings(
             self.client_path = path
         def close(self):
             calls.append("close")
-        def open(self, login=False):
+        def open(self, login=False, *, write=print):
             calls.append(("open", login))
             return Provider()
         def disconnect(self):
             calls.append("disconnect")
     monkeypatch.setattr(module, "GoogleConnection", Connection)
-    transcript = run_menu(store, ["5", "1", "synthetic.json", "1", "yes", "5", "2", "", "1", "yes", "5", "3", "yes", "8"])
+    client = tmp_path / "synthetic.json"
+    client.write_text("{}", encoding="utf-8")
+    transcript = run_menu(store, ["5", "1", str(client), "1", "yes", "5", "2", "", "1", "yes", "5", "3", "yes", "8"])
     assert ("open", False) in calls and ("open", True) in calls and "disconnect" in calls
     assert store.setting("google_client") is None and store.setting("target") is None
     assert store.mapping(item.id, target.key)["remote_id"] == "keep"
@@ -166,6 +168,70 @@ def test_source_control_characters_cannot_escape_the_terminal(terminal_store) ->
     output: list[str] = []
     Terminal(store, write=output.append).say("Source \x1b[31mred\x1b[0m\x00 end")
     assert "\x1b" not in output[0] and "\x00" not in output[0]
+
+
+def test_failed_reconnect_keeps_working_connection(terminal_store, tmp_path, monkeypatch):
+    from typing import cast
+    from syllabus_app.google import GoogleConnection
+    from syllabus_app.sync import Provider
+    from syllabus_app.sync import ProviderError
+    import syllabus_app.terminal as module
+    store, _ = terminal_store
+    path = tmp_path / "client.json"
+    path.write_text("{}", encoding="utf-8")
+    closed = []
+    class Connection:
+        def __init__(self, client_path):
+            self.client_path = client_path
+        def open(self, **kwargs):
+            raise ProviderError("Sign-in denied")
+        def close(self):
+            closed.append(self)
+    monkeypatch.setattr(module, "GoogleConnection", Connection)
+    original = Connection(path)
+    provider = object()
+    entries = iter(["2", str(path)])
+    terminal = Terminal(store, cast(Provider, provider), read=lambda _: next(entries), connection=cast(GoogleConnection, original))
+    with pytest.raises(ProviderError, match="denied"):
+        terminal.connections()
+    assert terminal.connection is original and terminal.provider is provider
+    assert len(closed) == 1 and closed[0] is not original
+
+
+def test_file_paths_accept_quotes_and_environment_and_reject_folders(tmp_path, monkeypatch):
+    from syllabus_app.terminal import input_path
+    source = tmp_path / "file with spaces.txt"
+    source.touch()
+    monkeypatch.setenv("SYLLABUS_TEST_FOLDER", str(tmp_path))
+    assert input_path('"' + str(source) + '"') == source
+    assert input_path("'$SYLLABUS_TEST_FOLDER/file with spaces.txt'") == source
+    with pytest.raises(ValueError, match="folder"):
+        input_path(str(tmp_path))
+    with pytest.raises(ValueError, match="not found"):
+        input_path(str(tmp_path / "missing.txt"))
+
+
+@pytest.mark.parametrize("plain,tty,interface", [(False, True, "interactive"), (True, True, "plain"), (False, False, "plain")])
+def test_launch_chooses_interface_without_changing_workspace(tmp_path, monkeypatch, plain, tty, interface):
+    import syllabus_app.terminal as module
+    import syllabus_app.tui as tui
+    calls = []
+    monkeypatch.setattr(module.sys.stdin, "isatty", lambda: tty)
+    monkeypatch.setattr(module.sys.stdout, "isatty", lambda: tty)
+    monkeypatch.delenv("TERM", raising=False)
+    monkeypatch.setattr(module.sys, "argv", ["syllabus-calendar", "--data-dir", str(tmp_path), "--simulate"] + (["--plain"] if plain else []))
+    def run_plain(directory, **kwargs):
+        calls.append(("plain", directory, kwargs["simulate"]))
+        return 0
+    class App:
+        def __init__(self, directory, **kwargs):
+            calls.append(("interactive", directory, kwargs["simulate"]))
+        def run(self):
+            return 0
+    monkeypatch.setattr(module, "run_session", run_plain)
+    monkeypatch.setattr(tui, "CalendarApp", App)
+    assert module.main() == 0
+    assert calls == [(interface, tmp_path, True)]
 
 
 def test_tag_edit_keeps_existing_flags_and_reprompts_reminder(terminal_store) -> None:

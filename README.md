@@ -1,6 +1,6 @@
 # Syllabus to Calendar
 
-A Python terminal app that turns syllabi and announcements into reviewed Google
+A Python terminal app with keyboard and mouse controls that turns syllabi and announcements into reviewed Google
 Calendar deadlines and classes. Includes tags, importance, course colors, done
 status, reminders and weekly review. No syllabus is required.
 
@@ -22,9 +22,11 @@ Targets: Windows 11 x64 and macOS 15+.
 To reopen saved work, follow [Run after installation](USER_MANUAL.md#run-after-installation).
 
 1. Follow Google/course setup; Google can be connected later.
-2. **Import / Add work:** import a PDF or text file, paste an update, or add manually.
-3. **Review:** correct and confirm deadlines and class meetings.
-4. **Sync:** check the destination and approve changes. Your primary calendar works.
+2. **Add exam or special date** opens one form. **Import a syllabus** accepts PDF/text.
+3. Review imported work under **Review suggested work** or **Class meetings**.
+4. **Sync changes:** check the destination and approve. Your primary calendar works.
+
+Use arrows and Enter to choose, Tab to move fields, and Esc to go back.
 
 **[User manual](USER_MANUAL.md)** · [Installation](docs/installation.md) · [Google setup](docs/google-calendar.md)
 

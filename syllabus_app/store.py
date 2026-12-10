@@ -212,7 +212,7 @@ class Store:
             if not changed:
                 raise StaleState("Proposal changed or was already reviewed")
 
-    def decide_candidate(self, candidate: WorkItem, item: WorkItem | None, expected_revision: int | None = None) -> None:
+    def decide_candidate(self, candidate: WorkItem, item: WorkItem | None, expected_revision: int | None = None, *, correction: Source | None = None) -> None:
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             row = self.db.execute("SELECT data, decision FROM candidates WHERE id=?", (candidate.id,)).fetchone()
@@ -221,6 +221,10 @@ class Store:
             if item is not None:
                 if item.course_id != candidate.course_id:
                     raise ValueError("Only merge work within the selected course")
+                if correction:
+                    if correction.course_id != item.course_id:
+                        raise ValueError("Correction evidence must belong to the same course")
+                    self._insert_source(correction)
                 self._write_item(item, expected_revision)
             self.db.execute("UPDATE candidates SET decision=?, item_id=? WHERE id=?", ("accepted" if item else "discarded", item.id if item else None, candidate.id))
 
