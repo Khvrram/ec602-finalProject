@@ -6,8 +6,9 @@ native checks below to supply Mac acceptance and outside-student feedback.
 ## Start
 
 Ask Khurram for the reviewed revision, Google test-user invitation and
-`google-desktop-macos.json`. Record the revision and OS/chip. Install Python 3.9+
-if needed; Intel requires [build tools](installation.md#additional-intel-mac-prerequisites).
+`google-desktop-macos.json`. Record the revision and OS/chip. Install Python if
+needed ([installation](installation.md)); Intel also requires
+[build tools](installation.md#additional-intel-mac-prerequisites).
 Use native Apple Silicon, not Rosetta.
 
 From the project folder:
@@ -30,9 +31,11 @@ reviewed Sync has removed all trial events.
 
 ## Native checks
 
-Run and retain results/errors. Git checks need a checkout; report ZIP limitations.
+Run and retain results/errors. The gate skips its Git steps in a ZIP download.
+`uv sync --locked` first adds the test tools that automatic setup leaves out.
 
 ```sh
+./.setup-venv/bin/uv sync --locked
 ./.setup-venv/bin/uv run --locked --no-sync python -c "import platform; print(platform.platform(), platform.machine(), platform.python_version())"
 ./.setup-venv/bin/uv run --locked --no-sync python scripts/check.py
 ./.setup-venv/bin/uv run --locked --no-sync python scripts/verify_install.py
