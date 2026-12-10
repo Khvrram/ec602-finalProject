@@ -447,7 +447,7 @@ class InteractiveTerminal(Terminal):
         self.edit_menu(item)
 
     def review_proposal(self, candidate: WorkItem) -> None:
-        existing = self.store.items(candidate.course_id)
+        existing = [i for i in self.store.items(candidate.course_id) if i.review_status != "removed"]
         matches = suggested_matches(candidate, existing)
         suggestion = suggested_merge(candidate, existing)
         course = self.store.course(candidate.course_id)
@@ -503,8 +503,7 @@ class InteractiveTerminal(Terminal):
             self.say(f"Discarded proposal: {candidate.title}.")
 
     def custom_proposal(self, candidate: WorkItem, existing: list[WorkItem], matches: list[WorkItem]) -> None:
-        available = [item for item in existing if item.review_status != "removed"]
-        available.sort(key=lambda item: item not in matches)
+        available = sorted(existing, key=lambda item: item not in matches)
         usable = [m for m in matches if m in available]
         # Merging is the default only when exactly one saved item plausibly matches.
         default = 0 if usable else 1
@@ -548,6 +547,9 @@ class InteractiveTerminal(Terminal):
                     warnings=candidate.warnings,
                 )
         changed = self.work_form(template, heading="Merge into saved work" if old else "Review imported work")
+        course = self.store.course(candidate.course_id)
+        if not self.confirm_not_duplicate(course, changed.title, changed.day, changed.start, ignore=old and old.id):
+            return
         saved = accept_corrected_proposal(self.store, candidate, changed, old)
         self.say(
             f"Saved {saved.title}{' (merged into the existing item)' if old else ''} and confirmed it locally. "
@@ -757,6 +759,9 @@ class InteractiveTerminal(Terminal):
     def custom_edit(self, item: WorkItem) -> None:
         changed = self.work_form(item)
         if replace(changed, revision=item.revision) != item:
+            course = self.store.course(item.course_id)
+            if not self.confirm_not_duplicate(course, changed.title, changed.day, changed.start, ignore=item.id):
+                return
             save_correction(self.store, item, changed)
             self.say(
                 f"Saved {changed.title}{' and confirmed it' if changed.review_status == 'confirmed' else ' as a draft'}. "
