@@ -1,13 +1,14 @@
 """Domain rules: reminders, zones, sanitising, evidence selection, identities."""
 
 from contextlib import closing
+import re
 from dataclasses import replace
 from datetime import UTC, date, datetime
 
 import pytest
 
-from syllabus_app.application import add_manual, confirm_item, import_text, weekly_view
-from syllabus_app.domain import Course, DatedSession, Evidence, Source, WorkItem, confirm, day_start, event_payload, new_id
+from syllabus_app.application import add_manual, confirm_item, import_text, save_correction, weekly_view
+from syllabus_app.domain import Course, DatedSession, Evidence, Source, WorkItem, confirm, day_start, event_payload, new_id, revise
 from syllabus_app.ics import build_calendar, export_calendar
 from syllabus_app.store import Store
 from syllabus_app.terminal import Terminal
@@ -130,6 +131,41 @@ def test_lone_surrogate_text_imports_after_scrubbing(workspace):
     source = import_text(store, course, "Quiz 1 due Oct 5, 2026 \ud83d end")
     assert source.version >= 1
     assert any(c.day == "2026-10-05" for c in store.candidates(course.id))
+
+
+def corrected_many_times(store, course, count=6):
+    import_text(store, course, "Midterm 1 is on October 20, 2026 at 15:00.", "Syllabus.txt")
+    item = confirm(store.candidates(course.id)[0], course)
+    store.decide_candidate(store.candidates(course.id)[0], replace(item, revision=1, review_status="draft"))
+    item = store.items(course.id)[0]
+    for version in range(count):
+        item = save_correction(store, item, revise(item, title=f"Midterm 1 v{version}"))
+    return item
+
+
+def test_description_keeps_the_original_evidence_after_many_corrections(workspace):
+    store, course = workspace
+    item = corrected_many_times(store, course)
+    final = confirm(item, course)
+    description = event_payload(final, course, source_names=store.source_names(final))["description"]
+    lines = description.split("\n")
+    evidence = [line for line in lines if "Midterm 1 is on" in line or "User supplied" in line]
+    assert any(line.startswith("Syllabus.txt p.1: ") and "October 20, 2026" in line for line in evidence)
+    assert sum("User supplied" in line for line in evidence) == 1, "repeated corrections collapse to the latest"
+    assert "v5" in description
+    assert len(evidence) <= 3 and len(description) < 1200
+
+
+def test_description_lines_have_no_source_ids_placeholders_or_trailing_space(workspace):
+    store, course = workspace
+    manual = add_manual(store, course, "Essay", "2026-12-17", reviewed=True)
+    synced = corrected_many_times(store, course, 1)
+    for item in (manual, confirm(synced, course)):
+        description = event_payload(item, course, source_names=store.source_names(item))["description"]
+        assert not re.search(r"[0-9a-f]{32}", description) and "page -" not in description
+        assert all(line == line.rstrip() for line in description.split("\n"))
+    unnamed = event_payload(confirm(synced, course), course)["description"]
+    assert not re.search(r"[0-9a-f]{32}", unnamed)
 
 
 def test_weekly_view_keeps_an_item_whose_time_cannot_be_built_and_reports_it(workspace):

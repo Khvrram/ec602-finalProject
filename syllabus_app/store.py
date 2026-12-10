@@ -166,6 +166,15 @@ class Store:
             raise ValueError("Source not found")
         return Source.from_data(json.loads(row[0]))
 
+    def source_names(self, item: WorkItem) -> dict[str, str]:
+        """File names behind an item's evidence, for readable event descriptions."""
+        names = {}
+        for source_id in dict.fromkeys(e.source_id for e in item.evidence):
+            row = self.db.execute("SELECT data FROM sources WHERE id=?", (source_id,)).fetchone()
+            if row:
+                names[source_id] = Source.from_data(json.loads(row[0])).name
+        return names
+
     def find_source(self, course_id: str, digest: str) -> Source | None:
         row = self.db.execute("SELECT id FROM sources WHERE course_id=? AND digest=?", (course_id, digest)).fetchone()
         return self.source(row[0]) if row else None

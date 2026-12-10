@@ -8,7 +8,7 @@ import hashlib
 import html
 import json
 import re
-from typing import Any, Literal
+from typing import Any, Literal, Mapping
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -366,7 +366,32 @@ def reminders(item: WorkItem, course: Course, calendar_timezone: str | None = No
     return [{"method": "popup", "minutes": minutes}]
 
 
-def event_payload(item: WorkItem, course: Course, calendar_timezone: str | None = None) -> dict[str, Any]:
+USER_SUPPLIED = "User supplied"
+
+
+def description_evidence(item: WorkItem) -> list[Evidence]:
+    """The original evidence plus the latest import and the latest correction; never the whole history."""
+    entries = list(item.evidence)
+    if not entries:
+        return []
+    chosen = [entries[0]]
+    for found in (next((e for e in reversed(entries[1:]) if not e.context.startswith(USER_SUPPLIED)), None),
+                  next((e for e in reversed(entries[1:]) if e.context.startswith(USER_SUPPLIED)), None)):
+        if found is not None and found not in chosen:
+            chosen.append(found)
+    return chosen
+
+
+def evidence_line(evidence: Evidence, names: Mapping[str, str]) -> str:
+    context = evidence.context[:240].strip()
+    if context.startswith(USER_SUPPLIED):
+        return context
+    where = names.get(evidence.source_id, "Source")
+    return f"{where} p.{evidence.page}: {context}" if evidence.page else f"{where}: {context}"
+
+
+def event_payload(item: WorkItem, course: Course, calendar_timezone: str | None = None,
+                  source_names: Mapping[str, str] | None = None) -> dict[str, Any]:
     """Reviewed event representation; all-day alarms account for the target zone."""
     if not eligible(item) or item.course_id != course.id:
         raise ValueError("Only confirmed, resolved work can be sent")
@@ -377,8 +402,7 @@ def event_payload(item: WorkItem, course: Course, calendar_timezone: str | None 
         "Status: " + ("Done" if item.done else "Not done"),
         "Tags: " + (", ".join(item.tags) or "none"),
     ]
-    for evidence in item.evidence[-5:]:
-        description.append(f"Source {evidence.source_id} page {evidence.page or '-'}: {evidence.context[:240]}")
+    description += [evidence_line(e, source_names or {}) for e in description_evidence(item)]
     if item.all_day:
         start = {"date": item.day}
         end = {"date": (date.fromisoformat(item.day) + timedelta(days=1)).isoformat()}

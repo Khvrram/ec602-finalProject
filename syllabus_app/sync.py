@@ -180,7 +180,7 @@ def event_defaults(item: WorkItem, workspace: str) -> dict[str, Any]:
 
 
 def stamped_payload(item: WorkItem, store: Store, target: Target, workspace: str) -> dict[str, Any]:
-    payload = event_payload(item, store.course(item.course_id), target.timezone)
+    payload = event_payload(item, store.course(item.course_id), target.timezone, store.source_names(item))
     defaults = event_defaults(item, workspace)
     payload["transparency"] = defaults["transparency"]
     payload["extendedProperties"]["private"]["workspace"] = workspace

@@ -6,6 +6,7 @@ import html
 import os
 from pathlib import Path
 import tempfile
+from typing import Mapping
 import unicodedata
 
 from syllabus_app.domain import Course, WorkItem, day_start, eligible, event_payload
@@ -50,8 +51,8 @@ class CalendarExport:
     skipped: tuple[str, ...] = ()
 
 
-def event_lines(item: WorkItem, course: Course, stamp: str) -> list[str]:
-    event = event_payload(item, course)
+def event_lines(item: WorkItem, course: Course, stamp: str, names: Mapping[str, str]) -> list[str]:
+    event = event_payload(item, course, source_names=names)
     lines = ["BEGIN:VEVENT", f"UID:{item.id}@syllabus-calendar.local", f"DTSTAMP:{stamp}",
              f"SEQUENCE:{item.revision}", "SUMMARY:" + escape(event["summary"]),
              "DESCRIPTION:" + escape(html.unescape(event["description"])), "CLASS:PRIVATE", "TRANSP:TRANSPARENT",
@@ -78,7 +79,7 @@ def build_calendar(store: Store, now: datetime) -> CalendarExport:
         if not eligible(item):
             continue
         try:
-            lines += event_lines(item, store.course(item.course_id), stamp)
+            lines += event_lines(item, store.course(item.course_id), stamp, store.source_names(item))
             count += 1
         except ValueError as error:
             skipped.append(f"{item.title} ({item.day}): {error}")
