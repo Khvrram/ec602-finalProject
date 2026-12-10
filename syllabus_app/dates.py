@@ -21,7 +21,10 @@ DATE_PATTERN = re.compile(
     r"(?<![\w/.-])(?:"
     r"\d{4}-\d{1,2}-\d{1,2}(?=T\d{2}:\d{2}|(?![\w/]))|"
     r"\d{4}[/.]\d{1,2}[/.]\d{1,2}(?![\w/])|"
-    rf"(?:{MONTH_NAMES})\.?\s+{_DAY}(?:{_YEAR})?|"
+    rf"{_DAY}-(?:{MONTH_NAMES})-\d{{4}}(?!\d)|"
+    rf"(?:{MONTH_NAMES})-{_DAY}(?:-\d{{4}}(?!\d))?|"
+    # A glued five-digit "year" ("Sep 14, 20266") is part of the date so it cannot be silently read as this year.
+    rf"(?:{MONTH_NAMES})\.?\s+{_DAY}(?:{_YEAR}|,\s*\d{{5,}}(?!\d))?|"
     rf"{_DAY}\s+(?:of\s+)?(?:{MONTH_NAMES})\.?(?:{_YEAR})?(?![A-Za-z]){_NOT_FOLLOWED_BY_DAY}|"
     r"\d{1,2}([/.-])\d{1,2}\1(?:\d{4}|\d{2})(?![\w/])|"
     r"\d{1,2}/\d{1,2}(?![\w/]))",
@@ -54,10 +57,15 @@ def _candidates(text: str, year: int | None) -> tuple[list[tuple[int, int, int]]
     text = re.sub(r"(\d)(st|nd|rd|th)\b", r"\1", text, flags=re.IGNORECASE)
     text = re.sub(r"\bSept\b", "Sep", text, flags=re.IGNORECASE)
     text = re.sub(r"^the\s+|\bof\s+", "", text.strip(), flags=re.IGNORECASE)
+    if re.search(rf"(?:{MONTH_NAMES})-|-(?:{MONTH_NAMES})", text, re.IGNORECASE):
+        text = re.sub(r"(?<=\w)-(?=\w)", " ", text)  # "14-Sep-2026", "Sep-14"
     text = " ".join(text.replace(",", " ").replace(".", " ").split()) if not re.search(r"\d[./-]\d", text) else text
     numeric = re.fullmatch(r"(\d{1,2})([/.-])(\d{1,2})(?:\2(\d{2,4}))?", text)
     if numeric:
         first, second, given = int(numeric[1]), int(numeric[3]), numeric[4]
+        if given is not None and len(given) == 2 and numeric[2] == "/" and year is not None:
+            if abs(2000 + int(given) - year) <= 1:  # "10/16/26" in a 2026 course is 2026
+                given = str(2000 + int(given))
         if given is not None and len(given) != 4:
             return [], "Use a four-digit year", True
         value = int(given) if given else year

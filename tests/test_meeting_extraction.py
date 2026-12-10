@@ -378,7 +378,8 @@ Grading and policies
 Policies: attendance is expected at every class meeting.
 """
     result = sessions(text)
-    assert [s.day for s in result.sessions] == [
+    listed = [s for s in result.sessions if not s.title.startswith("Class (")]
+    assert [s.day for s in listed] == [
         "2026-09-01",
         "2026-09-03",
         "2026-09-08",
@@ -387,9 +388,14 @@ Policies: attendance is expected at every class meeting.
         "2026-12-03",
         "2026-12-08",
     ]
+    # Tue/Thu days between close rows with no row of their own are added from the pattern and flagged (#146);
+    # the 5-week gaps (a likely break) and the listed no-class days are not.
+    filled = [s.day for s in result.sessions if s.title.startswith("Class (")]
+    assert filled == ["2026-11-26", "2026-12-01"]
+    assert any("2 class day(s) on the weekly pattern have no row" in w for w in result.warnings)
     assert {"2026-10-13", "2026-10-20", "2026-11-24"} <= set(result.excluded)
     assert result.patterns[0].weekdays == (1, 3)
-    assert all(s.title.split()[0] not in {"Tue", "Thu", "Class"} for s in result.sessions)
+    assert all(s.title.split()[0] not in {"Tue", "Thu"} for s in listed)
 
 
 def test_office_hours_rows_in_a_schedule_stay_out() -> None:

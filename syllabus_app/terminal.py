@@ -17,6 +17,7 @@ from syllabus_app.application import (
     import_file,
     import_text,
     merge_candidate,
+    pasted_identity,
     reconfirm_work,
     reconfirmable,
     save_correction,
@@ -727,7 +728,7 @@ class Terminal:
 
     def import_pasted(self, course: Course) -> None:
         text = self.paste()
-        known = self.known_source(course, text.encode())
+        known = self.known_source(course, pasted_identity(text))
         self.show_import(import_text(self.store, course, text), known)
 
     cancel_hint = "press Ctrl+C to cancel"

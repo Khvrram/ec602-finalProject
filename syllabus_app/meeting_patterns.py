@@ -312,3 +312,23 @@ def split_lead(line: str) -> tuple[str, str] | None:
             continue
         return class_kind(head), rest
     return None
+
+
+KIND_THEN_DAYS = re.compile(rf"\b(?P<kind>{'|'.join(KINDS)})s?\b[\s:]*", re.I)
+
+
+def split_by_kind(text: str, label: str) -> list[tuple[str, str]]:
+    """Cut "MWF 13:00-13:50, Lab Th 14:00-16:50" into (label, text) pieces at a kind word followed by days.
+
+    The first piece keeps `label` (the line's own lead-in); each later piece is named by its own kind word.
+    """
+    pieces: list[tuple[str, str]] = []
+    start = 0
+    current = label
+    for match in KIND_THEN_DAYS.finditer(text):
+        if match.start() == 0 or not DAY_LIST.match(text, match.end()):
+            continue
+        pieces.append((current, text[start : match.start()]))
+        start, current = match.end(), class_kind(match["kind"])
+    pieces.append((current, text[start:]))
+    return [(name, piece) for name, piece in pieces if piece.strip()] or [(label, text)]

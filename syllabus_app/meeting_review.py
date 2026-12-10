@@ -92,8 +92,11 @@ def explain(ui: Terminal, proposal: MeetingProposal, *, previously_reviewed: boo
     for pattern in proposal.patterns:
         evidence = pattern.evidence
         ui.say(f"Class times: {span(pattern)}; page {evidence.page}, OCR {evidence.ocr}\n  {evidence.context}")
+    filled = any(s.evidence.inference.startswith("Added from the weekly pattern") for s in proposal.sessions)
     ui.say(
-        "Using dated sessions; weekly dates will not be added."
+        "Using dated sessions plus the weekly class days the schedule has no row for (see the check above)."
+        if filled
+        else "Using dated sessions; weekly dates will not be added."
         if proposal.dated
         else "No dated class schedule found; weekly meetings are proposed."
     )

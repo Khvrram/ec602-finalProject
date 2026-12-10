@@ -137,6 +137,8 @@ hours were excluded. **R = Thursday; TR or T TR = Tuesday/Thursday.**
 1. Confirm inclusive semester dates (at most 371 days; the range is suggested from the dated rows).
 2. Check source exclusions; enter extra holidays/cancellations as comma-separated
    `YYYY-MM-DD`, or `-` for none. University holidays are not fetched automatically.
+   If the schedule skips a class day of the weekly pattern, the app adds it as `Class (Tue)` and says so in a
+   "Check:" line; remove any that are holidays with the extra-cancellations step.
 3. Confirm weekdays (weekly schedules only; dated rows carry their own dates), start/end times (asked only
    when a dated row has none) and then the reminder (default 15 minutes). Dated rows keep their explicit
    times. The app reports dated rows that fall outside your range or were excluded. If a class time does not

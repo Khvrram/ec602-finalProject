@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import bisect
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 import re
 
@@ -20,7 +21,7 @@ from syllabus_app.domain import (
     confirm,
     new_id,
 )
-from syllabus_app.extraction import foreign_zone_note, times
+from syllabus_app.extraction import Context, foreign_zone_note, times
 from syllabus_app.meeting_patterns import (
     DAY_NAMES,
     OFFICE,
@@ -32,6 +33,7 @@ from syllabus_app.meeting_patterns import (
     Slot,
     parse_weekdays,
     slots_in,
+    split_by_kind,
     split_lead,
 )
 
@@ -94,6 +96,13 @@ RANGE_AFTER = re.compile(
     re.I,
 )
 SLASH = re.compile(r"(\d{1,2})/(\d{1,2})(?:/(\d{4}))?")
+EXPLICIT_YEAR = re.compile(r"\d{4}|\d[/.-]\d{1,2}[/.-]\d")
+NO_CLASS_LIST = re.compile(
+    r"^\s*(?:no\s+(?:class(?:es)?|lectures?|school)|(?:university\s+|school\s+)?holidays?|"
+    r"class(?:es)?\s+(?:is\s+|are\s+)?cancel+ed|(?:fall|spring|winter|thanksgiving)\s+break|reading\s+days?)"
+    r"\s*(?:\([^)]*\))?\s*[:\u2013\u2014-]\s*(?P<dates>.+)$",
+    re.I,
+)
 CELLS = re.compile(r"\s{2,}|\s*\|\s*")
 DAY_INDEX = {name[:3].lower(): i for i, name in enumerate(DAY_NAMES)}
 
@@ -122,9 +131,15 @@ class Row:
 class Scanner:
     """Single pass over the pages; dated rows are resolved after the whole schedule block is known."""
 
-    def __init__(self, pages: list[Page], course_id: str, source_id: str, year: int, tz: str | None = None) -> None:
+    def __init__(
+        self, pages: list[Page], course_id: str, source_id: str, year: int, tz: str | None = None, term: str = ""
+    ) -> None:
         self.pages, self.course_id, self.source_id, self.year = pages, course_id, source_id, year
         self.tz = tz
+        self.years = Context(year, term, None)  # the year rule shared with deadlines (January in a Fall term)
+        self.rolled = False
+        self.shifted: list[str] = []
+        self.closed: list[Row] = []
         self.patterns: list[MeetingPattern] = []
         self.rows: list[Row] = []
         self.warnings: list[str] = []
@@ -197,11 +212,29 @@ class Scanner:
             self.ctx, self.area, self.row = "", "", None
             self.loose = []
             return
+        if self.no_class_list(text):
+            return
         if self.dated_row(original, text, indent):
             return
         if self.weekly(text):
             return
         self.other_line(original, text, indent)
+
+    def no_class_list(self, text: str) -> bool:
+        """ "No class: Sep 8, Oct 13" or "Holidays: ..." names days the class does not meet."""
+        found = NO_CLASS_LIST.match(text)
+        if not found or self.ctx == "office":
+            return False
+        dates = [m[0] for m in DATE_PATTERN.finditer(found["dates"])]
+        if not dates:
+            return False
+        row = Row(self.page_number, self.page.ocr, text[:200], dates, block=self.block)
+        row.uncertain = any(any(d in box for box in self.page.uncertain) for d in dates)
+        row.boxes = self.page.uncertain if self.page.ocr else ()
+        if RANGE_AFTER.search(found["dates"]):
+            row.unresolved = "Date ranges cannot be reduced to class days; list each day"
+        self.closed.append(row)
+        return True
 
     # ---- headings --------------------------------------------------------------------------------------
     def heading(self, text: str, indent: int) -> bool:
@@ -416,13 +449,19 @@ class Scanner:
 
     def weekly_slots(self, rest: str, label: str, context: str) -> None:
         joined = (self.pending_text + " " + rest).strip() if self.pending_text else rest
-        slots, leftover = slots_in(joined)
         self.pending_text = ""
-        for slot in slots:
-            self.add_pattern(label, slot, context)
+        slots: list[Slot] = []
+        leftover: tuple[int, ...] = ()
+        piece = joined
+        for piece_label, piece in split_by_kind(joined, label):  # "Lecture MWF 9-10, Lab Th 2-4"
+            found_slots, leftover = slots_in(piece)
+            for slot in found_slots:
+                self.add_pattern(piece_label, slot, context)
+            slots += found_slots
+            label = piece_label
         if leftover:
-            found = DAY_LIST.search(joined)
-            self.pending_text = joined[found.start() :] if found else ""
+            found = DAY_LIST.search(piece)
+            self.pending_text = piece[found.start() :] if found else ""
             self.pending_label, self.pending_context = label, context
         self.after_complete = bool(slots) and not leftover
 
@@ -470,6 +509,12 @@ class Scanner:
     def finish(self) -> MeetingProposal | None:
         patterns = merge_patterns(self.patterns)
         sessions, excluded, warnings, dated = self.resolve_rows(patterns)
+        if self.shifted:
+            warnings.append(
+                f"{len(self.shifted)} class date(s) without a year ({', '.join(self.shifted[:3])}...) were placed in "
+                f"{self.year + 1}: January-May dates in a Fall term, or dates after an autumn date, belong to the "
+                "next year; check them"
+            )
         if not patterns and not dated:
             return None
         return MeetingProposal(
@@ -489,6 +534,8 @@ class Scanner:
         excluded: set[str] = set()
         warnings: list[str] = []
         total = 0
+        for row in self.closed:
+            excluded.update(self.row_days(row, orders.get(row.block), class_days, warnings))
         for row in self.rows:
             title, deadline_only = clean_title(row.topic, row.boxes if row.ocr else None)
             exam = is_exam(row.topic)
@@ -524,7 +571,7 @@ class Scanner:
                 )
             if time_note:
                 warnings.append(time_note + ": " + row.line[:160])
-        return self.conclude(patterns, sessions, excluded, warnings, total)
+        return self.conclude(patterns, merge_same_day(sessions), excluded, warnings, total)
 
     @staticmethod
     def conclude(
@@ -541,7 +588,7 @@ class Scanner:
         if sessions and (share_ok or not patterns):
             if not share_ok:
                 warnings.append(f"Only {rows_resolved} of {total} schedule rows could be read; check every date")
-            return sessions, excluded, warnings, True
+            return fill_from_pattern(patterns, sessions, excluded, warnings), excluded, warnings, True
         if total and patterns and resolved < 0.5 * total:
             warnings.append(
                 f"Only {rows_resolved} of {total} schedule rows could be read, so the weekly pattern is "
@@ -579,7 +626,32 @@ class Scanner:
         return days
 
     def resolve(self, raw: str, row: Row, order: str | None, class_days: set[int]) -> tuple[str | None, str]:
-        day, note = parse_date(raw, self.year)
+        """The row's date; a year-less date follows the course term (January in a Fall term is next year)."""
+        day, note = self.resolve_in(raw, row, order, class_days, self.year)
+        if not day or EXPLICIT_YEAR.search(raw):
+            return day, note
+        year = self.year_for(int(day[5:7]))
+        if year == self.year:
+            return day, note
+        moved, moved_note = self.resolve_in(raw, row, order, class_days, year)
+        if moved:
+            self.shifted.append(raw)
+        return (moved, moved_note) if moved else (day, note)
+
+    def year_for(self, month: int) -> int:
+        """The year of a year-less date: next year for January-May in a Fall term or after an autumn date."""
+        shift = self.rolled
+        if self.years.fall:
+            shift = month <= 5
+        elif self.years.last_month is not None and self.years.last_month >= 10 and month <= 3:
+            self.rolled = shift = True
+        self.years.last_month = month
+        return self.year + (1 if shift else 0)
+
+    def resolve_in(
+        self, raw: str, row: Row, order: str | None, class_days: set[int], year: int
+    ) -> tuple[str | None, str]:
+        day, note = parse_date(raw, year)
         if day or note != "Ambiguous month/day order":
             return day, note
         match = SLASH.fullmatch(raw)
@@ -589,7 +661,7 @@ class Scanner:
         candidates: dict[str, str] = {}
         for kind, month, number in (("mdy", first, second), ("dmy", second, first)):
             try:
-                candidates[kind] = date(int(match[3] or self.year), month, number).isoformat()
+                candidates[kind] = date(int(match[3] or year), month, number).isoformat()
             except ValueError:
                 continue
         if order in candidates:
@@ -679,7 +751,7 @@ def clean_title(topic: str, ocr_boxes: tuple[str, ...] | None = None) -> tuple[s
     text = DUE_PAREN.sub("", topic)
     text = CLOCK.sub(" ", text)
     cleaned = DUE_CLAUSE.sub(" ", text) if DEADLINE.search(text) else text
-    cleaned = re.sub(r"\s+", " ", cleaned).strip(" ;,:-–—|·")
+    cleaned = re.sub(r"\s*[,;:]+\s*(?=\.)", "", re.sub(r"\s+", " ", cleaned)).strip(" ;,:-–—|·")
     if ocr_boxes is not None and cleaned:
         cleaned = textclean.clean_ocr_title(cleaned, ocr_boxes)
         parts = re.split(r"\s*[;,]\s*", cleaned)
@@ -692,6 +764,70 @@ def clean_title(topic: str, ocr_boxes: tuple[str, ...] | None = None) -> tuple[s
     if ocr_boxes is not None and DEADLINE.search(text) and textclean.is_noise_title(cleaned):
         return "", True  # what is left of a due line is a torn fragment, not a class topic
     return ("" if deadline_only else cleaned), deadline_only
+
+
+def merge_same_day(sessions: list[DatedSession]) -> list[DatedSession]:
+    """One session per day: a second row on the same day adds its title (and a missing time) to the first."""
+    by_day: dict[str, DatedSession] = {}
+    for session in sessions:
+        kept = by_day.get(session.day)
+        if kept is None:
+            by_day[session.day] = session
+            continue
+        title = kept.title if session.title in kept.title else f"{kept.title}; {session.title}"
+        by_day[session.day] = replace(
+            kept, title=title[:180], start=kept.start or session.start, end=kept.end or session.end
+        )
+    return list(by_day.values())
+
+
+MAX_FILL_GAP = 21
+MIN_PATTERN_SHARE = 0.6  # share of dated rows that must fall on a pattern's weekdays before it is filled
+
+
+def inside_short_gap(days: list[str], day: date) -> bool:
+    """True when the dated rows just before and after `day` are close enough that a row is likely missing."""
+    index = bisect.bisect_left(days, day.isoformat())
+    if index == 0 or index == len(days):
+        return False
+    before, after = date.fromisoformat(days[index - 1]), date.fromisoformat(days[index])
+    return (after - before).days <= MAX_FILL_GAP
+
+
+def fill_from_pattern(
+    patterns: list[MeetingPattern], sessions: list[DatedSession], excluded: set[str], warnings: list[str]
+) -> list[DatedSession]:
+    """Add the weekly-pattern class days that the dated rows do not mention (and no no-class row removes).
+
+    Only days between two dated rows at most `MAX_FILL_GAP` days apart are filled (a longer gap is a term
+    break). Each filled day is named "Class (Tue)" and the review warning lists some of them, so a missing
+    holiday row is visible rather than silently becoming a class.
+    """
+    if not patterns or not sessions:
+        return sessions
+    days = sorted(s.day for s in sessions)
+    first, last = date.fromisoformat(days[0]), date.fromisoformat(days[-1])
+    taken = set(days) | excluded
+    added: list[DatedSession] = []
+    seen_weekdays = [date.fromisoformat(day).weekday() for day in days]
+    for pattern in patterns:
+        if sum(w in pattern.weekdays for w in seen_weekdays) < MIN_PATTERN_SHARE * len(seen_weekdays):
+            continue  # the dated rows are not this pattern's days (another section, a lab); do not invent its classes
+        evidence = replace(pattern.evidence, inference="Added from the weekly pattern: the dated schedule has no row")
+        for offset in range((last - first).days + 1):
+            day = first + timedelta(days=offset)
+            if day.weekday() in pattern.weekdays and day.isoformat() not in taken and inside_short_gap(days, day):
+                taken.add(day.isoformat())
+                title = f"{FALLBACK_TITLE} ({DAY_NAMES[day.weekday()][:3]})"
+                added.append(DatedSession(day.isoformat(), title, pattern.start, pattern.end, evidence))
+    if added:
+        sample = ", ".join(f"{date.fromisoformat(s.day):%b} {date.fromisoformat(s.day).day}" for s in added[:4])
+        warnings.append(
+            f"{len(added)} class day(s) on the weekly pattern have no row in the dated schedule ({sample}"
+            f"{'...' if len(added) > 4 else ''}); they are proposed as '{FALLBACK_TITLE} (Day)'. "
+            "Remove any that are holidays or cancelled."
+        )
+    return sorted([*sessions, *added], key=lambda s: s.day) if added else sessions
 
 
 def infer_orders(rows: list[Row]) -> dict[int, str]:
@@ -725,14 +861,14 @@ def merge_patterns(patterns: list[MeetingPattern]) -> list[MeetingPattern]:
 
 
 def extract_meetings(
-    pages: list[Page], course_id: str, source_id: str, year: int, tz: str | None = None
+    pages: list[Page], course_id: str, source_id: str, year: int, tz: str | None = None, term: str = ""
 ) -> MeetingProposal | None:
     """Require class context. Office-hour context cannot supply days or times.
 
     A time zone written after a class time (`09:00-10:15 Pacific`) is not converted; it adds a warning
     unless it is the course zone `tz`.
     """
-    return Scanner(pages, course_id, source_id, year, tz).run()
+    return Scanner(pages, course_id, source_id, year, tz, term).run()
 
 
 class MeetingTimeError(ValueError):
