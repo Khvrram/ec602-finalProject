@@ -111,15 +111,16 @@ Thursday.** The app shows full weekday names and lets you correct them.
    end in 24-hour time. Missing or unclear times require your input. With multiple
    weekly patterns, choose which to include. Dated rows keep any explicit times;
    confirmed class times fill only missing times, and only listed dates are used.
-4. Check **every session** in the preview, including time zone, evidence and
-   reminder. Confirm to save the batch locally. `/back` or `no` saves no sessions.
+4. Check **every date and time** in the compact preview and the shared course,
+   time zone, color and reminder. Enter `details` to inspect full source evidence,
+   then `yes` to save the batch locally. `/back` or `no` saves no sessions.
 5. Choose **Sync**, check the calendar and events, then approve the send.
 
 Classes use course colors, normal reminders, stable sync identities and ICS.
 They appear in Saved work and the weekly view; past classes are not overdue deadlines.
 Use **Discard a class schedule proposal** to reject an incorrect detection.
 Edit/remove individual sessions
-there when a class changes or is canceled, then confirm and Sync as usual.
+in **Saved work** when a class changes or is canceled, then confirm and Sync as usual.
 
 Repeat imports do not duplicate generated meetings. On a changed source, dates
 with an existing meeting (including a removed one) are shown as **RETAIN**; inspect
@@ -158,7 +159,7 @@ in a later document does not delete your saved work.
 An invited tester obtains the platform's Desktop client JSON from the project
 owner and has their own Google account added to the test audience. You sign in
 with your own account; you do not need the owner's Google password or tokens.
-For your own installation/project, follow the [Cloud Console setup](docs/calendar-proof.md#prepare-google-calendar).
+For your own installation/project, follow the [Cloud Console setup](docs/google-calendar.md#prepare-google-calendar).
 
 Place the client file outside the repository:
 

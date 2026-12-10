@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from syllabus_app.domain import new_id
-from syllabus_app.extraction import Page, extract
+from syllabus_app.domain import Page, new_id
+from syllabus_app.extraction import extract
 
 
 def parse(text: str, year: int | None = 2026):

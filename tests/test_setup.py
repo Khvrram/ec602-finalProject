@@ -24,10 +24,12 @@ def test_install_uses_isolated_tooling_and_locked_dependencies(tmp_path: Path, m
     first = setup_app.install({})
     second = setup_app.install({})
     assert first == second == setup_app.python_path(setup_app.ROOT / ".venv")
-    assert len(calls) == 6
-    assert calls[1][-1] == "uv==0.12.10" and "--isolated" in calls[1]
-    assert calls[2][1:] == ["sync", "--locked", "--python", "3.13"]
-    assert "project café" in calls[2][0]
+    installs = [command for command in calls if "uv==0.12.10" in command]
+    assert installs and all("--isolated" in command for command in installs)
+    syncs = [command for command in calls if "sync" in command]
+    assert len(syncs) == 2  # Each invocation refreshes the locked environment.
+    assert all(command[1:] == ["sync", "--locked", "--python", "3.13"] for command in syncs)
+    assert all(Path(command[0]).is_relative_to(setup_app.ROOT) for command in syncs)
 
 
 def test_failed_install_does_not_start_application(tmp_path: Path, monkeypatch, capsys) -> None:

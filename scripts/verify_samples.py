@@ -53,7 +53,7 @@ def main() -> int:
             print(f"FAIL {path.name}: " + "; ".join(errors))
         else:
             print(f"PASS {path.name}: identity and page routes match")
-    print("This checks source identity/routes, not the future deadline extraction feature.")
+    print("Source identities and text/OCR routes checked. Run verify_local_workflow.py to check extracted work.")
     return int(failed)
 
 

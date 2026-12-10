@@ -14,7 +14,7 @@ def main() -> int:
     with TemporaryDirectory(prefix="syllabus-setup-") as temporary:
         checkout = Path(temporary) / "downloaded app café"
         checkout.mkdir()
-        for name in ("setup_app.py", "pyproject.toml", "uv.lock", "README.md", "syllabus_calendar.py"):
+        for name in ("setup_app.py", "pyproject.toml", "uv.lock", "README.md"):
             shutil.copy2(ROOT / name, checkout / name)
         shutil.copytree(ROOT / "syllabus_app", checkout / "syllabus_app", ignore=shutil.ignore_patterns("__pycache__"))
         command = [sys.executable, str(checkout / "setup_app.py")]

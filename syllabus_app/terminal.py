@@ -156,7 +156,7 @@ class Terminal:
             point = self.number("Point-deadline display minutes", 1, 1440, str(old.point_minutes))
             timed = self.number("Timed reminder minutes before (-1 off)", -1, 40320, str(old.timed_reminder_minutes))
             all_day = self.yes("All-day reminders at 09:00 on the previous day", old.all_day_reminders)
-            updated = replace(old, name=clean_text(name, 100), term=clean_text(term, 100), year=year, timezone=timezone, color=color, color_override=old.color_override or color != old.color, point_minutes=point, timed_reminder_minutes=timed, all_day_reminders=all_day)
+            updated = replace(old, name=clean_text(name, 100), term=clean_text(term, 100), year=year, timezone=timezone, color=color, point_minutes=point, timed_reminder_minutes=timed, all_day_reminders=all_day)
             if self.yes("Save course changes and return its work to review"):
                 self.store.update_course(updated, old)
 

@@ -21,7 +21,6 @@ dependencies = [
 ]
 
 [tool.setuptools]
-py-modules = ["syllabus_calendar"]
 packages = ["syllabus_app"]
 
 [project.scripts]

@@ -1,25 +1,13 @@
-## Problem and resulting behavior
+## Change
 
-What changes for the student, and which ticket's acceptance criteria does this satisfy?
+Describe the problem and resulting behavior. Link the ticket; use `Closes #N` only when its acceptance criteria are satisfied.
 
-Related issue: #
-Use `Closes #N` only for a fully satisfied ticket.
+## Review and validation
 
-## Design and review
+- Design decisions, failure cases, and findings from the second diff review:
+- Commands/results and observed manual workflow:
+- Remaining limitations or checks not applicable:
 
-- Responsibility/interfaces and meaningful design decisions:
-- Failure cases, uncertainty, persistence and provider effects considered:
-- Second review of the complete diff, findings, and fixes:
-
-## Evidence for this commit
-
-- Local commands and actual results:
-- Manual scenario and observed result:
-- Relevant fixture/source or live-provider evidence:
-- GitHub checks for the reviewed head commit:
-- Limitations, open gates, or checks that do not apply (with reasons):
-
-- [ ] Local checks, manual use, and a second diff review passed before committing.
-- [ ] Later changes were reviewed and affected checks rerun.
-- [ ] No credentials or raw course PDFs were added.
-- [ ] GitHub checks pass for the exact commit being merged.
+- [ ] Local checks and review passed before commit; later fixes were retested.
+- [ ] Staged files contain no credentials or original course PDFs.
+- [ ] All four CI jobs pass for this exact head before merge.

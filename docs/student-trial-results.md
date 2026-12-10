@@ -35,6 +35,8 @@ replace Mac evidence. Use **not run** for missing evidence; retain initial failu
 | --- | --- | --- |
 | Install and launch | | |
 | Import and correct source work | | |
+| Class preview/details, office-hour exclusion and cancellations | | |
+| Dated sessions take priority; reimport does not duplicate classes | | |
 | Importance, tags and reminders | | |
 | Needs dates and restart | | |
 | No-syllabus report gets later date | | |
@@ -56,7 +58,7 @@ replace Mac evidence. Use **not run** for missing evidence; retain initial failu
 - Blocking defects and linked GitHub issues:
 - Retest commit/date, affected tasks and actual results:
 - Native Mac OAuth / Keychain reconnect evidence, if applicable:
-- Counts before cleanup (expected 4 saved items, 2 Google events):
+- Deadline counts before cleanup (4 saved items, 2 Google events); class-session counts separately:
 - Cleanup result:
 - Unrelated events/settings unchanged, if observed (no private details):
 - Decision for #7 (Mac gate) and evidence still missing:

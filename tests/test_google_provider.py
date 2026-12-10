@@ -123,6 +123,18 @@ def test_canonical_account_pagination_readonly_and_switch_guard(connected):
     assert all(call[0] == "GET" for call in server.calls)
 
 
+def test_repeated_calendar_page_stops_without_writing(connected, monkeypatch):
+    store, course, server, provider, target = connected
+    calls = []
+    def repeated_page(method, path, **kwargs):
+        calls.append((method, path))
+        return {"items": [], "nextPageToken": "same-page"}
+    monkeypatch.setattr(server, "call", repeated_page)
+    with pytest.raises(ProviderError, match="repeated a calendar page"):
+        provider.calendars()
+    assert calls == [("GET", "/users/me/calendarList")] * 2
+
+
 @pytest.mark.parametrize("method", ["POST", "PATCH"])
 def test_normalized_lost_response_reconciles_after_restart_without_repeated_write(connected, tmp_path, method):
     store, course, server, provider, target = connected

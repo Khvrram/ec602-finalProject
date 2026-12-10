@@ -1,12 +1,12 @@
 # Final application contract
 
-This is the target behavior for the finished application, tracked in [#1](https://github.com/Khvrram/ec602-finalProject/issues/1). Sprint 2 implements the interactive local workflow, work extraction, SQLite state and resumable sync coordinator; see [its evidence](docs/sprint2-review.md). Sprint 3 adds production Google integration, reminders, selected-week review and ICS export; see [its evidence and limits](docs/sprint3-review.md). The earlier [Google capability proof](docs/google-proof-review.md) remains historical evidence. [Sprint 4](docs/sprint4-review.md) passed Windows/live Google and Windows/Mac CI checks; native Mac acceptance and the outside-student trial remain open. [Sprint 5 preparation](docs/sprint5-review.md) proceeds in parallel by user request. The [working report](REPORT.md), [demo guide](docs/demo.md) and [delivery checklist](docs/delivery.md) retain final acceptance/recording/submission gates.
+The finished-app contract. Progress and acceptance evidence live on the [GitHub board](https://github.com/Khvrram/ec602-finalProject/issues/11); remaining delivery work is in [the checklist](docs/delivery.md).
 
 ## Implementation language
 
-All project-authored executable code must be Python. This covers the terminal interface, PDF/OCR processing, extraction, domain rules, persistence, Google authorization/client, sync, reminders, tests, and helper/proof scripts. Calendar integration must run from Python. Configuration and data use their standard formats, such as TOML, YAML, and JSON.
+All project-authored executable code must be Python. This covers the terminal interface, PDF/OCR processing, extraction, domain rules, persistence, Google authorization/client, sync, reminders, tests and helper scripts. Calendar integration must run from Python. Configuration and data use their standard formats, such as TOML, YAML, and JSON.
 
-Windows and macOS are the only supported platform targets. Use platform-appropriate user-data locations, paths, browser callbacks, and credential storage. Validate installation, OCR, terminal behavior, authorization, and reminders on both before final delivery. The validation targets are Windows 11 x64 and macOS 15+ Apple Silicon/Intel with Python 3.13; Windows also has a Python 3.14 CI job. Intel uses its compatible ONNX Runtime wheel and builds current cryptography with documented prerequisites. See [installation](docs/installation.md) and [Sprint 4 evidence](docs/sprint4-review.md); real Mac authorization/reminder acceptance remains open.
+Windows and macOS are the only supported platform targets. Use platform-appropriate user-data locations, paths, browser callbacks, and credential storage. Validate installation, OCR, terminal behavior, authorization, and reminders on both before final delivery. The validation targets are Windows 11 x64 and macOS 15+ Apple Silicon/Intel with Python 3.13; Windows also has a Python 3.14 CI job. Intel uses its compatible ONNX Runtime wheel and builds current cryptography with documented prerequisites. See [installation](docs/installation.md); real Mac authorization/reminder acceptance remains open.
 
 ## Student workflow
 
@@ -37,7 +37,7 @@ The main terminal menu exposes Courses, Import/Add work, Review, Weekly review, 
 
 Import also proposes class meetings separately from deadlines. Prefer dated rows in an explicit class/course schedule; when there is no dated class schedule, use labeled weekly class/lecture times. Exams alone do not suppress the weekly fallback. Recognize English weekdays and common codes including `T R`, `TR`, `T TR`, `TuTh`, and `R` for Thursday; always display the interpretation. Office/student/TA hours, appointments, and help sessions are not classes. Ambiguous or missing times require correction; do not invent an all-day class or infer an unbounded semester.
 
-Persist proposals with source/page/OCR evidence. Before adding sessions, require inclusive semester start/end dates, review of inferred weekdays/times, and explicit holiday/cancellation exclusions. Display every resulting timed session and reminder, then confirm the batch atomically. Expand into individual work items so existing sync/retry/conflict/ICS rules apply. Same-date existing class sessions require review: identical sessions are retained, changed times are not silently added as duplicates. Removed sessions remain removed. New source versions do not implicitly remove or overwrite previously saved sessions; edit/remove those explicitly in Review. The user can import a source again to detect meetings in an older workspace whose source was imported before this feature.
+Persist proposals with source/page/OCR evidence. Before adding sessions, require inclusive semester start/end dates, review of inferred weekdays/times, and explicit holiday/cancellation exclusions. Display every resulting date/time with shared course/time-zone/color/reminder settings; offer full source details on request, then confirm the batch atomically. Expand into individual work items so existing sync/retry/conflict/ICS rules apply. Same-date existing class sessions require review: identical sessions are retained, changed times are not silently added as duplicates. Removed sessions remain removed. New source versions do not implicitly remove or overwrite previously saved sessions; edit/remove those explicitly in Review. The user can import a source again to detect meetings in an older workspace whose source was imported before this feature.
 
 ## Records and state
 
@@ -45,8 +45,8 @@ Use typed records with explicit validation. These are logical fields, not a requ
 
 | Record | Required information |
 |---|---|
-| Course | Stable local UUID; editable name/code; term/year; confirmed IANA time zone; persistent color and override; reminder defaults |
-| Source | Import ID; content SHA-256/version; course ID; original filename or manual/pasted provenance; import result; per-page OCR flag |
+| Course | Stable local UUID; editable name/code; term/year; confirmed IANA time zone; editable persistent color; reminder defaults |
+| Source | Import ID; content SHA-256/version; course ID; original filename or manual/pasted provenance; per-page OCR flags and warnings |
 | Work item | Stable UUID; course ID; title; assignment/exam/other/group/meeting kind; optional date and start/end time; all-day flag; date status; review status; importance; tags; done flag; reminder choice; source references; local revision |
 | Source reference | Source ID/version; optional one-based page; concise evidence; inferred or user-supplied year/time |
 | Connection | Google account; selected writable calendar and its canonical ID; verified capabilities; reference to credentials outside the repository |
@@ -83,11 +83,11 @@ Use local SQLite for reviewed state and mappings, with transactions and a schema
 
 Course colors are independent of importance. Assign a deterministic palette entry at course creation, persist it, and allow overrides. Google's 11-color event palette can repeat across courses; do not promise unlimited unique colors. Expose course names in text. Re-importing does not recolor a course.
 
-Use a readable title such as `[EC602] [Important] Final exam`, with `[Done]` for completed work. Put extra tags, completion and concise provenance in the description; do not upload whole syllabi. Prove Google event-level color and reminder controls in #17. Course-color assignment must preserve unrelated events and calendar-wide settings. Text labels do not substitute for color or notifications.
+Use a readable title such as `[EC602] [Important] Final exam`, with `[Done]` for completed work. Put extra tags, completion and concise provenance in the description; do not upload whole syllabi. Course-color assignment must preserve unrelated events and calendar-wide settings. Text labels do not substitute for color or notifications.
 
-Timed events use the confirmed IANA time zone and explicit start/end. A single-time deadline remains a point deadline locally; its calendar display uses a duration shown and accepted in setup (proposed default: 15 minutes) without changing the deadline. All-day events use dates with an exclusive next-day end. Flag daylight-saving gaps/ambiguities instead of silently normalizing them.
+Timed events use the confirmed IANA time zone and explicit start/end. A single-time deadline remains a point deadline locally; its calendar display uses a duration shown and accepted in setup (default: 15 minutes) without changing the deadline. All-day events use dates with an exclusive next-day end. Flag daylight-saving gaps/ambiguities instead of silently normalizing them.
 
-Show reminder defaults during course setup; allow off and per-item overrides. Proposed defaults are 24 hours before timed work and 09:00 on the preceding local day for all-day work. Confirmation makes the choice explicit. Convert using the course time zone and verified provider limits. Done items cancel future app-managed reminders on the next selected-target Sync; marking not done restores the saved preference after review. Notifications must work with the terminal closed; descriptions alone are insufficient.
+Show reminder defaults during course setup; allow off and per-item overrides. Defaults are 24 hours before timed work and 09:00 on the preceding local day for all-day work. Confirmation makes the choice explicit. Convert using the course time zone and verified provider limits. Done items cancel future app-managed reminders on the next selected-target Sync; marking not done restores the saved preference after review. Notifications must work with the terminal closed; descriptions alone are insufficient.
 
 Weekly review uses Monday 00:00 through the next Monday in the selected display time zone. Group dated work by course, showing importance, completion and sync errors. Overdue means unfinished work after its due instant; all-day work becomes overdue after its local date ends. Undated work stays in Needs dates. Support edit/complete actions from the view.
 
@@ -111,13 +111,8 @@ Prefer small functions and composition. Separate pure planning/mapping from effe
 
 Credentials belong in an OS-protected user location outside Git. Tests use synthetic data and fake providers. The packaged app must work independently of this chat and its connectors. No LLM service is required for baseline extraction.
 
-## Acceptance and capability gates
+## Acceptance
 
-Source labels and synthetic journeys are in `tests/fixtures/`. A passing fixture/identity check does not prove a future extraction or sync feature is implemented.
+Automated checks cover extraction, storage, time zones, Google failures/retries, review gates and clean installation. Source labels in `tests/fixtures/` are checked against the original local PDFs; CI uses synthetic inputs.
 
-- Sprint 2: demonstrate local review, no-syllabus/undated work, persistence, source changes, and the coordinator with a fake provider.
-- Sprint 3: demonstrate real Google event delivery, course colors and closed-terminal reminders, including use of the primary calendar.
-- Sprint 4: validate the complete matrix, clean installation, primary-calendar use, retries/failures, and the outside-student trial.
-- #17: prove standalone Google authorization, event round-trips, color/reminder controls and stable identity across retries. Documentation is not live proof; see `docs/calendar-proof.md`.
-
-If a required capability cannot be delivered, keep its gate open, record the exact limitation and obtain a product decision. Do not silently reduce scope or present mocks and proposed fallbacks as verified live integration.
+Windows live Google delivery, colors, retry recovery and closed-terminal browser reminders were observed. Real Mac login/Keychain/reminder acceptance and outside-student feedback remain open in #7/#8. Record actual observations and retest blocking fixes before closing those tickets. Report and recording/submission remain in #9/#10. Simulation and prepared instructions do not establish live acceptance.

@@ -1,144 +1,49 @@
-# Google Calendar setup and use
+# Google Calendar setup
 
-The interactive app uses its own Google Desktop OAuth authorization. It works
-independently of chat connectors. Windows and macOS are the target platforms;
-follow [installation](installation.md) with Python 3.13, then run
-`uv sync --locked` and `uv run --locked syllabus-calendar`.
+The app uses its own Desktop OAuth login. Your primary calendar works; a separate calendar is optional.
+
+## Prepare Google Calendar
+
+**Invited tester:** ask Khurram to add your Google account to the test audience and privately provide the platform's Desktop client JSON. Skip the Cloud project steps and continue with **Connect**. Your own account grants access; no password or account token is exchanged.
+
+**Project owner or independent installation:**
+
+1. Create/select a project in [Google Cloud Console](https://console.cloud.google.com/). Under **APIs & Services > Library**, enable **Google Calendar API**.
+2. Open **Google Auth platform > Branding**, configure the app name and support/contact email, and choose the **External** audience. Keep publishing status **Testing** and add authorized accounts under **Audience > Test users**.
+3. Under **Data Access**, add and save both scopes:
+
+   ```text
+   https://www.googleapis.com/auth/calendar.calendarlist.readonly
+   https://www.googleapis.com/auth/calendar.events
+   ```
+
+4. Under **Clients > Create client**, choose **Desktop app**. Create a client for each platform being used, download its JSON and name it `google-desktop-windows.json` or `google-desktop-macos.json`. Keep the contents intact.
+
+Google's [consent guide](https://developers.google.com/workspace/guides/configure-oauth-consent) and [Python quickstart](https://developers.google.com/workspace/calendar/api/quickstart/python) describe this setup. Use the two scopes above for this app's event-write workflow.
 
 ## Connect
 
-**Invited testers:** ask the project owner to add your Google account to the test
-audience and privately provide the Desktop client JSON for your platform. Place
-it as described below and sign into your own account. You do not need to create
-a Cloud project, access the owner's Cloud console, or exchange account tokens.
-See the [owner's handoff checklist](student-trial.md#prepare-the-handoff).
+Store the JSON outside the repository:
 
-**Setting up your own project:** enable Calendar API, configure its audience and
-download the platform clients using the detailed
-[Cloud Console steps](calendar-proof.md#prepare-google-calendar). For an
-External/Testing app, add authorized testers in **Audience > Test users** as
-described by [Google](https://developers.google.com/workspace/guides/configure-oauth-consent).
-Each user grants both requested permissions: calendar-list read access and event
-read/write access. The app does not request permission to change calendar-wide settings.
-
-Keep the downloaded file outside Git:
-
-| Platform | Default file |
-|---|---|
+| Platform | Default path |
+| --- | --- |
 | Windows | `%LOCALAPPDATA%\SyllabusCalendar\credentials\google-desktop-windows.json` |
 | macOS | `~/Library/Application Support/SyllabusCalendar/credentials/google-desktop-macos.json` |
 
-In **Connections**, choose **Sign in or reconnect**, confirm the file path, and
-complete Google's sign-in window. Select the intended account and grant both
-Calendar permissions. Then select the primary calendar or another writable
-calendar and approve the selection. You do not need to create a separate calendar.
-**Use saved login / choose calendar** reuses authorization already on this machine.
-The application remembers the client path and selection across restarts.
+Create those folders if needed, or use your own path. In **Connections > Sign in or reconnect**, confirm the file path, finish browser sign-in and approve both Calendar permissions. Select and approve a writable calendar. **Use saved login / choose calendar** reuses authorization after restart.
 
-Only refresh tokens are stored, in Windows Credential Manager or macOS Keychain.
-The shared credential namespace remains `SyllabusCalendar.GoogleProof` so the
-Sprint 1 login continues working without asking for the same consent again.
-The OAuth implementation now lives in the packaged app; the old proof command
-is a compatibility entry point. Access tokens stay in memory. No plaintext token
-fallback exists. Never paste tokens or client JSON contents into issues.
+Refresh tokens stay in Windows Credential Manager or macOS Keychain. Reconnect if access expires or is revoked. Changing accounts requires selecting a calendar again; switching targets preserves mappings and events on earlier targets.
 
-Reconnect when authorization expires, is revoked, or you want a different
-account. Changing the signed-in account requires explicitly choosing its calendar
-again. A target is identified by service, account and canonical calendar ID;
-switching targets does not move or delete previously sent events. Choosing an old
-target again reuses its mappings.
+**Disconnect** removes the saved token and local connection. It leaves coursework, sync history and Google events/reminders intact. Workspaces sharing that client also lose saved authorization. Revoke the Google-wide grant separately through your account's third-party connections if desired.
 
-**Disconnect** removes this client's token from the native credential store and
-clears the local connection. It preserves local work, mappings and Google events,
-including reminders already scheduled there. It does not sign the browser out
-or revoke Google's account-wide app grant. To revoke that grant, use your Google
-account's third-party connection settings. Removing a shared client token also
-disconnects other local workspaces using it.
+## Sync and reminders
 
-## Review and Sync
+Follow [review and Sync](../USER_MANUAL.md#send-update-and-remove-events) and [reminders](../USER_MANUAL.md#reminders) in the manual. Each send requires a preview and confirmation. Drafts and undated work cannot be sent. Repeated Sync reconciles saved event IDs; a remote conflict needs review before an overwrite.
 
-Import or add work, review dates and source evidence, and confirm each item.
-Press **Sync**, inspect the account/calendar, dates, colors, reminders and each
-create/update/delete operation, then approve that exact preview. Drafts and Needs
-dates are never sent. Editing confirmed work returns it to draft; confirm again.
+For a reminder trial, use a timed event at least ten minutes ahead with a one-minute reminder. Confirm and Sync before the alarm time, quit the terminal, and keep Google Calendar open in **Settings > Notification settings > Alerts**. Desktop/mobile notifications also need client and OS permissions; check Focus/Do Not Disturb. Record actual receipt and time, including missed attempts. See [Google's notification help](https://support.google.com/calendar/answer/37242).
 
-Results show success, retry or conflict per item and a Google event link after
-successful delivery. Course colors use Google's event-level palette and do not
-alter the calendar's color. Importance, tags and done state are visible in the
-event title/description. Created events are private, free, and have no attendees.
-Updates preserve unrelated Google fields. Events with attendees, recurrence,
-special types or locked state are not overwritten or deleted by this app.
+Google delivers the reminder after Python exits. Existing Windows evidence covers browser Alerts with Calendar open; a native Mac trial is still pending. All-day alarm offsets preserve the course-local reminder instant across calendar time zones; an unrepresentable offset asks for correction.
 
-On a network failure, preview and retry Sync. The pending operation and its
-remote identity were saved before the write. A retry checks whether the write
-already landed; it does not blindly create another event. Remote edits use ETag
-conditions and produce a conflict. Inspect the event through **Review > Work
-actions > Review remote conflict** before explicitly allowing a later local
-overwrite. A missing event can be deliberately recreated. Recreation gets a new
-remote ID because Google can retain deleted IDs; uncertain retries reuse the
-original ID. Normal local edits retain the existing event identity.
+## API references
 
-## Reminders after the terminal exits
-
-Google, rather than a Python timer, delivers the event's popup reminder. For a
-browser test, keep `calendar.google.com` open and choose **Settings > Notification
-settings > Alerts**. Desktop notifications additionally require browser/site and
-OS permission. A mobile Calendar app needs its notification settings and OS
-permissions enabled. Focus/Do Not Disturb can suppress delivery. Test your device;
-writing an alarm to the API alone does not prove a notification appeared. See
-[Google's notification help](https://support.google.com/calendar/answer/37242).
-
-The application offers one reminder per item:
-
-- Timed default: 24 elapsed hours before the start/deadline instant.
-- All-day default: 09:00 on the previous day in the course's time zone.
-- Override: 0–40320 minutes before the timed start or course-local all-day midnight;
-  `-1` disables it and `default` restores the course rule.
-- Done suppresses reminders; changing back to not done restores the saved preference.
-
-Course defaults are editable under Courses. Item overrides are under Importance /
-tags / done / reminder. Confirm the revised item and Sync to apply a change or
-cancellation. Until then, a previously sent reminder remains active. Local
-disconnect or closing the app does not cancel Google's reminders.
-
-All-day events keep their calendar date and exclusive next-day end. Google anchors
-their alarms to the destination calendar's midnight; the adapter adjusts the
-minute offset to preserve the chosen course-local reminder instant. If different
-time zones would require an offset outside Google's allowed range, Sync asks you
-to adjust the reminder instead of silently shifting it. Timed events carry an
-explicit IANA time zone; ambiguous/nonexistent DST times require correction.
-
-The live Sprint 3 observation is documented in [the review record](sprint3-review.md).
-It establishes browser Alerts with Calendar open and Python exited. It does not
-claim notifications when every Calendar client is closed or native macOS delivery.
-
-## Weekly review and ICS fallback
-
-Choose any date in the desired week and a display time zone. A week runs Monday
-through next Monday, with an option to hide done work. Overdue is evaluated as
-of now, even when viewing a different week. Timed work is overdue at its due
-instant; all-day work becomes overdue when its course-local date ends. Needs
-dates stay separate. Failed/pending sync operations across all targets are shown,
-including removed work whose deletion still needs retry. You can edit or mark
-work done from the same view, then confirm and Sync.
-
-**Export ICS** writes confirmed dated work across courses to a UTF-8 `.ics` file.
-It includes stable local UIDs, revision sequences, UTC timed events, date-only
-events with exclusive ends, escaped/folded text, and absolute alarm times.
-It does not change mappings or connect an imported copy to direct Google Sync.
-Calendar importers vary in alarm/color/update support; repeated imports can
-duplicate events. Direct Sync is the supported path for managed updates and
-verified reminders.
-
-## API decisions
-
-[Event reminders](https://developers.google.com/workspace/calendar/api/concepts/reminders)
-are user-facing alarms, distinct from webhook change notifications. The
-[event resource](https://developers.google.com/workspace/calendar/api/v3/reference/events)
-documents reminder ranges, date shapes, cancellation and ETags. The app explicitly
-uses `eventLabelVersion=0` for the established event color palette;
-[version 1 labels](https://developers.google.com/workspace/calendar/api/guides/labels)
-would require calendar-wide label management that this app does not need.
-Updates use [conditional event patches](https://developers.google.com/workspace/calendar/api/v3/reference/events/patch)
-and clear the previous date shape when changing all-day/timed representation.
-ICS follows [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545).
+The [event resource](https://developers.google.com/workspace/calendar/api/v3/reference/events) defines dates, reminder limits and ETags. Updates use [conditional patches](https://developers.google.com/workspace/calendar/api/v3/reference/events/patch); the app uses event colors with `eventLabelVersion=0` and does not change calendar-wide settings. [Reminders](https://developers.google.com/workspace/calendar/api/concepts/reminders) are distinct from change-notification webhooks. ICS export follows [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545).
