@@ -32,9 +32,22 @@ def import_pages(store: Store, course: Course, name: str, content: bytes, pages:
     return store.import_candidates(source, result.items, meetings)
 
 
+def normalize_pasted(text: str) -> str:
+    """Same words, same identity: newline style, run-on spaces and edge blank lines do not matter."""
+    pages = []
+    for page in text.replace("\r\n", "\n").replace("\r", "\n").split("\f"):
+        lines = [" ".join(line.split()) for line in page.split("\n")]
+        pages.append("\n".join(lines).strip("\n"))
+    return "\f".join(pages).strip()
+
+
 def import_text(store: Store, course: Course, text: str, name: str = "Pasted announcement") -> Source:
-    text = "".join("�" if "\ud800" <= c <= "\udfff" else c for c in text)  # Lone surrogates cannot be stored.
-    return import_pages(store, course, name, text.encode(), [Page(t) for t in text.split("\f")])
+    # Lone surrogates cannot be stored; replace them before hashing.
+    text = "".join("\ufffd" if "\ud800" <= c <= "\udfff" else c for c in text)
+    # Identity ignores layout; extraction still reads the text as pasted (with plain newlines).
+    identity = normalize_pasted(text).encode()
+    pages = [Page(t) for t in text.replace("\r\n", "\n").replace("\r", "\n").split("\f")]
+    return import_pages(store, course, name, identity, pages)
 
 
 def import_file(store: Store, course: Course, path: Path) -> Source:

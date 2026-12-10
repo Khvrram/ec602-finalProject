@@ -64,6 +64,31 @@ def test_plain_merge_hides_the_date_option_for_undated_proposals(workspace):
     assert len(item.evidence) == 2
 
 
+# --- Pasted text identity (#95) ---
+
+ANNOUNCEMENT = "Quiz 5 due January 12, 2027 at 09:00.\nBring a calculator."
+
+
+@pytest.mark.parametrize("variant", [
+    ANNOUNCEMENT + "\n", "\n\n" + ANNOUNCEMENT, ANNOUNCEMENT.replace("\n", "\r\n"), ANNOUNCEMENT.replace("\n", "\r"),
+    ANNOUNCEMENT.replace(" ", "  "), "  " + ANNOUNCEMENT + "   \n\n", ANNOUNCEMENT.replace("\n", " \t\n"),
+])
+def test_same_announcement_with_different_whitespace_is_not_imported_twice(workspace, variant):
+    store, course = workspace
+    first = import_text(store, course, ANNOUNCEMENT)
+    again = import_text(store, course, variant)
+    assert again.id == first.id and again.version == first.version
+    assert len(store.candidates(course.id)) == 1
+    assert len(store.imported_sources(course.id)) == 1
+
+
+def test_genuinely_different_text_is_a_new_source(workspace):
+    store, course = workspace
+    first = import_text(store, course, ANNOUNCEMENT)
+    second = import_text(store, course, ANNOUNCEMENT.replace("January 12", "January 13"))
+    assert second.id != first.id and len(store.imported_sources(course.id)) == 2
+
+
 # --- Weekly review (#87) ---
 
 def week_at(store, moment, day="2026-12-14"):
