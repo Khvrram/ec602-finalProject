@@ -36,6 +36,7 @@ from syllabus_app.domain import (
     Source,
     WorkItem,
     clean_text,
+    new_id,
     revise,
     zone,
 )
@@ -82,6 +83,11 @@ PRACTICE_FOLDER = "practice"  # --simulate without --data-dir lives here, apart 
 WINDOWS_RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 
 
+def print_line(text: str) -> None:
+    """Print and flush, so progress reaches a pipe or log while a long step runs."""
+    print(text, flush=True)
+
+
 def expanded_path(text: str) -> Path:
     value = text.strip()
     if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
@@ -106,13 +112,14 @@ class Terminal:
         store: Store,
         provider: Provider | None = None,
         read: Callable[[str], str] = input,
-        write: Callable[[str], None] = print,
+        write: Callable[[str], None] = print_line,
         now: Callable[[], datetime] | None = None,
         connection: GoogleConnection | None = None,
     ) -> None:
         self.store, self.provider, self.read, self.write = store, provider, read, write
         self.now = now or (lambda: datetime.now().astimezone())
         self.connection = connection
+        self.in_action = False  # True while a menu action (not the menu itself) is waiting for input
 
     sync_menu = "Sync"
     saved_work_menu = "Review > Saved work"
@@ -125,6 +132,12 @@ class Terminal:
 
     def ask(self, prompt: str, default: str | None = None) -> str:
         answer = self.read(prompt + (f" [{default}]" if default else "") + ": ").strip()
+        if "\x00" in answer:
+            self.say(
+                "The input is not UTF-8 text (it looks like UTF-16, for example from a PowerShell > redirect). "
+                "Save the answers as UTF-8 and run again."
+            )
+            raise EOFError
         if answer == "/back":
             raise Back
         return answer if answer or default is None else default
@@ -147,7 +160,10 @@ class Terminal:
             answer = self.ask("Number (or /back)", str(default + 1) if default is not None else None)
             if answer.isdecimal() and 1 <= int(answer) <= len(options) and int(answer) - 1 not in disabled:
                 return int(answer) - 1
-            self.say(f"Choose a number from 1 to {len(options)}; unavailable choices cannot be selected.")
+            if len(options) == 1:
+                self.say("Type 1 to choose the only option, or /back.")
+            else:
+                self.say(f"Choose a number from 1 to {len(options)}; unavailable choices cannot be selected.")
 
     def file_path(self, prompt: str, default: str | None = None, *, save: bool = False) -> Path:
         return self.value(prompt, lambda value: input_path(value, existing=not save), default)
@@ -283,8 +299,10 @@ class Terminal:
             ("Export ICS", self.export_ics),
         ]
 
-    def run(self, setup: bool = False) -> None:
+    def run(self, setup: bool = False) -> int:
+        """Run the session; the exit code is 0 for a normal quit and nonzero when input ended mid-action."""
         self.greet()
+        code = 0
         try:
             if setup:
                 try:
@@ -292,9 +310,18 @@ class Terminal:
                 except Back:
                     self.say("Setup paused. Continue through Courses and Connections at any time.")
             self.main_loop()
-        except (EOFError, KeyboardInterrupt):
+        except KeyboardInterrupt:
+            self.say("\nInterrupted; unsubmitted edits were cancelled.")
+            code = self.interrupted_code(130)
+        except EOFError:
             self.say("\nInput ended; unsubmitted edits were cancelled.")
+            code = self.interrupted_code(1 if self.in_action else 0)
         self.say("Saved work is ready for next time.")
+        return code
+
+    @staticmethod
+    def interrupted_code(code: int) -> int:
+        return code
 
     def greet(self) -> None:
         self.say("Syllabus Calendar — review locally, then approve Sync when ready.")
@@ -308,6 +335,7 @@ class Terminal:
     def main_loop(self) -> None:
         failures, reported = 0, None
         while True:
+            self.in_action = False
             try:
                 actions = self.home_actions()
                 selected = self.store.course_or_none(self.store.setting("course"))
@@ -324,6 +352,7 @@ class Terminal:
                 failures = 0
                 if choice == len(actions):
                     return
+                self.in_action = True
                 actions[choice][1]()
             except MenuBack:
                 self.say("Back at the main menu. Nothing was changed.")
@@ -542,6 +571,10 @@ class Terminal:
         ):
             return
         self.store.delete_course(plan)
+        remaining = self.store.courses()
+        if remaining and self.store.course_or_none(self.store.setting("course")) is None:
+            self.store.set_setting("course", remaining[0].id)
+            self.say(f"Switched to {remaining[0].name}, your next course.")
         self.say(
             f"Course {course.name} deleted: {len(plan.items)} saved items removed, {len(plan.candidates)} suggestions dismissed, "
             f"{plan.syllabi} syllabi hidden. Open {self.sync_menu} to review calendar deletions; create or select another course to continue. "
@@ -646,7 +679,16 @@ class Terminal:
         course = self.course()
         sources = self.store.imported_sources(course.id)
         if not sources:
-            self.say("No active syllabus imports for this course. Import a file or paste an announcement.")
+            restorable = self.store.removed_sources(course.id)
+            self.say(
+                "No active syllabus imports for this course. Import a file or paste an announcement."
+                + (
+                    f" {len(restorable)} removed syllabus(es) can be brought back with "
+                    "Courses > More course actions > Restore a removed syllabus."
+                    if restorable
+                    else ""
+                )
+            )
             return
         source = sources[
             self.choose(f"Syllabi for {course.name}", [f"{s.name} — version {s.version}" for s in sources])
@@ -704,11 +746,14 @@ class Terminal:
                 f"This file was already imported (version {known.version}); nothing new to review. Nothing was sent."
             )
             return
+        if known:
+            self.say(f"This file was already imported (version {known.version}); nothing new was added.")
         pages = len(source.page_ocr)
         scanned = sum(source.page_ocr)
         read = f"Read {pages} page{'s' if pages != 1 else ''}" + (f" ({scanned} by OCR)" if scanned else "")
         self.say(
-            f"Source: {source.name}, version {source.version}. {read}. {len(pending)} pending work suggestions"
+            f"Source: {source.name}, version {source.version}. {read}. {len(pending)} pending work "
+            f"suggestion{'s' if len(pending) != 1 else ''}"
             f" ({dated} with a date, {len(pending) - dated} missing a date). Nothing was sent.\n" + "\n".join(warnings)
         )
         for proposal in schedules:
@@ -749,6 +794,8 @@ class Terminal:
         self.show_import(import_text(self.store, course, text), known)
 
     cancel_hint = "press Ctrl+C to cancel"
+    match_hint = "Use Match to existing work, or Correct proposal before keeping or merging."
+    conflict_hint = "Open it in Review > Saved work, choose it, then Review remote conflict."
     file_prompt = "File path"
 
     def read_progress(self, page: int, total: int, ocr: bool) -> None:
@@ -758,10 +805,13 @@ class Terminal:
 
     def read_source(self, course: Course, path: Path) -> Source | None:
         """Import a file with per-page progress. Cancelling between pages saves nothing from this file."""
-        self.say(
-            f"Reading {path.name}. Scanned pages use OCR and can take about a minute; {self.cancel_hint} "
-            "between pages. Saved work is not affected."
-        )
+        if path.suffix.lower() == ".pdf":
+            self.say(
+                f"Reading {path.name}. Scanned pages use OCR and can take about a minute; {self.cancel_hint} "
+                "between pages. Saved work is not affected."
+            )
+        else:
+            self.say(f"Reading {path.name}. Saved work is not affected.")
         try:
             return import_file(self.store, course, path, self.read_progress)
         except (KeyboardInterrupt, ReadCancelled):
@@ -776,7 +826,7 @@ class Terminal:
     def add_manual_work(self, course: Course) -> None:
         title, kind, *when = self.sequence([self.title_step(), self.kind_step(), *self.date_steps(course)])
         day, start, end = self.as_dates(*when)
-        if not self.confirm_not_duplicate(course, title, day, start):
+        if not self.confirm_not_duplicate(course, title, day, start, kind=kind, end=end):
             return
         label = "Save and confirm this dated work (ready for Sync)" if day else "Save this draft (it needs a date)"
         if self.proceed(label, "Save", cancel="Don't save", declined="Not saved — nothing was changed."):
@@ -785,12 +835,41 @@ class Terminal:
                 f"Saved {item.title} ({'confirmed' if day else 'draft, needs a date'}). " + saved_note(self.store, item)
             )
 
+    def confirm_class_fits(
+        self, course: Course, title: str, day: str | None, start: str | None, end: str | None, ignore: str | None
+    ) -> bool:
+        """A class added by hand that overlaps a saved class on the same day is asked about, not saved silently."""
+        probe = WorkItem(
+            ignore or new_id(), course.id, title, kind="meeting", day=day, start=start, end=end, all_day=start is None
+        )
+        clashes = self.store.meeting_conflicts(probe, self.store.items(course.id))
+        if not clashes:
+            return True
+        self.say(f"A saved class already overlaps that time on {day}:")
+        for saved in clashes:
+            self.say("  " + self.label(saved))
+        return self.proceed(
+            "Save an overlapping class anyway",
+            "Save another class",
+            cancel="Don't save",
+            declined="Not saved — the existing class was kept.",
+            default=False,
+        )
+
     def confirm_not_duplicate(
-        self, course: Course, title: str, day: str | None, start: str | None, ignore: str | None = None
+        self,
+        course: Course,
+        title: str,
+        day: str | None,
+        start: str | None,
+        ignore: str | None = None,
+        *,
+        kind: str | None = None,
+        end: str | None = None,
     ) -> bool:
         same = duplicate_of(self.store.items(course.id), title, day, start, ignore=ignore)
         if same is None:
-            return True
+            return kind != "meeting" or not day or self.confirm_class_fits(course, title, day, start, end, ignore)
         self.say(f"Saved work already exists with this title, date and time: {self.label(same)}")
         return self.proceed(
             f"Save a second copy of {same.title} on {day}",
@@ -1082,9 +1161,7 @@ class Terminal:
         """Save a valid dated proposal as confirmed work in one step; ambiguous or invalid ones stay pending."""
         course = self.store.course(candidate.course_id)
         if matches:
-            self.say(
-                "Possible matches exist, so this cannot be confirmed automatically. Use Match to existing work or Custom / fix."
-            )
+            self.say(f"Possible matches exist, so this cannot be confirmed automatically. {self.match_hint}")
             return
         try:
             approved = confirm_item(self.store, candidate, course)
@@ -1106,7 +1183,7 @@ class Terminal:
 
     def finish_save(self, previous: WorkItem, updated: WorkItem, result: str) -> None:
         note = saved_note(self.store, updated)
-        if updated.review_status != "confirmed" and synced_anywhere(self.store, previous):
+        if updated.review_status not in {"confirmed", "removed"} and synced_anywhere(self.store, previous):
             note += " Its Google event keeps the earlier details until you confirm this revision and Sync."
         self.say(f"{result} No calendar write occurred. {note}")
 
@@ -1161,7 +1238,7 @@ class Terminal:
         if (title, kind, day, start, end) == (item.title, item.kind, item.day, item.start, item.end):
             self.say("No changes to save.")
             return None
-        if not self.confirm_not_duplicate(course, title, day, start, ignore=item.id):
+        if not self.confirm_not_duplicate(course, title, day, start, ignore=item.id, kind=kind, end=end):
             return None
         updated = saved_form(
             self.store, item, course, title=title, kind=kind, day=day, start=start, end=end, all_day=start is None
@@ -1206,8 +1283,10 @@ class Terminal:
         )
         return updated, "Confirmed locally.", "Confirm this work", "Confirm"
 
-    @staticmethod
-    def change_removal(item: WorkItem, course: Course) -> tuple[WorkItem, str, str, str] | None:
+    def change_removal(self, item: WorkItem, course: Course) -> tuple[WorkItem, str, str, str] | None:
+        if item.review_status == "removed":
+            self.say("Already removed; nothing to change.")
+            return None
         return revise(item, review_status="removed"), "Marked for removal.", "Remove this work locally", "Remove work"
 
     def change_restore(self, item: WorkItem, course: Course) -> tuple[WorkItem, str, str, str] | None:
@@ -1415,7 +1494,7 @@ class Terminal:
             )
 
     def clear_calendar(self, cutoff: date | None = None) -> int:
-        if not isinstance(self.provider, ClearProvider):
+        if not isinstance(self.provider, ClearProvider) or not self.store.setting("target"):
             raise ValueError("Connect and select a calendar through Connections before clearing it")
         cutoff = cutoff or self.value(
             "Clear through date (inclusive YYYY-MM-DD)", lambda text: parse_day(text, "Clear-through date")
@@ -1658,9 +1737,7 @@ class Terminal:
             self.say(f"Could not check the calendar for outside changes: {error}")
             return
         for finding in report.findings:
-            self.say(
-                f"Changed outside the app: {finding.title} - {finding.detail}. Open it and choose Review remote conflict."
-            )
+            self.say(f"Changed outside the app: {finding.title} - {finding.detail}. {self.conflict_hint}")
         for warning in report.warnings:
             self.say("Note: " + warning)
 
@@ -1699,7 +1776,14 @@ class Terminal:
             declined="Not exported — no file was written or replaced.",
             default=not path.exists(),  # Enter never overwrites a file that is already there
         ):
-            save_calendar(path, content)
+            try:
+                save_calendar(path, content)
+            except OSError as error:
+                self.say(
+                    f"Could not write {path}: {error.strerror or 'the folder is not writable'}. The file may be open "
+                    "in another program, or the folder may be read-only. Close it or choose another name; nothing was exported."
+                )
+                return
             self.say(f"Exported {count} events to {path}.")
 
     @staticmethod
@@ -1795,7 +1879,7 @@ def run_session(
     setup: bool = False,
     clear_through: date | None = None,
     terminal_factory: Callable[..., Terminal] = Terminal,
-    write: Callable[[str], None] = print,
+    write: Callable[[str], None] = print_line,
 ) -> int:
     """Own connections on the calling thread; both interfaces use these workflows."""
     store = simulation = connection = terminal = None
@@ -1817,14 +1901,13 @@ def run_session(
         if clear_through is not None:
             try:
                 return terminal.clear_calendar(clear_through)
-            except ValueError as error:
+            except (ValueError, ProviderError) as error:
                 write(f"Cannot clear the calendar: {error}")
                 return 1
             except (Back, EOFError, KeyboardInterrupt):
                 write("Clear cancelled; any saved progress is retained for retry.")
                 return 2
-        terminal.run(setup=setup or (not simulate and not store.courses()))
-        return 0
+        return terminal.run(setup=setup or (not simulate and not store.courses()))
     except (ValueError, ProviderError, OSError, sqlite3.Error) as error:
         write(f"Could not open the application: {error}")
         return 1
@@ -1845,6 +1928,12 @@ def cli_date(text: str) -> date:
         raise argparse.ArgumentTypeError(str(error)) from None
 
 
+def data_dir_argument(text: str) -> Path:
+    if not text.strip():
+        raise argparse.ArgumentTypeError("--data-dir needs a folder path, but it was empty")
+    return Path(text)
+
+
 def configure_streams() -> None:
     """Never crash on a title the console code page cannot print; piped output is UTF-8."""
     for stream, piped in (
@@ -1854,8 +1943,9 @@ def configure_streams() -> None:
     ):
         reconfigure = getattr(stream, "reconfigure", None)
         if reconfigure:
+            encoding = "utf-8-sig" if stream is sys.stdin else "utf-8"  # a BOM must not become part of an answer
             try:
-                reconfigure(encoding="utf-8", errors="replace") if piped else reconfigure(errors="replace")
+                reconfigure(encoding=encoding, errors="replace") if piped else reconfigure(errors="replace")
             except (OSError, ValueError):
                 pass
 
@@ -1865,7 +1955,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description="Review syllabus work and explicitly sync approved deadlines to Google Calendar"
     )
-    parser.add_argument("--data-dir", type=Path, help="Override the OS user-data directory")
+    parser.add_argument("--data-dir", type=data_dir_argument, help="Override the OS user-data directory")
     parser.add_argument(
         "--simulate",
         action="store_true",
@@ -1888,6 +1978,9 @@ def main() -> int:
         directory = args.data_dir or (data_directory() / PRACTICE_FOLDER if args.simulate else data_directory())
     except ValueError as error:
         print(str(error), file=sys.stderr)
+        return 1
+    if directory.exists() and not directory.is_dir():
+        print(f"--data-dir {directory} is a file, not a folder. Choose a folder for saved work.", file=sys.stderr)
         return 1
     use_data_directory(directory)
     configure_logging(directory)

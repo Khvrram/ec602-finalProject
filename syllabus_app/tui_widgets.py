@@ -356,11 +356,21 @@ class PromptPane(Vertical):
         if self.prompt.kind == "review":
             getattr(self.query_one("#review-body", VerticalScroll), action)(animate=False)
 
+    def step_choices(self, direction: int) -> bool:
+        """Up/Down in the search box move the highlighted choice (the box keeps the keyboard)."""
+        if self.prompt.kind != "choice" or not isinstance(self.screen.focused, Input):
+            return False
+        choices = self.query_one(OptionList)
+        choices.action_cursor_down() if direction > 0 else choices.action_cursor_up()
+        return True
+
     def action_review_up(self) -> None:
-        self.scroll_review("scroll_up")
+        if not self.step_choices(-1):
+            self.scroll_review("scroll_up")
 
     def action_review_down(self) -> None:
-        self.scroll_review("scroll_down")
+        if not self.step_choices(1):
+            self.scroll_review("scroll_down")
 
     def action_review_page_up(self) -> None:
         self.scroll_review("scroll_page_up")

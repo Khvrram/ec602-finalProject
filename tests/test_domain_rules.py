@@ -159,7 +159,8 @@ def test_hostile_pasted_text_cannot_become_live_markup_or_terminal_control(works
     assert not any(ch in description for ch in "‮‬")
     output = []
     Terminal(store, None, read=lambda prompt: "", write=output.append).show_event(payload)
-    assert description in "\n".join(output), "The preview shows exactly the outgoing text"
+    shown = "\n".join(line.removeprefix("    ") for line in output)  # the preview indents every line the same way
+    assert description in shown, "The preview shows exactly the outgoing text"
 
 
 def test_lone_surrogate_text_imports_after_scrubbing(workspace):

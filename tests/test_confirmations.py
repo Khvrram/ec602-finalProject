@@ -85,6 +85,8 @@ def test_every_proceed_prompt_names_its_refusal_and_defaults_to_the_action():
         "Possible matches exist",
         "Go to Sync",
         "Save a second copy",
+        "Save an overlapping class anyway",
+        "Send the cleared items again",
         "There are no confirmed dated events",
         "Apply exactly this preview",
         "Restore this class anyway",

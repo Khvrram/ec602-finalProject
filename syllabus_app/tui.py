@@ -117,10 +117,16 @@ class InteractiveTerminal(Terminal):
         self.ui = app
         self.memo: dict[str, tuple[tuple[int, int], Any]] = {}
 
+    match_hint = "Use Custom / fix to choose the matching saved work."
+    conflict_hint = "Open it in My work / edit dates, choose it, then Review remote conflict."
     sync_menu = "Sync changes"
     saved_work_menu = "My work / edit dates"
     meetings_menu = "Class meetings"
     inbox_menu = "Review suggested work"
+
+    @staticmethod
+    def interrupted_code(code: int) -> int:
+        return 0  # closing the window is a normal exit, not a failure
 
     def data_key(self) -> tuple[int, int]:
         """Changes whenever saved work changes, here (rows changed) or in another window (data_version)."""
@@ -217,7 +223,7 @@ class InteractiveTerminal(Terminal):
                 selected=selected,
                 home=home,
                 submit_label="Select",
-                hint="↑ / ↓ choose · Enter select · Esc back · Ctrl+F search",
+                hint="↑ / ↓ choose · Enter select · Esc back" + (" · Ctrl+F search" if len(options) > 8 else ""),
             )
         )
         return int(text_of(answer))
@@ -548,7 +554,9 @@ class InteractiveTerminal(Terminal):
                 )
         changed = self.work_form(template, heading="Merge into saved work" if old else "Review imported work")
         course = self.store.course(candidate.course_id)
-        if not self.confirm_not_duplicate(course, changed.title, changed.day, changed.start, ignore=old and old.id):
+        if not self.confirm_not_duplicate(
+            course, changed.title, changed.day, changed.start, ignore=old and old.id, kind=changed.kind, end=changed.end
+        ):
             return
         saved = accept_corrected_proposal(self.store, candidate, changed, old)
         self.say(
@@ -564,7 +572,7 @@ class InteractiveTerminal(Terminal):
             self.courses()
         course = self.course()
         item = self.work_form(None)
-        if not self.confirm_not_duplicate(course, item.title, item.day, item.start):
+        if not self.confirm_not_duplicate(course, item.title, item.day, item.start, kind=item.kind, end=item.end):
             return
         saved = add_manual(
             self.store,
@@ -761,7 +769,9 @@ class InteractiveTerminal(Terminal):
         changed = self.work_form(item)
         if replace(changed, revision=item.revision) != item:
             course = self.store.course(item.course_id)
-            if not self.confirm_not_duplicate(course, changed.title, changed.day, changed.start, ignore=item.id):
+            if not self.confirm_not_duplicate(
+                course, changed.title, changed.day, changed.start, ignore=item.id, kind=changed.kind, end=changed.end
+            ):
                 return
             save_correction(self.store, item, changed)
             self.say(
