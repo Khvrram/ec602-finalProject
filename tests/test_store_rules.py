@@ -1,12 +1,16 @@
 """Store-level rules: course edits, unreadable records, deletion, locking and migration."""
 
 from contextlib import closing
+from datetime import UTC, date, datetime
+import json
+import sqlite3
 from dataclasses import replace
 
 import pytest
 
-from syllabus_app.application import add_manual, reconfirm_work, reconfirmable
-from syllabus_app.domain import Course
+from syllabus_app.application import add_manual, reconfirm_work, reconfirmable, weekly_view
+from syllabus_app.domain import Course, new_id
+from syllabus_app.ics import build_calendar
 from syllabus_app.store import Store
 from syllabus_app.terminal import Terminal
 
@@ -96,6 +100,69 @@ def test_reconfirm_restores_confirmed_work_with_unchanged_dates(workspace):
     assert len(approved) == 4 and not skipped and not reconfirmable(store, changed)
     again = store.item(items["timed"].id)
     assert (again.review_status, again.day, again.start) == ("confirmed", "2026-12-15", "17:00")
+
+
+def corrupt(store, table, identity, mutate):
+    data = json.loads(store.db.execute(f"SELECT data FROM {table} WHERE id=?", (identity,)).fetchone()[0])
+    mutate(data)
+    with store.db:
+        store.db.execute(f"UPDATE {table} SET data=? WHERE id=?", (json.dumps(data), identity))
+
+
+def test_one_unreadable_item_is_quarantined_and_everything_else_keeps_working(workspace):
+    store, course = workspace
+    items = confirmed_work(store, course)
+    corrupt(store, "items", items["timed"].id, lambda d: d.update(day="2026-13-45"))
+    assert {i.id for i in store.items()} == {i.id for k, i in items.items() if k != "timed"}
+    assert len(store.unreadable) == 1
+    view = weekly_view(store, datetime(2026, 12, 14, tzinfo=UTC), "UTC", date(2026, 12, 14))
+    assert len(view.week) == 4 and any("1 saved record was skipped" in w for w in view.warnings)
+    exported = build_calendar(store, datetime(2026, 12, 14, tzinfo=UTC))
+    assert exported.count == 4
+    with pytest.raises(ValueError, match="could not be read"):
+        store.item(items["timed"].id)
+    row = store.db.execute("SELECT data FROM items WHERE id=?", (items["timed"].id,)).fetchone()
+    assert "2026-13-45" in row[0], "The bad record stays in place"
+
+
+def test_unreadable_course_is_skipped_not_fatal(workspace):
+    store, course = workspace
+    other = Course.create("OTHER", "Fall", 2026, "UTC")
+    store.add_course(other)
+    corrupt(store, "courses", other.id, lambda d: d.update(timezone="Mars/Base"))
+    assert store.courses() == [course] and len(store.unreadable) == 1
+    assert store.course_or_none(other.id) is None and store.course_or_none(course.id) == course
+
+
+def test_unknown_keys_from_a_newer_build_are_tolerated(workspace):
+    store, course = workspace
+    item = add_manual(store, course, "Essay", "2026-12-17", reviewed=True)
+    corrupt(store, "courses", course.id, lambda d: d.update(future_flag=True))
+    corrupt(store, "items", item.id, lambda d: (d.update(future_flag=1), d["evidence"][0].update(extra="x")))
+    assert store.course(course.id) == course and store.item(item.id).title == "Essay"
+    assert not store.unreadable
+
+
+@pytest.mark.parametrize("damage", ["dangling", "invalid"])
+def test_main_menu_falls_back_to_no_course_when_the_selected_course_is_unusable(workspace, damage):
+    store, course = workspace
+    if damage == "dangling":
+        store.set_setting("course", new_id())
+    else:
+        corrupt(store, "courses", course.id, lambda d: d.update(timezone="Mars/Base"))
+    transcript = run_plain(store, ["8"])
+    assert "no course selected" in transcript and "Could not complete" not in transcript
+
+
+def test_main_menu_stops_after_repeated_failures_instead_of_looping(workspace, monkeypatch):
+    store, course = workspace
+    def explode(key):
+        raise sqlite3.OperationalError("disk I/O error")
+    monkeypatch.setattr(store, "setting", explode)
+    output = []
+    Terminal(store, None, read=lambda prompt: pytest.fail("No input should be requested"), write=output.append).run()
+    assert 0 < sum("Could not complete" in line for line in output) <= 5
+    assert any("repeated" in line.lower() for line in output)
 
 
 def test_edit_course_with_enter_through_every_prompt_reports_no_changes(workspace):

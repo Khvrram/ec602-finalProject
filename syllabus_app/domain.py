@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, fields, replace
 from datetime import UTC, date, datetime, time, timedelta
 import hashlib
 import html
@@ -52,6 +52,12 @@ def clean_text(value: str, limit: int = 300) -> str:
     if not value or len(value) > limit:
         raise ValueError(f"Enter between 1 and {limit} printable characters")
     return value
+
+
+def known_fields(cls: type, data: dict[str, Any]) -> dict[str, Any]:
+    """Drop keys a newer build may have written; older records simply lack them."""
+    names = {f.name for f in fields(cls)}
+    return {key: value for key, value in data.items() if key in names}
 
 
 def zone(name: str) -> ZoneInfo:
@@ -132,8 +138,7 @@ class Course:
     @classmethod
     def from_data(cls, data: dict[str, Any]) -> Course:
         data = dict(data)
-        data.pop("color_override", None)  # Older records stored an unused flag.
-        return cls(**data)
+        return cls(**known_fields(cls, data))  # Older records stored an unused color_override flag.
 
 
 @dataclass(frozen=True)
@@ -150,6 +155,10 @@ class Evidence:
         object.__setattr__(self, "inference", scrub(self.inference))
         if self.page is not None and self.page < 1:
             raise ValueError("Source pages start at 1")
+
+    @classmethod
+    def from_data(cls, data: dict[str, Any]) -> Evidence:
+        return cls(**known_fields(cls, data))
 
 
 @dataclass(frozen=True)
@@ -175,10 +184,9 @@ class Source:
     @classmethod
     def from_data(cls, data: dict[str, Any]) -> Source:
         data = dict(data)
-        data.pop("result", None)  # All saved sources have already been read.
-        data["page_ocr"] = tuple(data["page_ocr"])
+        data["page_ocr"] = tuple(data["page_ocr"])  # An old "result" field is ignored: saved sources were read.
         data["warnings"] = tuple(data["warnings"])
-        return cls(**data)
+        return cls(**known_fields(cls, data))
 
 
 @dataclass(frozen=True)
@@ -226,8 +234,8 @@ class MeetingProposal:
     @classmethod
     def from_data(cls, data: dict[str, Any]) -> MeetingProposal:
         return cls(data["source_id"], data["course_id"],
-                   tuple(MeetingPattern(p["label"], tuple(p["weekdays"]), p["start"], p["end"], Evidence(**p["evidence"])) for p in data["patterns"]),
-                   tuple(DatedSession(s["day"], s["title"], s["start"], s["end"], Evidence(**s["evidence"])) for s in data["sessions"]),
+                   tuple(MeetingPattern(p["label"], tuple(p["weekdays"]), p["start"], p["end"], Evidence.from_data(p["evidence"])) for p in data["patterns"]),
+                   tuple(DatedSession(s["day"], s["title"], s["start"], s["end"], Evidence.from_data(s["evidence"])) for s in data["sessions"]),
                    tuple(data["excluded"]), data["dated"], tuple(data["warnings"]))
 
 
@@ -291,8 +299,8 @@ class WorkItem:
         data = dict(data)
         data["tags"] = tuple(data["tags"])
         data["warnings"] = tuple(data["warnings"])
-        data["evidence"] = tuple(Evidence(**e) for e in data["evidence"])
-        return cls(**data)
+        data["evidence"] = tuple(Evidence.from_data(e) for e in data["evidence"])
+        return cls(**known_fields(cls, data))
 
 
 def encode(record: Any) -> str:

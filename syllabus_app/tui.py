@@ -78,7 +78,7 @@ class InteractiveTerminal(Terminal):
     def context(self) -> None:
         courses = self.store.courses()
         selected = self.store.setting("course")
-        course = self.store.course(selected) if selected else None
+        course = self.store.course_or_none(selected)
         target = self.store.setting("target")
         items = [item for item in self.store.items() if item.review_status != "removed"]
         ready = sum(item.review_status == "confirmed" for item in items)

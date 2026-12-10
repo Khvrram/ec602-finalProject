@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 import json
 from pathlib import Path
 import sqlite3
-from typing import Any, Generator
+from typing import Any, Callable, Generator
 
 from syllabus_app.domain import Course, MeetingProposal, Source, WorkItem, approval_view, eligible, encode, revise
 
@@ -28,6 +28,7 @@ class Store:
         path.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(path, timeout=5)
         self.db.row_factory = sqlite3.Row
+        self.unreadable: dict[tuple[str, str], str] = {}
         self.db.execute("PRAGMA foreign_keys = ON")
         version = self.db.execute("PRAGMA user_version").fetchone()[0]
         if version not in (0, 1, 2, 3):
@@ -69,14 +70,39 @@ class Store:
     def close(self) -> None:
         self.db.close()
 
+    def _read[T](self, kind: str, identity: str, data: str, parse: Callable[[Any], T]) -> T | None:
+        """Parse one saved record. A bad one is left in place, noted in `unreadable`, and skipped."""
+        try:
+            record = parse(json.loads(data))
+        except (ValueError, TypeError, KeyError, AttributeError) as error:
+            self.unreadable[(kind, identity)] = str(error)
+            return None
+        self.unreadable.pop((kind, identity), None)
+        return record
+
+    def unreadable_note(self) -> str | None:
+        count = len(self.unreadable)
+        if not count:
+            return None
+        return (f"{count} saved record{' was' if count == 1 else 's were'} skipped because "
+                f"{'it' if count == 1 else 'they'} could not be read; the rest of your work is unaffected")
+
     def courses(self) -> list[Course]:
-        return [Course.from_data(json.loads(row[0])) for row in self.db.execute("SELECT data FROM courses ORDER BY rowid")]
+        rows = self.db.execute("SELECT id,data FROM courses ORDER BY rowid").fetchall()
+        return [course for row in rows if (course := self._read("course", row[0], row[1], Course.from_data))]
+
+    def course_or_none(self, course_id: str | None) -> Course | None:
+        row = self.db.execute("SELECT data FROM courses WHERE id=?", (course_id,)).fetchone() if course_id else None
+        return self._read("course", course_id, row[0], Course.from_data) if row else None
 
     def course(self, course_id: str) -> Course:
         row = self.db.execute("SELECT data FROM courses WHERE id=?", (course_id,)).fetchone()
         if row is None:
             raise ValueError("Course not found")
-        return Course.from_data(json.loads(row[0]))
+        course = self._read("course", course_id, row[0], Course.from_data)
+        if course is None:
+            raise ValueError("This course could not be read; select another course")
+        return course
 
     def add_course(self, course: Course) -> None:
         with self.db:
@@ -107,16 +133,19 @@ class Store:
 
     def items(self, course_id: str | None = None) -> list[WorkItem]:
         if course_id is None:
-            rows = self.db.execute("SELECT data FROM items ORDER BY rowid")
+            rows = self.db.execute("SELECT id,data FROM items ORDER BY rowid").fetchall()
         else:
-            rows = self.db.execute("SELECT data FROM items WHERE course_id=? ORDER BY rowid", (course_id,))
-        return [WorkItem.from_data(json.loads(row[0])) for row in rows]
+            rows = self.db.execute("SELECT id,data FROM items WHERE course_id=? ORDER BY rowid", (course_id,)).fetchall()
+        return [item for row in rows if (item := self._read("item", row[0], row[1], WorkItem.from_data))]
 
     def item(self, item_id: str) -> WorkItem:
         row = self.db.execute("SELECT data FROM items WHERE id=?", (item_id,)).fetchone()
         if row is None:
             raise ValueError("Work item not found")
-        return WorkItem.from_data(json.loads(row[0]))
+        item = self._read("item", item_id, row[0], WorkItem.from_data)
+        if item is None:
+            raise ValueError("This work item could not be read; it was left unchanged")
+        return item
 
     def _write_item(self, item: WorkItem, expected_revision: int | None) -> None:
         if expected_revision is None:
@@ -284,10 +313,10 @@ class Store:
 
     def candidates(self, course_id: str) -> list[WorkItem]:
         rows = self.db.execute(
-            "SELECT c.data FROM candidates c JOIN sources s ON c.source_id=s.id WHERE s.course_id=? AND c.decision='pending' ORDER BY c.rowid",
+            "SELECT c.id,c.data FROM candidates c JOIN sources s ON c.source_id=s.id WHERE s.course_id=? AND c.decision='pending' ORDER BY c.rowid",
             (course_id,),
-        )
-        return [WorkItem.from_data(json.loads(row[0])) for row in rows]
+        ).fetchall()
+        return [item for row in rows if (item := self._read("proposal", row[0], row[1], WorkItem.from_data))]
 
     def correct_candidate(self, previous: WorkItem, corrected: WorkItem, source: Source) -> None:
         with self.db:

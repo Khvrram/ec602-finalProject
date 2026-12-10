@@ -254,6 +254,9 @@ def weekly_view(store: Store, now: datetime, timezone: str, selected_day: date |
         if not item.day or item.date_status == "needs_date":
             needs.append(item)
             continue
+        if item.course_id not in courses:
+            warnings.append(f"{item.title}: its course could not be read, so the item is hidden here")
+            continue
         course = courses[item.course_id]
         display_day, due = date.fromisoformat(item.day), None
         try:
@@ -270,14 +273,19 @@ def weekly_view(store: Store, now: datetime, timezone: str, selected_day: date |
         elif (due and item.kind in OVERDUE_KINDS and item.date_status == "resolved" and not item.done
               and due.astimezone(UTC) < now.astimezone(UTC)):
             overdue.append(item)
-    order = lambda i: (courses[i.course_id].name, i.day or "", i.start or "", i.title)
+    order = lambda i: (courses[i.course_id].name if i.course_id in courses else "", i.day or "", i.start or "", i.title)
     failures = []
+    known = {item.id: item for item in store.items()}
     for item_id, target, mapping in store.mappings():
-        outcome = mapping.get("outcome", "")
+        if item_id not in known:
+            continue
+        item, outcome = known[item_id], mapping.get("outcome", "")
         if mapping.get("pending") or outcome.startswith(("retry", "conflict")):
-            failures.append(SyncFailure(store.item(item_id), target, outcome))
-        elif message := stale_event_message(item := store.item(item_id), mapping):
+            failures.append(SyncFailure(item, target, outcome))
+        elif message := stale_event_message(item, mapping):
             failures.append(SyncFailure(item, target, message))
+    if note := store.unreadable_note():
+        warnings.append(note)
     return WeekView(start, end, tuple(sorted(week, key=order)), tuple(sorted(overdue, key=order)),
                     tuple(sorted(needs, key=order)), tuple(sorted(failures, key=lambda f: order(f.item))),
                     tuple(sorted(review, key=order)), tuple(warnings))

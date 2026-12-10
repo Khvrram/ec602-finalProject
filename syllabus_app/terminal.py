@@ -120,7 +120,10 @@ class Terminal:
         current = self.store.setting("course")
         if not current:
             raise ValueError("Create or select a course first")
-        return self.store.course(current)
+        course = self.store.course_or_none(current)
+        if course is None:
+            raise ValueError("The selected course is missing or could not be read. Select or create a course in Courses.")
+        return course
 
     def home_actions(self) -> list[tuple[str, Callable[[], None]]]:
         return [("Courses", self.courses), ("Import / Add work", self.import_add),
@@ -140,11 +143,17 @@ class Terminal:
                     self.setup()
                 except Back:
                     self.say("Setup paused. Continue through Courses and Connections at any time.")
+            failures, reported = 0, None
             while True:
                 try:
-                    current = self.store.setting("course")
-                    label = self.store.course(current).name if current else "no course selected"
+                    selected = self.store.course_or_none(self.store.setting("course"))
+                    label = selected.name if selected else "no course selected"
+                    if (note := self.store.unreadable_note()) != reported:
+                        reported = note
+                        if note:
+                            self.say("Check: " + note)
                     choice = self.choose(f"Main menu — {label}", [label for label, _ in actions] + ["Quit"], home=True)
+                    failures = 0
                     if choice == len(actions):
                         break
                     actions[choice][1]()
@@ -152,6 +161,10 @@ class Terminal:
                     self.say("Cancelled. Previously saved work is preserved.")
                 except (ValueError, ProviderError, OSError, sqlite3.Error) as error:
                     self.say(f"Could not complete that step: {error}")
+                    failures += 1
+                    if failures >= 3:
+                        self.say("The same problem repeated, so the menu is closing. Saved work is preserved; restart and check Courses.")
+                        break
         except (EOFError, KeyboardInterrupt):
             self.say("\nInput ended; unsubmitted edits were cancelled.")
         self.say("Saved work is ready for next time.")
