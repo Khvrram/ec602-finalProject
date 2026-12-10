@@ -135,6 +135,35 @@ def date_options(text: str, year: int | None) -> list[date]:
     return list(found)
 
 
+_SLASH = re.compile(r"(\d{1,2})/(\d{1,2})(?:/(\d{4}))?")
+
+
+def slash_reading(text: str) -> str:
+    """Return "md" or "dm" when a slash date can only be read one way (9/25, 25/9), else an empty string."""
+    match = _SLASH.fullmatch(text.strip())
+    if not match:
+        return ""
+    first, second, given = int(match[1]), int(match[2]), int(match[3] or 2000)
+    readings = []
+    for order, month, day in (("md", first, second), ("dm", second, first)):
+        try:
+            date(given, month, day)
+        except ValueError:
+            continue
+        readings.append(order)
+    return readings[0] if len(readings) == 1 else ""
+
+
+def slash_month_day(text: str, order: str) -> tuple[int, int, int | None] | None:
+    """(month, day, explicit year) of a slash date read in the given order."""
+    match = _SLASH.fullmatch(text.strip())
+    if not match:
+        return None
+    first, second = int(match[1]), int(match[2])
+    month, day = (first, second) if order == "md" else (second, first)
+    return month, day, int(match[3]) if match[3] else None
+
+
 @dataclass(frozen=True)
 class DateMention:
     start: int
