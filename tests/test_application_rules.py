@@ -98,7 +98,10 @@ def week_at(store, moment, day="2026-12-14"):
 def test_exam_in_progress_is_not_overdue_until_after_its_end(workspace):
     store, course = workspace
     exam = add_manual(store, course, "Final exam", "2026-12-15", "15:00", "17:00", "exam", reviewed=True)
-    at = lambda hour, minute=0: datetime(2026, 12, 15, hour + 5, minute, tzinfo=UTC)  # New York is UTC-5
+
+    def at(hour, minute=0):
+        return datetime(2026, 12, 15, hour + 5, minute, tzinfo=UTC)  # New York is UTC-5
+
     assert exam not in week_at(store, at(15)).overdue
     assert exam not in week_at(store, at(16)).overdue
     assert exam not in week_at(store, at(17)).overdue  # Exactly at the end: strict comparison.

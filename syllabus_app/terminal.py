@@ -11,7 +11,7 @@ from typing import Any, Callable
 
 from syllabus_app.application import add_manual, confirm_item, correct_proposal, import_file, import_text, merge_candidate, reconfirm_work, reconfirmable, save_correction, suggested_matches, weekly_view
 from syllabus_app.calendar_clear import ClearProvider, execute_clear, preview_clear
-from syllabus_app.domain import CLASS_REMINDER_MINUTES, COLORS, MAX_REMINDER_MINUTES, canonical_zone, Course, Kind, Source, WorkItem, clean_text, confirm, revise, zone
+from syllabus_app.domain import CLASS_REMINDER_MINUTES, COLORS, MAX_REMINDER_MINUTES, canonical_zone, Course, Kind, Source, WorkItem, clean_text, revise, zone
 from syllabus_app.google import GoogleConnection
 from syllabus_app.google_auth import SignInTimedOut, default_client_path
 from syllabus_app.logs import configure_logging
@@ -714,7 +714,8 @@ class Terminal:
 
     def verify_calendar(self) -> None:
         """Explicit check of sent events against Google (one list request) as part of every Sync."""
-        assert self.provider is not None
+        if self.provider is None:
+            raise ValueError("Connect Google Calendar first")
         if not hasattr(self.provider, "app_events"):
             return  # a connection that cannot list events has nothing to compare
         try:

@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 from syllabus_app.domain import Course, WorkItem, eligible, event_payload
 from syllabus_app.store import Store
+from syllabus_app.sync import event_defaults
 
 
 def escape(value: str) -> str:
@@ -98,7 +99,7 @@ def event_lines(item: WorkItem, course: Course, stamp: str, names: Mapping[str, 
     lines = ["BEGIN:VEVENT", f"UID:{item.id}@syllabus-calendar.local", f"DTSTAMP:{stamp}",
              f"SEQUENCE:{item.revision}", "SUMMARY:" + escape(event["summary"]),
              "DESCRIPTION:" + escape(html.unescape(event["description"])), "CLASS:PRIVATE",
-             "TRANSP:" + ("TRANSPARENT" if item.all_day else "OPAQUE"),
+             "TRANSP:" + event_defaults(item, "")["transparency"].upper(),  # Same Busy/Free rule as Google.
              "PRIORITY:" + ("1" if item.important else "9"),
              "CATEGORIES:" + ",".join(escape(t) for t in (course.name, *item.tags))]
     for name, key in (("DTSTART", "start"), ("DTEND", "end")):
