@@ -127,3 +127,14 @@ def test_non_english_text_gets_a_hint_instead_of_silence(local, text):
 def test_english_text_gets_no_language_hint(local, text):
     store, _ = local
     assert "does not look like English" not in paste_text(store, text)
+
+
+def test_example_lines_and_other_skipped_lines_are_one_count_in_the_summary(local):
+    store, course = local
+    text = "Example: Homework 9 due Oct 9, 2026\nSee Dec 3 for the Reading Lab.\nQuiz 1 due Oct 5, 2026"
+    source = import_text(store, course, text)
+    counts = [w for w in source.warnings if "were skipped" in w]
+    assert len(counts) <= 1, source.warnings  # one line, one number: examples are not counted a second time
+    out: list[str] = []
+    Terminal(store, read=lambda _: "", write=out.append).show_import(source)
+    assert "".join(out).count("skipped because") == len(counts)
