@@ -21,43 +21,44 @@ that before the session; a text-only/simulated run cannot fill the missing evide
 
 ## 1. Install
 
-1. Check **Apple menu > About This Mac** for the macOS version and chip/processor.
-   Open the ordinary **Terminal** app. Apple Silicon should use native ARM,
-   not a Terminal configured to run through Rosetta.
-2. Run `git --version`. If Git is missing, run `xcode-select --install`, finish
-   Apple's installer, then reopen Terminal.
-3. Install uv using its [official installer instructions](https://docs.astral.sh/uv/getting-started/installation/):
+Use **macOS 15+ with native Apple Silicon or Intel** and a fresh repository folder. Install Python 3.9+ if
+`python3 --version` is unavailable. Download and extract the project ZIP or
+clone the repository at the reviewed revision Khurram provides. If using Git,
+record `git rev-parse HEAD`; for a ZIP, record the exact revision supplied.
 
-   ```sh
-   curl -LsSf https://astral.sh/uv/install.sh | sh
-   ```
+Mac users: check About This Mac for the OS/chip. Use a native terminal, not
+Rosetta on Apple Silicon. Intel users must first complete the
+[Intel build prerequisites](installation.md#additional-intel-mac-prerequisites).
 
-   Reopen Terminal and run `uv --version`. If you already use Homebrew, the
-   alternative is `brew install uv`.
-4. **Intel only:** complete the [Intel prerequisites](installation.md#additional-intel-mac-prerequisites)
-   before the next step. Keep that same terminal open so `OPENSSL_DIR` remains set.
-5. From a folder where you want a fresh checkout, run each command after the
-   preceding one succeeds:
+From the project folder, run:
 
-   ```sh
-   git clone https://github.com/Khvrram/ec602-finalProject.git
-   cd ec602-finalProject
-   git rev-parse HEAD
-   uv sync --locked --python 3.13
-   uv run --locked --no-sync python -c "import platform; print(platform.platform(), platform.machine(), platform.python_version())"
-   ```
+```text
+python3 setup_app.py --data-dir "output/student trial mac"
+```
 
-   Send the printed commit and platform details with your results. If Khurram
-   specified another reviewed commit, check it out before `uv sync`. Do not reuse
-   a folder containing another person's coursework database.
+This installs the app and opens guided Google/course setup. Choose **no** for
+Google if the client file is not ready; use Connections later. If creating a
+course in the wizard, call it `TRIAL 101`. Record each confusing prompt or error.
+Rerun the same command if installation was interrupted; it preserves saved work.
+
+Record platform details with:
+
+```text
+./.setup-venv/bin/uv run --locked --no-sync python -c "import platform; print(platform.platform(), platform.machine(), platform.python_version())"
+```
+
+The `uv` commands below use the installer's isolated tool; no global uv installation
+or environment activation is needed. If using a ZIP, the Git checks in
+`scripts/check.py` need a Git checkout; report that limitation instead of claiming
+that check passed.
 
 ## 2. Native installation and source checks
 
 From the repository, run:
 
 ```sh
-uv run --locked --no-sync python scripts/check.py
-uv run --locked --no-sync python scripts/verify_install.py
+./.setup-venv/bin/uv run --locked --no-sync python scripts/check.py
+./.setup-venv/bin/uv run --locked --no-sync python scripts/verify_install.py
 ```
 
 Save the exit/result and final PASS lines or the exact error. The second command
@@ -68,8 +69,8 @@ If the original PDFs are in Downloads, run the following; otherwise replace each
 path with its actual location:
 
 ```sh
-uv run --locked --no-sync python scripts/verify_samples.py "$HOME/Downloads/ec602_syl.pdf" "$HOME/Downloads/course2.pdf" "$HOME/Downloads/course-information-f26(1).pdf"
-uv run --locked --no-sync python scripts/verify_local_workflow.py "$HOME/Downloads/ec602_syl.pdf" "$HOME/Downloads/course2.pdf" "$HOME/Downloads/course-information-f26(1).pdf"
+./.setup-venv/bin/uv run --locked --no-sync python scripts/verify_samples.py "$HOME/Downloads/ec602_syl.pdf" "$HOME/Downloads/course2.pdf" "$HOME/Downloads/course-information-f26(1).pdf"
+./.setup-venv/bin/uv run --locked --no-sync python scripts/verify_local_workflow.py "$HOME/Downloads/ec602_syl.pdf" "$HOME/Downloads/course2.pdf" "$HOME/Downloads/course-information-f26(1).pdf"
 ```
 
 These read the real sources and use temporary local databases, not Google. Check
@@ -96,7 +97,7 @@ browser window. Do not edit its contents or upload it with your results.
 Launch from the repository:
 
 ```sh
-uv run --locked syllabus-calendar --data-dir "output/student trial mac"
+python3 setup_app.py --launch --data-dir "output/student trial mac"
 ```
 
 Follow the shared [student task checklist](student-trial.md#student-tasks), using

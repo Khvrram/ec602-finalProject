@@ -14,31 +14,32 @@ You do not need to create a Google Cloud project or send passwords/tokens.
 
 ## 1. Install
 
-1. Install [Git for Windows](https://git-scm.com/downloads/win) if `git --version`
-   is not recognized. Use the x64 installer. Open **PowerShell** or a PowerShell
-   tab in Windows Terminal, not the Python interactive prompt.
-2. Install uv with this method from [uv's installation guide](https://docs.astral.sh/uv/getting-started/installation/):
+Use **Windows 11 x64** and a fresh repository folder. Install Python 3.9+ if
+`py --version` is unavailable. Download and extract the project ZIP or
+clone the repository at the reviewed revision Khurram provides. If using Git,
+record `git rev-parse HEAD`; for a ZIP, record the exact revision supplied.
 
-   ```powershell
-   winget install --id=astral-sh.uv -e
-   ```
+From the project folder, run:
 
-   If WinGet is unavailable, use the Windows installer alternative on that page.
-   Reopen PowerShell, then check `git --version` and `uv --version`.
-3. From a folder where you want a fresh checkout, run each command after the
-   preceding one succeeds:
+```text
+py setup_app.py --data-dir "output/student trial windows"
+```
 
-   ```powershell
-   git clone https://github.com/Khvrram/ec602-finalProject.git
-   cd ec602-finalProject
-   git rev-parse HEAD
-   uv sync --locked --python 3.13
-   uv run --locked --no-sync python -c "import platform; print(platform.platform(), platform.machine(), platform.python_version())"
-   ```
+This installs the app and opens guided Google/course setup. Choose **no** for
+Google if the client file is not ready; use Connections later. If creating a
+course in the wizard, call it `TRIAL 101`. Record each confusing prompt or error.
+Rerun the same command if installation was interrupted; it preserves saved work.
 
-   Save the printed commit/platform details. If Khurram provided another reviewed
-   commit, check it out before `uv sync`. uv obtains the required Python; you
-   do not need to activate a virtual environment manually.
+Record platform details with:
+
+```text
+.setup-venv/Scripts/uv.exe run --locked --no-sync python -c "import platform; print(platform.platform(), platform.machine(), platform.python_version())"
+```
+
+The `uv` commands below use the installer's isolated tool; no global uv installation
+or environment activation is needed. If using a ZIP, the Git checks in
+`scripts/check.py` need a Git checkout; report that limitation instead of claiming
+that check passed.
 
 ## 2. Put the Google client file in place
 
@@ -59,7 +60,7 @@ feedback or GitHub.
 Launch from the repository:
 
 ```powershell
-uv run --locked syllabus-calendar --data-dir "output/student trial windows"
+py setup_app.py --launch --data-dir "output/student trial windows"
 ```
 
 Follow the shared [student task checklist](student-trial.md#student-tasks), using
@@ -91,8 +92,8 @@ If asked to gather additional technical evidence, these account-free checks can
 run from the repository:
 
 ```powershell
-uv run --locked --no-sync python scripts/check.py
-uv run --locked --no-sync python scripts/verify_install.py
+.setup-venv/Scripts/uv.exe run --locked --no-sync python scripts/check.py
+.setup-venv/Scripts/uv.exe run --locked --no-sync python scripts/verify_install.py
 ```
 
 Record their results separately from your usability observations. Follow the

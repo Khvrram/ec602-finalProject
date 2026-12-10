@@ -14,6 +14,7 @@ from syllabus_app.domain import COLORS, Course, Kind, WorkItem, clean_text, conf
 from syllabus_app.google import GoogleConnection
 from syllabus_app.google_auth import default_client_path
 from syllabus_app.ics import export_calendar, save_calendar
+from syllabus_app.meeting_review import review_meetings
 from syllabus_app.simulation import SimulatedProvider
 from syllabus_app.store import Store
 from syllabus_app.sync import Provider, ProviderError, accept_remote_version, execute, inspect_conflict, preview, select_target
@@ -80,7 +81,7 @@ class Terminal:
             raise ValueError("Create or select a course first")
         return self.store.course(current)
 
-    def run(self) -> None:
+    def run(self, setup: bool = False) -> None:
         self.say("Syllabus Calendar — local review. /back cancels the current step.")
         if isinstance(self.provider, SimulatedProvider):
             self.say("SIMULATION: Sync changes a local test calendar only. No Google events or notifications are sent.")
@@ -88,6 +89,11 @@ class Terminal:
             self.say("Google Calendar: changes are sent only after you approve a Sync preview. Local work is saved between sessions.")
         actions = [self.courses, self.import_add, self.review, self.week, self.connections, self.sync, self.export_ics]
         try:
+            if setup:
+                try:
+                    self.setup()
+                except Back:
+                    self.say("Setup paused. Continue through Courses and Connections at any time.")
             while True:
                 try:
                     current = self.store.setting("course")
@@ -103,6 +109,21 @@ class Terminal:
         except (EOFError, KeyboardInterrupt):
             self.say("\nInput ended; unsubmitted edits were cancelled.")
         self.say("Saved work is ready for next time.")
+
+    def setup(self) -> None:
+        self.say("Guided setup — Google connection, then your course. /back opens the normal menu. Saved courses and calendar mappings are retained.")
+        self.say("Google requires a Desktop app credentials JSON and browser consent. Instructions: https://github.com/Khvrram/ec602-finalProject/blob/main/docs/google-calendar.md")
+        if self.yes("Connect or select Google now (choose no if credentials are not ready)"):
+            try:
+                self.connections()
+            except (ProviderError, ValueError, OSError) as error:
+                self.say(f"Google setup paused: {error}. Retry in Connections; local work is available now.")
+        if not self.store.courses():
+            self.say("Create your first course. Choose Create course below; no syllabus is required.")
+            self.courses()
+        elif self.yes("Create, select, or adjust a course now"):
+            self.courses()
+        self.say("Setup finished. Import / Add work accepts syllabi and announcements. Review class meetings and deadlines before Sync. Google sends reminders after the app closes; check notification permissions in Connections > Reminder setup help.")
 
     def courses(self) -> None:
         action = self.choose("Courses", ["Create course (no syllabus required)", "Select course", "Edit selected course / color / defaults"])
@@ -160,15 +181,17 @@ class Terminal:
             return
         self.say(f"Source saved: {source.name}, version {source.version}. Nothing was sent.\n" + "\n".join(source.warnings))
         self.say(f"{len(self.store.candidates(course.id))} pending proposals for this course. Open Review.\nYou can also add manually, paste an update, or import later.")
+        if meetings := self.store.meeting_proposals(course.id):
+            self.say(f"{len(meetings)} class schedule proposal(s): Review > Class meetings. Confirm semester dates and exclusions there.")
 
     def kind(self, default: str = "assignment") -> Kind:
-        kinds: list[Kind] = ["assignment", "exam", "other", "group"]
+        kinds: list[Kind] = ["assignment", "exam", "other", "group", "meeting"]
         while True:
-            answer = self.ask("Kind (assignment/exam/other/group)", default)
+            answer = self.ask("Kind (assignment/exam/other/group/meeting)", default)
             for kind in kinds:
                 if answer == kind:
                     return kind
-            self.say("Choose one of the four listed kinds.")
+            self.say("Choose one of the listed kinds.")
 
     def dates(self, item: WorkItem | None = None) -> tuple[str | None, str | None, str | None]:
         def day_value(value: str) -> str:
@@ -229,7 +252,10 @@ class Terminal:
 
     def review(self) -> None:
         course = self.course()
-        mode = self.choose("Review", ["Import proposals", "Saved work", "Needs dates", "Removed work"])
+        mode = self.choose("Review", ["Import proposals", "Saved work", "Needs dates", "Removed work", "Class meetings"])
+        if mode == 4:
+            review_meetings(self)
+            return
         if mode == 0:
             items = self.store.candidates(course.id)
         else:
@@ -457,6 +483,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Review syllabus work and explicitly sync approved deadlines to Google Calendar")
     parser.add_argument("--data-dir", type=Path, help="Override the OS user-data directory")
     parser.add_argument("--simulate", action="store_true", help="Use a persistent local fake calendar; never contacts Google")
+    parser.add_argument("--setup", action="store_true", help="Run guided Google and course setup again")
     args = parser.parse_args()
     store = simulation = connection = None
     try:
@@ -474,7 +501,7 @@ def main() -> int:
                 print(str(error))
         terminal = Terminal(store, provider, connection=connection)
         try:
-            terminal.run()
+            terminal.run(setup=args.setup or (not args.simulate and not store.courses()))
         finally:
             if terminal.connection:
                 terminal.connection.close()

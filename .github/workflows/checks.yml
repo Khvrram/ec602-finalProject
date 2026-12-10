@@ -50,3 +50,5 @@ jobs:
         run: uv run --locked --no-sync python scripts/check.py
       - name: Verify a clean package install and real OCR
         run: uv run --locked --no-sync python scripts/verify_install.py
+      - name: Verify automatic installation and guided setup
+        run: uv run --locked --no-sync python scripts/verify_setup.py

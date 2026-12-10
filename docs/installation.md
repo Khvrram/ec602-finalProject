@@ -6,7 +6,52 @@ targets; native Mac login and notification acceptance is still pending in
 Use **Python 3.13** on all three targets. The repository selects it automatically;
 `uv` can download it. Windows is also checked with Python 3.14.
 
-## Get Git and uv
+## Automatic setup (recommended)
+
+Download **Code > Download ZIP** from the [repository](https://github.com/Khvrram/ec602-finalProject)
+and extract the entire folder, or clone it with Git. Open a terminal in that folder.
+Install [Python](https://www.python.org/downloads/) if `py --version` (Windows) or
+`python3 --version` (macOS) is unavailable. Any Python 3.9+ can start this Python-only
+bootstrap; the application runs on its separately installed Python 3.13.
+Intel Macs need the [build prerequisites](#additional-intel-mac-prerequisites) first.
+
+Windows PowerShell:
+
+```powershell
+py setup_app.py
+```
+
+macOS Terminal:
+
+```sh
+python3 setup_app.py
+```
+
+Setup creates `.setup-venv` for pinned uv tooling and `.venv` for locked application
+dependencies. It obtains Python 3.13 if needed, then opens guided Google/calendar
+and course setup. It does not change global packages or PATH. Internet access is
+required for the first install. If interrupted or a download fails, fix the reported
+step and run the same command again; local coursework is retained.
+
+Google Cloud Desktop credentials and browser consent still require you. During
+setup, choose **no** to connect later, or enter your existing credentials JSON path
+in Connections. Primary Google Calendar works. No events are sent during setup.
+
+Add `--launch` to reopen without reinstalling, `--install-only` to install without
+opening the wizard, or `--simulate --data-dir "practice workspace"` for an isolated
+practice run. The wizard is also available as `syllabus-calendar --setup` in an
+installed environment. Keep the same folder and workspace when reopening.
+
+The automatic installer uses [uv's PyPI distribution](https://docs.astral.sh/uv/getting-started/installation/#pypi)
+and [managed Python downloads](https://docs.astral.sh/uv/guides/install-python/).
+It cannot install Apple's Command Line Tools/Homebrew for you. On Intel, it checks
+Rust/pkg-config/OpenSSL and sets the build's OpenSSL location automatically.
+
+Advanced examples below use `uv`. If you used automatic setup without installing
+uv globally, replace `uv` with `.setup-venv/Scripts/uv.exe` on Windows or
+`./.setup-venv/bin/uv` on macOS. Both invoke the same pinned tool.
+
+## Manual alternative: get Git and uv
 
 On **Windows**, install [Git for Windows](https://git-scm.com/downloads/win) if
 missing. In PowerShell, uv's documented WinGet option is:

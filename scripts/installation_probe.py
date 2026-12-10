@@ -12,7 +12,9 @@ import sysconfig
 from PIL import Image, ImageDraw, ImageFont
 
 import syllabus_app
-from syllabus_app.application import import_file, weekly_view
+from syllabus_app.application import import_file, import_text, weekly_view
+from syllabus_app.meeting_review import review_meetings
+from syllabus_app.terminal import Terminal
 from syllabus_app.domain import Course, confirm, revise
 from syllabus_app.google import GoogleConnection
 from syllabus_app.google_auth import default_client_path
@@ -71,6 +73,14 @@ def main() -> int:
         exported, count = export_calendar(store, now)
         assert count == 1 and "BEGIN:VEVENT" in exported
         print("PASS image-only PDF, expected deadline, review, storage, simulated sync, week and ICS")
+        import_text(store, course, "Class times: T TR 13:30-15:15\nOffice hours: Wednesday 09:00-10:00")
+        answers = iter(["1", "2026-09-01", "2026-09-03", "-", "15", "", "", "", "yes"])
+        review_meetings(Terminal(store, read=lambda _: next(answers), write=lambda _: None))
+        assert len([i for i in store.items() if i.kind == "meeting"]) == 2
+        results = execute(store, provider, preview(store, provider))
+        assert len(results) == 2 and all(r.status == "success" for r in results)
+        assert not preview(store, provider).operations
+        print("PASS installed class detection, semester review and repeat-safe sync")
     finally:
         provider.close()
         store.close()

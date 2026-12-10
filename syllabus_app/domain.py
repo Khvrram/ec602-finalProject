@@ -10,7 +10,7 @@ from typing import Any, Literal
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-Kind = Literal["assignment", "exam", "other", "group"]
+Kind = Literal["assignment", "exam", "other", "group", "meeting"]
 DateStatus = Literal["needs_date", "needs_review", "resolved"]
 ReviewStatus = Literal["draft", "confirmed", "removed"]
 COLORS = {
@@ -155,8 +155,8 @@ class WorkItem:
         check_id(self.id)
         check_id(self.course_id)
         clean_text(self.title)
-        if self.kind not in ("assignment", "exam", "other", "group"):
-            raise ValueError("Choose assignment, exam, other, or group")
+        if self.kind not in ("assignment", "exam", "other", "group", "meeting"):
+            raise ValueError("Choose assignment, exam, other, group, or meeting")
         if self.date_status not in ("needs_date", "needs_review", "resolved"):
             raise ValueError("Invalid date status")
         if self.review_status not in ("draft", "confirmed", "removed") or self.revision < 1:
@@ -211,6 +211,8 @@ def confirm(item: WorkItem, course: Course) -> WorkItem:
         raise ValueError("Supply a date and review the representation before confirming")
     if item.course_id != course.id:
         raise ValueError("The work item belongs to another course")
+    if item.kind == "meeting" and (not item.start or not item.end):
+        raise ValueError("A class meeting needs an explicit start and end time")
     if item.start:
         local_instant(item.day, item.start, course.timezone)
         if item.end:

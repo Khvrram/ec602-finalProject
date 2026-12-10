@@ -1,7 +1,7 @@
 # Syllabus to Calendar user manual
 
 Use this Python terminal app to turn course documents and announcements into
-reviewed deadlines, organize your work, and send approved changes to Google
+reviewed deadlines and class sessions, organize your work, and send approved changes to Google
 Calendar. You can start a course without a syllabus and keep work without dates.
 
 **Start here:** [Install](docs/installation.md) · [Google connection](#connect-google-calendar)
@@ -13,19 +13,24 @@ Volunteers should follow the [Mac trial](docs/trial-macos.md) or
 ## Install and open
 
 The supported targets are Windows 11 x64 and macOS 15+ on Apple Silicon or Intel.
-Use Python 3.13; `uv` can install it for you. Follow [installation](docs/installation.md)
-for Git/uv setup and Intel Mac prerequisites. From the downloaded repository:
+From the extracted repository, run **`py setup_app.py` on Windows** or
+**`python3 setup_app.py` on macOS**. An existing Python 3.9+ starts the installer;
+it installs isolated tools, the app's Python 3.13 and locked dependencies. Follow
+[installation](docs/installation.md#automatic-setup-recommended) for prerequisites
+and Intel Mac build tools. The wizard guides Google connection/calendar selection
+and course creation. Skip Google if credentials are not ready; connect later.
+
+Reopen with the same command plus `--launch`, for example on Windows:
 
 ```text
-uv sync --locked --python 3.13
-uv run --locked syllabus-calendar
+py setup_app.py --launch
 ```
 
-Reopen from this same repository folder with the second command. Saved work is
-loaded automatically. For a separate practice workspace:
+Saved work loads automatically. For a separate practice workspace (use `python3`
+instead of `py` on macOS):
 
 ```text
-uv run --locked syllabus-calendar --simulate --data-dir "practice workspace"
+py setup_app.py --simulate --data-dir "practice workspace"
 ```
 
 Simulation uses a local test calendar; it cannot create Google events or deliver
@@ -85,6 +90,44 @@ not linked assignments. Relative dates, ambiguous dates and missing dates need
 your decision. The extractor recognizes English work terms such as assignment,
 exam, quiz, homework, report and project; other wording may require manual entry.
 Zero proposals means no recognized work, not proof that the course has none.
+
+## Review class meetings
+
+After importing, choose **Review > Class meetings**, then the source. The app
+prefers dated rows from a class schedule. If there is no dated class schedule,
+it proposes weekly class/lecture times instead. Exams alone do not count as a
+day-by-day class schedule. Office/student/TA hours are excluded by context.
+Check the displayed source/page and OCR text yourself before accepting.
+
+Recognized day forms include `every Tuesday, Thursday`, `T R`, `TR`, `T TR`,
+`TuTh`, `TTh`, `Tue + Thu`, and `MWF`. **R means Thursday; TR means Tuesday and
+Thursday.** The app shows full weekday names and lets you correct them.
+
+1. Enter the inclusive semester start and end dates (at most 371 days).
+2. Review source exclusions for no-class/exam rows. Enter additional holidays or
+   cancellations as comma-separated `YYYY-MM-DD`, or `-` to explicitly confirm none.
+   The app does not fetch a university holiday calendar.
+3. Confirm the reminder (default **15 minutes** for classes), weekdays, start and
+   end in 24-hour time. Missing or unclear times require your input. With multiple
+   weekly patterns, choose which to include. Dated rows keep any explicit times;
+   confirmed class times fill only missing times, and only listed dates are used.
+4. Check **every session** in the preview, including time zone, evidence and
+   reminder. Confirm to save the batch locally. `/back` or `no` saves no sessions.
+5. Choose **Sync**, check the calendar and events, then approve the send.
+
+Classes use course colors, normal reminders, stable sync identities and ICS.
+They appear in Saved work and the weekly view; past classes are not overdue deadlines.
+Use **Discard a class schedule proposal** to reject an incorrect detection.
+Edit/remove individual sessions
+there when a class changes or is canceled, then confirm and Sync as usual.
+
+Repeat imports do not duplicate generated meetings. On a changed source, dates
+with an existing meeting (including a removed one) are shown as **RETAIN**; inspect
+Saved work to correct them. A later source does not silently overwrite your edits
+or remove old sessions. To add a second legitimate session on an existing date,
+add it manually. Unrecognized layouts can be entered manually with kind `meeting`;
+confirmation requires both start and end times. Reimport an older saved source
+once to discover meetings after upgrading from a version without this feature.
 
 ## Organize and confirm
 
