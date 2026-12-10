@@ -10,7 +10,7 @@ from dataclasses import replace
 import pytest
 
 from syllabus_app.application import add_manual, reconfirm_work, reconfirmable, weekly_view
-from syllabus_app.domain import Course, encode, new_id
+from syllabus_app.domain import Course, confirm, encode, new_id, revise
 from syllabus_app.ics import build_calendar
 from syllabus_app.store import SCHEMA_VERSION, StaleState, Store, StoreBusy
 from syllabus_app.terminal import Terminal
@@ -276,6 +276,67 @@ def test_manual_entry_leaves_one_accepted_proposal_and_one_item(workspace):
     assert store.item(item.id) == item and not store.candidates(course.id)
     decision = store.db.execute("SELECT decision,item_id FROM candidates").fetchone()
     assert tuple(decision) == ("accepted", item.id)
+
+
+# --- Class duplicate rules (#123) ---
+
+LECTURE = "Lectures: Tue Thu 13:30-14:30"
+SECTION = "Class times: R 16:00-17:00 discussion section"
+
+
+def save_sessions(store, course, source_text, name, *, start=None, end=None, previously_reviewed=False):
+    from syllabus_app.application import import_text
+    from syllabus_app.meetings import expand_meetings
+    import_text(store, course, source_text, name)
+    proposal = next(p for p in store.meeting_proposals(course.id) if store.source(p.source_id).name == name)
+    pattern = proposal.patterns[0]
+    drafts = expand_meetings(proposal, course, pattern.weekdays, start or pattern.start, end or pattern.end,
+                             date(2026, 9, 3), date(2026, 9, 3), set())
+    items = tuple(replace(confirm(i, course), revision=1) for i in drafts)
+    store.save_meetings(proposal, items, store.items(course.id), course, previously_reviewed=previously_reviewed)
+    return items
+
+
+def test_a_different_time_class_on_the_same_day_is_proposed_and_saved(workspace):
+    store, course = workspace
+    save_sessions(store, course, LECTURE, "lecture.txt")
+    saved = save_sessions(store, course, SECTION, "section.txt")
+    assert [(i.day, i.start, i.end) for i in saved] == [("2026-09-03", "16:00", "17:00")]
+    assert len([i for i in store.items(course.id) if i.kind == "meeting"]) == 2
+
+
+def test_an_overlapping_class_is_still_retained_for_review(workspace):
+    store, course = workspace
+    save_sessions(store, course, LECTURE, "lecture.txt")
+    with pytest.raises(StaleState, match="already exists at this time"):
+        save_sessions(store, course, SECTION, "section.txt", start="14:00", end="15:00")
+
+
+def test_meeting_review_adds_the_non_overlapping_section_and_retains_the_overlap(workspace):
+    from syllabus_app.application import import_text
+    from syllabus_app.meeting_review import review_meetings
+    store, course = workspace
+    save_sessions(store, course, LECTURE, "lecture.txt")
+    import_text(store, course, SECTION, "section.txt")
+    output = []
+    answers = iter(["1", "2026-09-03", "2026-09-03", "-", "15", "", "", "", "yes"])
+    review_meetings(Terminal(store, read=lambda _: next(answers), write=output.append))
+    assert any("16:00" in line and "Class session" in line for line in output)
+    assert sorted((i.start, i.end) for i in store.items(course.id) if i.kind == "meeting") == [("13:30", "14:30"), ("16:00", "17:00")]
+
+
+def test_restoring_a_class_on_a_date_that_has_one_warns_and_needs_confirmation(workspace):
+    store, course = workspace
+    wrong = save_sessions(store, course, "Lectures: Tue Thu 13:00-14:00", "wrong.txt")[0]
+    store.save_item(revise(wrong, review_status="removed"), wrong.revision)
+    right = save_sessions(store, course, "Lectures: Tue Thu 17:30-19:15", "right.txt")[0]
+    assert store.meeting_conflicts(store.item(wrong.id), store.items(course.id), overlap_only=False) == [right]
+    # My work / edit: Review > Removed work > the class > Restore removed work as draft > Enter (default: no).
+    transcript = run_plain(store, ["3", "4", "1", "5", "", "8"])
+    assert "A class already exists on 2026-09-03" in transcript
+    assert store.item(wrong.id).review_status == "removed"
+    transcript = run_plain(store, ["3", "4", "1", "5", "yes", "yes", "8"])
+    assert store.item(wrong.id).review_status == "draft"
 
 
 # --- Duplicate, rename and delete courses (#100) ---

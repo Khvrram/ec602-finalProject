@@ -74,9 +74,9 @@ def review_meetings(ui: Terminal) -> None:
         if key in seen:
             continue
         seen.add(key)
-        old = [i for i in existing if i.kind == "meeting" and i.day == item.day and ui.store.blocks_meeting(i)]
+        old = ui.store.meeting_conflicts(item, existing)
         if old:
-            ui.say(f"RETAIN existing class on {item.day}; proposed {item.start}–{item.end} was not added. Review saved work for corrections/cancellations.")
+            ui.say(f"RETAIN existing class on {item.day} overlapping {item.start}–{item.end}; the proposed session was not added. Review saved work for corrections/cancellations.")
             for saved in old:
                 ui.say("  " + ui.label(saved))
             continue

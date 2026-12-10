@@ -521,6 +521,8 @@ class Terminal:
         elif action == 4:
             if item.review_status != "removed":
                 raise ValueError("This work is not removed")
+            if not self.confirm_restore(item):
+                return
             updated = revise(item)
         elif action == 5:
             self.remote_conflict(item)
@@ -534,6 +536,21 @@ class Terminal:
                 self.say("Saved. No calendar write occurred.")
                 if updated.review_status == "draft":
                     self.say("Confirm this revision, then Sync to change or cancel its Google reminder. The previously sent reminder remains active until then.")
+
+    def confirm_restore(self, item: WorkItem) -> bool:
+        """Restoring a class onto a date that already has one needs an explicit yes."""
+        if item.kind != "meeting":
+            return True
+        same_day = self.store.meeting_conflicts(item, self.store.items(item.course_id), overlap_only=False)
+        if not same_day:
+            return True
+        self.say(f"A class already exists on {item.day}; restoring this one would leave two classes that day.")
+        for saved in same_day:
+            self.say("  " + self.label(saved))
+        if self.yes("Restore this class anyway"):
+            return True
+        self.say("Nothing changed.")
+        return False
 
     def week(self) -> None:
         timezone = self.value("Weekly display time zone", lambda s: canonical_zone(s).key, self.course().timezone)

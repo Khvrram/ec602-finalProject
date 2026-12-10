@@ -340,6 +340,15 @@ class Store:
         roots = self.original_sources(item)
         return item.review_status != "removed" or not roots or any(not self.source_removed(s) for s in roots)
 
+    def meeting_conflicts(self, item: WorkItem, existing: list[WorkItem], *, overlap_only: bool = True) -> list[WorkItem]:
+        """Live classes the proposed one collides with: overlapping times, or any class that day."""
+        def overlaps(old: WorkItem) -> bool:
+            if not (old.start and old.end and item.start and item.end):
+                return True
+            return old.start < item.end and item.start < old.end
+        return [old for old in existing if old.id != item.id and old.kind == "meeting" and old.day == item.day
+                and self.blocks_meeting(old) and (not overlap_only or overlaps(old))]
+
     def preview_source_removal(self, source_id: str) -> SourceRemoval:
         self.require_active_source(source_id)
         source = self.source(source_id)
@@ -498,8 +507,8 @@ class Store:
             for item in items:
                 if item.course_id != course.id or item.kind != "meeting" or item.review_status != "confirmed":
                     raise ValueError("Save only confirmed class sessions for this course")
-                if any(old.kind == "meeting" and old.day == item.day and self.blocks_meeting(old) for old in expected_items):
-                    raise StaleState("A class session already exists on this date; review it instead")
+                if self.meeting_conflicts(item, expected_items):
+                    raise StaleState("A class session already exists at this time; review it instead")
                 self._write_item(item, None)
             self.db.execute("UPDATE meeting_proposals SET reviewed=1 WHERE source_id=?", (proposal.source_id,))
 

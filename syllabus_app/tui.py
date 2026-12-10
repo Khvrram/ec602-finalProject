@@ -326,7 +326,7 @@ class InteractiveTerminal(Terminal):
 
     def edit_menu(self, item: WorkItem) -> None:
         if item.review_status == "removed":
-            if self.yes("Restore this removed item as a draft for review? Sync is separate."):
+            if self.confirm_restore(item) and self.yes("Restore this removed item as a draft for review? Sync is separate."):
                 self.store.save_item(revise(item), item.revision)
                 self.say("Restored locally as a draft. Review and confirm before Sync.")
             return
