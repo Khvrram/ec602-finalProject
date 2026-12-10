@@ -5,13 +5,18 @@ Project-authored executable code is Python; behavior follows [SPEC.md](SPEC.md).
 
 ## Check and commit
 
-After [installation](docs/installation.md), add the development tools once
+After [installation](docs/installation.md), add the development tools
 (automatic setup installs only what students need), then run the gate:
 
 ```text
 uv sync --locked
 uv run --locked --no-sync python scripts/check.py
 ```
+
+`setup_app.py` runs `uv sync --locked --no-dev` every time it is started without `--launch`, which removes the
+development tools again. After running it (for example to test setup), rerun `uv sync --locked` before the gate,
+or use `uv run --locked python scripts/check.py` (without `--no-sync`), which restores them itself. `setup_app.py --launch`
+does not touch the environment.
 
 **If `uv` is "not recognized"**, automatic setup installed its own copy inside the project: write
 `.setup-venv/Scripts/uv.exe` (Windows) or `./.setup-venv/bin/uv` (Mac) wherever these commands say `uv`

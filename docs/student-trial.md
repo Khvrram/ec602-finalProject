@@ -56,7 +56,7 @@ color and 15-minute reminder. Open **Show source details**; cancel once and veri
 then repeat and save. Sync, verify events, and repeat Sync/reimport without duplicates.
 
 Next paste a dated `Class schedule` with two future dates and one `No class` row.
-Expect only listed noncanceled dates, not weekly expansion. Existing dates must not
+Expect only listed noncanceled dates, not weekly expansion (weekly days are filled in only when the same text also states a weekly pattern, and then a `Check:` line says so). Existing dates must not
 duplicate. Remove all trial classes through reviewed Sync and verify cleanup.
 
 ## Return results
