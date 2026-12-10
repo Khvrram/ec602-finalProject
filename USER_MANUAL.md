@@ -47,8 +47,8 @@ python3 setup_app.py --launch
 ```
 
 These commands open the installed app and your saved work. If you used `--data-dir`
-during setup, include the same path when reopening; for practice, also include
-`--simulate`.
+during setup, include the same path when reopening. For [practice](#practice-without-google), also include
+`--simulate` (it opens the separate practice workspace, not your real one).
 
 Use **↑/↓ and Enter** to choose, **Tab** to move between fields, and **Esc / Back**
 to go back. **Esc steps back one prompt at a time**: in a chain of questions (creating or editing a
@@ -71,7 +71,8 @@ other choice (**Keep**, **Don't save**, ...) or Esc leaves everything unchanged,
 log always says what happened or that nothing was changed. The exceptions are
 questions where the safe answer is no, so Enter does *not* do the risky thing: **Delete this course**,
 saving a second copy of an existing item, restoring a class onto a day that already has one, including
-**NOT SELECTED** app events in a calendar clear, writing an empty export file, and **Sync changes**
+**NOT SELECTED** app events in a calendar clear, sending cleared items again, writing an empty export file,
+replacing an export file that already exists (**Keep existing file** is the default), and **Sync changes**
 whenever the preview contains deletions. Clear's typed phrase is separate (see below).
 Sync's preview is a full-height scrollable screen (↑/↓/PgUp/PgDn); the target, account and totals
 stay pinned. Google writes always require a separate Sync approval. For older terminals or
@@ -80,11 +81,15 @@ numbered prompts, add `--plain` to your launch command.
 ## Create a course and add work
 
 1. Use the course created during setup. **Courses / colors > Create course** adds another:
-   enter its name, term/year and a time zone such as `America/New_York`. Switch with
+   enter its name, term/year and an IANA time zone such as `America/New_York` or `Europe/London` (`Area/City`
+   spelling, or exactly `UTC`; `EST`, `US/Eastern`, `GMT` and `Etc/UTC` are refused, and the message suggests the
+   right spelling when it can). Switch with
    **Courses / colors > Select course**; check the course shown at the top.
-2. **Add exam or special date:** fill in the title, type, date and optional times,
+2. **Add exam or special date:** fill in the title, type (it starts as Exam), date and optional times,
    tags, importance and reminder. Choose **Save and confirm**, then **Sync changes**
-   when ready. This also works for courses with no syllabus.
+   when ready. This also works for courses with no syllabus. Numbered mode's **Import / Add work > Add manually**
+   asks only for the title, kind, date, start and end; add tags, importance, done or a reminder afterwards under
+   **Review / Organize / Needs dates > Saved work >** the item **> Importance / tags / done / reminder**.
 3. **Import a syllabus:** use **Browse** or enter the full PDF/text/Markdown filename.
    **Paste an announcement** accepts multiple lines; Ctrl+S or Ctrl+Enter imports them.
 4. **Review suggested work:** select a proposal and inspect its source/date.
@@ -101,7 +106,10 @@ Dates use `YYYY-MM-DD` (month-first `12/18/2026` also works); times use 24-hour 
 Dates in the past are accepted: unfinished confirmed work shows as overdue, and the Sync preview notes that its
 reminder cannot fire.
 A blank start means all-day; a blank end displays a point deadline for 15 minutes
-by default (never past midnight: a 23:59 deadline displays for one minute). An end time must be later on the same day. All times use the shown course zone.
+by default (never past midnight: a 23:59 deadline displays for one minute). An end time must be later on the same day.
+All times use the shown course zone. Each field is checked where you type it: a Start or End that does not exist
+or is ambiguous because of daylight saving (for example 02:30 on the spring-forward night), an End that is not later
+than the Start, or an impossible date is refused with the reason, and you correct that field instead of losing the form.
 
 Import sends nothing. PDFs use text or local OCR, which can take time: each scanned page is announced
 (`Reading page 3 of 15 with OCR`; numbered mode prints `(scanned page, using OCR)`), the status line shows the
@@ -119,13 +127,21 @@ How the app reads dates and times, so you know what to check:
 - A time followed by a zone (`2:00 PM PT`, `CET`, `UTC+02:00`, an IANA name) is converted to the course time zone
   with the note `Time converted from 14:00 PT to the course time zone`. An ambiguous abbreviation (`IST`, `BST`) or
   unknown zone keeps the time as written and warns; a zone on a class meeting line warns unless it is the course zone.
-- A missing year is proposed from the course year, with a note, and never accepted silently.
+- A missing year is proposed from the course year, with a note, and never accepted silently. A two-digit year
+  (`11/20/26`) within a year of the course year is read as that year; a four-digit year with an extra digit
+  (`Sep 14, 20266`) is left unresolved.
+- An offset from a stated date (`one week after Oct 5`, `2 weeks from Sep 1`, `3 days after ...`) is computed, stays in
+  Needs review and carries a note such as `Computed from 'one week after Sep 14' (Sep 21, 2027)`.
+- A due cue and a date without a work word the app knows (`Zorbulation due Oct 5`) becomes a proposal titled from the words
+  before the cue, with the warning `The work type was not recognised; the title is the text before 'due'; check it`.
+  A list such as `Exam dates: Oct 14, Nov 18, Dec 16.` becomes one Needs date proposal rather than being dropped.
 - Lines that only illustrate (`Example:`, `e.g.`, `for instance`, `such as`) make no draft; the import summary counts
   them as skipped lines.
 
-Extraction can still miss wrapped/relative deadlines or misread misleading prose; compare against the source and add
-missing work manually. Zero proposals does not mean zero coursework.
-[Known limits](https://github.com/Khvrram/ec602-finalProject/issues/40).
+Extraction can still miss deadlines or misread misleading prose; compare against the source and add
+missing work manually. Zero proposals does not mean zero coursework. Known limits that were deliberately left
+(a weekday-only deadline such as `Submit Lab 3 report by Friday`, scrambled OCR lines, short headerless date lists)
+are listed in [issue #168](https://github.com/Khvrram/ec602-finalProject/issues/168).
 
 ## Review class meetings
 
@@ -137,8 +153,9 @@ hours were excluded. **R = Thursday; TR or T TR = Tuesday/Thursday.**
 1. Confirm inclusive semester dates (at most 371 days; the range is suggested from the dated rows).
 2. Check source exclusions; enter extra holidays/cancellations as comma-separated
    `YYYY-MM-DD`, or `-` for none. University holidays are not fetched automatically.
-   If the schedule skips a class day of the weekly pattern, the app adds it as `Class (Tue)` and says so in a
-   "Check:" line; remove any that are holidays with the extra-cancellations step.
+   If a dated schedule skips a class day of the weekly pattern, the app adds it as `Class (Tue)` and says so in a
+   "Check:" line naming some of those dates (`Check: 2 class day(s) on the weekly pattern have no row in the dated
+   schedule (Sep 16, Sep 21) ...`); remove any that are holidays with the extra-cancellations step.
 3. Confirm weekdays (weekly schedules only; dated rows carry their own dates), start/end times (asked only
    when a dated row has none) and then the reminder (default 15 minutes). Dated rows keep their explicit
    times. The app reports dated rows that fall outside your range or were excluded. If a class time does not
@@ -315,7 +332,9 @@ duplicate repeated imports. Prefer direct Sync for managed updates.
 | Sync says "No approved changes" | Nothing needs sending: drafts, Needs dates and unchanged work are never written. The next line, "Not sent until you review and confirm them: …", counts what is waiting and names the screen to review it in. Check the work is confirmed, has a date and the selected target is the one you meant |
 | Sync conflicts | Review the remote event before authorizing overwrite |
 | No notification | Check future alarm time, Sync result and client settings; retain the missed result |
-| Saved work missing | Reopen the same `--data-dir`; relative paths depend on the terminal's folder |
+| Saved work missing | Reopen the same `--data-dir`; relative paths depend on the terminal's folder. Practice (`--simulate`) work lives in its own `practice` folder and does not appear in a normal launch, nor the reverse |
+| After updating, Sync lists UPDATE for events you did not change | Expected once after an upgrade: the event description is written in a newer format. Read the preview and approve it: these are updates to events already in Google, and a second Sync lists nothing |
+| A message names a course whose time zone was changed (for example `EST` to `America/Panama`), or says a course could not be read | See [Updating an existing workspace](#updating-an-existing-workspace) |
 
 For help, send the action, exact error, OS/Python version and expected/actual result,
 plus the last lines of `app.log` in your data folder (see **Saved data and backups**).
@@ -331,32 +350,37 @@ From the project folder, run your platform's command:
 
 ```text
 # Windows
-py setup_app.py --simulate --data-dir "practice workspace"
+py setup_app.py --simulate
 # macOS
-python3 setup_app.py --simulate --data-dir "practice workspace"
+python3 setup_app.py --simulate
 ```
 
 Skip connection during setup, then create a practice course. Before Sync, use
 **Google Calendar / connections > Select writable test calendar** and approve a writable target.
 Practice never sends Google events or notifications. To reopen, add `--launch`
-to the same command, keeping `--simulate` and the same `--data-dir`. If you leave `--data-dir` out,
-`--simulate` uses its own `practice` folder next to your real saved work and prints where it is; it never
-opens your real workspace.
+to the same command (`py setup_app.py --launch --simulate`). Without `--data-dir`, `--simulate` uses a `practice`
+folder inside your default saved-work folder and prints `Practice mode: this workspace is <folder>`; it never opens
+your real workspace, and deleting the saved-work folder removes it too. Add `--data-dir "some folder"` only to keep
+practice somewhere else (keep it on every reopen). Practice results say "in the practice calendar" instead of "in Google".
 
 <details>
 <summary>Numbered / plain mode</summary>
 
 Add `--plain` to setup or launch. Piped input/output automatically uses this mode.
-Type a menu number, then Enter; Enter accepts bracketed defaults. `/back` steps back one question in a chain
+Type a menu number, then Enter; Enter accepts bracketed defaults. Ending the input (the end of piped
+input, Ctrl+D on a Mac, Ctrl+Z then Enter on Windows) at the main menu exits with code 0; ending it in the middle of an action, such as a form, exits with code 1
+and discards what was not submitted; Ctrl+C exits with code 130. Each prints what happened first (`Input ended; unsubmitted
+edits were cancelled.` or `Interrupted; ...`), and saved work is never affected. `/back` steps back one question in a chain
 (and from the first question to the menu that opened it); type `-` where a prompt says it leaves a field out. Confirmations after an
 action you chose default to performing it (`[yes]`); answer `y`/`yes` or `n`/`no` in any case, or
 `/back` to cancel. The no-by-default questions listed above show `[no]`. Pasted text ends with `.` on a
 line by itself (type `..` for a pasted line that is just a dot); leading spaces are kept.
 Piped output is UTF-8, so titles with symbols print instead of crashing.
 
-Plain menu equivalents: **Import / Add work** imports/pastes/adds manually;
-**Review / Organize / Needs dates** reviews proposals, edits and confirms work;
-**Connections**, **Sync** and **Export ICS** perform the corresponding home actions.
+Plain menu equivalents: **Import / Add work** imports/pastes/adds manually (**Add manually** is the
+interactive **Add exam or special date**, with fewer questions; see [Create a course and add work](#create-a-course-and-add-work));
+**Review / Organize / Needs dates** reviews proposals (**Import proposals**), saved work, Needs dates, removed work and
+**Class meetings**; **Weekly review**, **Connections**, **Sync** and **Export ICS** perform the corresponding home actions.
 Use **Courses > Syllabi / remove imports** to remove a wrong source.
 Both modes follow the same state rules: a dated manual entry or edit is saved
 **and confirmed** in one step (you are asked to confirm it), an undated one stays a draft, and
@@ -408,13 +432,32 @@ Skipped events need a fresh preview. Other workspaces retain their own sync stat
 
 </details>
 
+### Updating an existing workspace
+
+Opening saved work with a newer version upgrades it once and copies the old database aside first
+(`work.sqlite3.v4.bak`, named for the version it came from, in the same folder). Keep that copy until you have
+checked your work.
+
+- **Time zones.** Older versions accepted spellings such as `US/Eastern`, `EST` or `Etc/GMT+5`. The upgrade rewrites
+  them to the IANA name (`US/Eastern` to `America/New_York`). A fixed offset has no daylight saving, so it
+  maps to a zone with the same offset all year (`EST` to `America/Panama`) so events already in Google keep their times, and the
+  app prints `Check: <course>: Time zone EST is a fixed offset ...` at start-up and in the week view. If you meant a daylight-saving
+  zone, change it under **Courses / colors > Edit selected course** and re-confirm the work it returns to draft.
+- **A course that still cannot be read** (its saved zone is not a real zone) is hidden together with its work,
+  and the message says so. **Courses / colors > More course actions > Repair a course whose time zone cannot be read**
+  replaces only the zone; the course's work, syllabi and Google links are kept. **Clear app events** can still remove its Google events.
+- **Event descriptions.** The description text of synced events was reformatted, so the first Sync after an
+  upgrade can list a one-time **UPDATE** for events that are already in Google although you changed nothing. This is
+  expected. Read the preview, approve it, and the next Sync lists nothing.
+
 <details>
 <summary>Saved data and backups</summary>
 
 Default workspaces: `%LOCALAPPDATA%\SyllabusCalendar` on Windows and
 `~/Library/Application Support/SyllabusCalendar` on macOS. `--data-dir` overrides this.
 Quit before copying a workspace; it contains private coursework, evidence and sync
-mappings. Deleting it does not delete Google events.
+mappings. Deleting it does not delete Google events. Practice mode's `practice` folder is inside the
+default folder, so deleting the default folder removes both.
 
 The diagnostic log `app.log` (with two older rotated copies) is in the same folder.
 Your Google login is kept outside the workspace, in the operating system's credential store

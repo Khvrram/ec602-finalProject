@@ -2,8 +2,8 @@
 
 Required behavior for the Python terminal app. Current progress is on the
 [GitHub board](https://github.com/Khvrram/ec602-finalProject/issues/11);
-[known extraction gaps](https://github.com/Khvrram/ec602-finalProject/issues/40)
-remain open acceptance work.
+[extraction limits that were deliberately left](https://github.com/Khvrram/ec602-finalProject/issues/168)
+are disclosed acceptance work.
 
 ## Scope and workflow
 
@@ -21,10 +21,13 @@ multiline paste and visible course/calendar status. Direct exam/special-date ent
 editing share one form. Suggested review is highlighted first; Custom / fix is second.
 After the student chooses an action, its confirmation highlights that action (Enter performs it),
 and every decline, Esc or success prints what did or did not change; only questions whose safe
-answer is no (deleting a course, duplicates, Sync previews that delete, a second class on the same day or overlapping one, sending cleared items again, unrecorded events in Clear, an empty export file, Clear itself) default to no. Sync approval uses a
+answer is no (deleting a course, duplicates, Sync previews that delete, a second class on the same day or overlapping one, sending cleared items again, unrecorded events in Clear, an empty export file, replacing an existing export file, Clear itself) default to no. Sync approval uses a
 scrollable full-height preview with the target and totals pinned.
-Use numbered prompts with `--plain` or when input/output is piped. Slow operations
-keep the interface responsive; quitting waits for an active operation to finish.
+Use numbered prompts with `--plain` or when input/output is piped; there, input that ends at the main menu exits 0,
+input that ends mid-action exits 1 and Ctrl+C exits 130, each after saying what happened. Slow operations
+keep the interface responsive; quitting waits for an active operation to finish. Practice mode (`--simulate`)
+without `--data-dir` uses a `practice` folder inside the data folder and says where; it never opens the real workspace.
+Start and End times are validated where they are entered (end after start, no daylight-saving gap or fold).
 
 ## Sources and uncertainty
 
@@ -45,7 +48,8 @@ keep the interface responsive; quitting waits for an active operation to finish.
   titled from the text before the cue with a warning; an offset from a stated date ("one week after Oct 5")
   is computed with a "Computed from ..." warning; a timed and an untimed mention of the same work and day are
   one proposal (the timed one, both pieces of evidence).
-- Recognize English coursework and month-name, ISO and slash dates. Keep ambiguous,
+- Recognize English coursework and month-name, ISO and slash dates and
+  two-digit years within one year of the course year. Keep ambiguous,
   invalid, ranged, relative or uncertain OCR dates unresolved. A slash date such as
   `10/7` is ambiguous unless a weekday, a date row above or the document settles it:
   when the source holds an unambiguous slash date (`9/25`) and none of the other order,
@@ -106,7 +110,8 @@ sessions. Classes belonging only to a removed import do not block a replacement.
 
 Use validated, typed records and transactional SQLite persistence. Stored text is normalised,
 one unreadable record is quarantined and reported, and an older database is copied
-to a `.bak` file before it is migrated. Keep stable
+to a `work.sqlite3.v<N>.bak` file (N is its schema version) before it is migrated. The upgrade can change how synced
+events are described, so the next Sync may list one-time updates for events already in Google. Keep stable
 course/item IDs, source provenance, revisions, organization and sync mappings
 across restarts. Course colors persist independently of importance; Google's
 11-color palette may repeat and must have text labels.
@@ -163,7 +168,8 @@ compares sent events with Google, and missing or edited events become conflicts 
 review (recreation uses a fresh ID). HTTP 404 is never treated as deletion; only 410 or
 a cancelled event is absence. Results report created/updated/deleted, or
 cancelled/reconciled when nothing new was sent. Throttling is retried with backoff and
-stops a batch after three consecutive throttled operations. Events carry a workspace
+stops a batch after three consecutive throttled operations. If another window holds the database mid-Sync,
+the run stops, reports how many changes were already sent, and a later Sync finishes it. Events carry a workspace
 ID; they are Private, class sessions and exams Busy, deadlines Free, and the preview says so.
 
 Clear-through lists app-owned events starting on or before an inclusive date in the

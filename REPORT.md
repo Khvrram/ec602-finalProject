@@ -75,29 +75,36 @@ used 222 specimens and six invalid-file companions. One class-weekday omission w
 fixed; the corpus then passed 183 predefined behavior checks, six invalid-file checks
 and 22 terminal journeys in simulation. The corpus, manifest and harness were not
 committed, so these figures come from that local run and cannot be regenerated from
-the repository. Wrapped/relative deadlines, explicit time-zone wording, alternate-week
-schedules and misleading prose still need work in
-[#40](https://github.com/Khvrram/ec602-finalProject/issues/40); passing selected
-checks does not imply every syllabus is supported.
+the repository. The wrapped/relative-deadline, time-zone-wording, table and lab-session
+gaps tracked in [#40](https://github.com/Khvrram/ec602-finalProject/issues/40) were fixed in
+[#138](https://github.com/Khvrram/ec602-finalProject/pull/138) and the issue is closed. Limits that
+were deliberately left are listed in [#168](https://github.com/Khvrram/ec602-finalProject/issues/168);
+passing selected checks does not imply every syllabus is supported.
 
 **December 10 audit.** A code review, extraction runs on the real PDFs and on a
 large adversarial synthetic PDF, live Google Calendar tests on a dedicated test
 calendar, and action matrices through both the interactive and numbered interfaces
-filed 76 issues ([#52](https://github.com/Khvrram/ec602-finalProject/issues/52)–[#127](https://github.com/Khvrram/ec602-finalProject/issues/127)).
+filed one issue per finding, labelled `audit`: [#52](https://github.com/Khvrram/ec602-finalProject/issues/52)–[#127](https://github.com/Khvrram/ec602-finalProject/issues/127)
+in the first pass, then a final re-audit added #135–#136 and #142–#163.
 They include extraction that loses or misreads deadlines, confirmation prompts whose
 Enter default silently discarded the action, sync and cleanup edge cases, small-terminal
-layout, red CI on the Intel Mac job, and documentation gaps. Twelve pull requests
-([#128](https://github.com/Khvrram/ec602-finalProject/pull/128)–[#139](https://github.com/Khvrram/ec602-finalProject/pull/139))
-have merged so far, each with regression tests and a run of the affected path; 69 of the 76
-issues were closed when this was written and 7 remained open (the owner-only
-[#82](https://github.com/Khvrram/ec602-finalProject/issues/82) and six fixable ones). The issue tracker,
-not this report, shows what remains, and these fixes have had AI review only: the author's own
-review of them is pending. The audit's PDFs and live runs are likewise not in the repository,
-and the fixes improve the extractor without establishing its accuracy on unseen syllabi.
+layout, red CI on the Intel Mac job, and documentation gaps. The fixes are the pull requests
+[#128](https://github.com/Khvrram/ec602-finalProject/pull/128)–[#141](https://github.com/Khvrram/ec602-finalProject/pull/141)
+and #164–#167, each with regression tests and a run of the affected path. As of December 10, 2026
+(`main` at `78e962b`), the audit issues still open were the owner-only
+[#82](https://github.com/Khvrram/ec602-finalProject/issues/82), the macOS Terminal keyboard check
+[#107](https://github.com/Khvrram/ec602-finalProject/issues/107) and the deliberately deferred polish list
+[#168](https://github.com/Khvrram/ec602-finalProject/issues/168). Current numbers come from
+`gh issue list --label audit --state open` and `gh pr list --state merged`; the issue tracker, not this
+report, shows what remains. These fixes have had AI review only: the author's own review of them is pending.
+The audit's PDFs and live runs are likewise not in the repository, and the fixes improve the extractor without
+establishing its accuracy on unseen syllabi.
 
 [CI](https://github.com/Khvrram/ec602-finalProject/actions/workflows/checks.yml)
 checks Windows Python 3.13/3.14 and macOS 15 ARM/Intel Python 3.13 on the result of
-merging each pull request with `main`: tests, lint, type checks, lock-file check, a
+merging each pull request with `main`; branch protection on `main` now requires those four checks,
+an up-to-date branch and applies to administrators. The checks run tests with a coverage floor, lint, format and
+type checks, a lock-file check, a
 non-editable install with real OCR, automatic setup, setup started from Python 3.9
 and a native credential-store round trip. Mac CI does not establish native OAuth,
 Keychain login with a real account or notification acceptance.

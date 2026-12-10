@@ -36,9 +36,11 @@ work stays in its existing workspace.
 | `--launch` | Reopen without reinstalling |
 | `--install-only` | Install without the wizard |
 | `--plain` | Use numbered prompts instead of the interactive interface |
-| `--simulate --data-dir "practice workspace"` | Practice without Google |
+| `--simulate` | Practice without Google, in its own `practice` folder (never your real workspace) |
+| `--data-dir "folder"` | Keep saved work in a folder you choose (for example a trial) |
 
-Keep the same `--data-dir` when reopening. See [Run after installation](../USER_MANUAL.md#run-after-installation).
+Add the same `--simulate` and `--data-dir` options when reopening with `--launch`. See
+[Run after installation](../USER_MANUAL.md#run-after-installation).
 
 ## Additional Intel Mac prerequisites
 
@@ -106,8 +108,8 @@ The app is self-contained, so removal is deleting what it created. Do these in o
    Windows and `~/.local/share/uv` and `~/Library/Caches/uv` on macOS.
 5. **Delete saved coursework** if you no longer need it (it holds private
    coursework): `%LOCALAPPDATA%\SyllabusCalendar` on Windows,
-   `~/Library/Application Support/SyllabusCalendar` on macOS, and any folder you
-   passed as `--data-dir`.
+   `~/Library/Application Support/SyllabusCalendar` on macOS (practice mode's `practice` folder is inside it), and
+   any folder you passed as `--data-dir`.
 6. **Delete the project folder.** It contains `.venv` (about 350 MB),
    `.setup-venv` (about 55 MB) and `syllabus_calendar.egg-info`.
 
@@ -118,7 +120,8 @@ The app is self-contained, so removal is deleting what it created. Do these in o
 After auto setup, use `.setup-venv/Scripts/uv.exe` (Windows) or
 `./.setup-venv/bin/uv` (Mac) wherever a command below says `uv`.
 Alternatively, install [uv](https://docs.astral.sh/uv/getting-started/installation/).
-Automatic setup leaves out the development tools (pytest, ruff, ty); this adds them:
+Automatic setup leaves out the development tools (pytest, ruff, ty), and running `setup_app.py` again (without
+`--launch`) removes them again; this adds them:
 
 ```text
 uv sync --locked --python 3.13

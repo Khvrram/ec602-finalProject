@@ -6,54 +6,71 @@ calendar. Install first ([prerequisites](installation.md#prerequisites)); the ma
 
 Each step says what to do and what you should see. Wording is quoted from the app; your
 course name and dates will differ. Menus are chosen with the arrow keys and Enter, and
-**Esc** goes back one step. In `--plain` mode, type the menu number instead.
+**Esc** goes back one step. In `--plain` mode, type the menu number instead. Its main menu has fewer, differently
+named entries: **Courses**, **Import / Add work** (import a file, paste, **Add manually**),
+**Review / Organize / Needs dates** (**Import proposals** is the interactive **Review suggested work**; **Class meetings**
+is here too), **Weekly review**, **Connections** (calendar), **Sync**, **Export ICS** and **Quit**. Plain mode's
+**Sync** is the interactive **Sync changes**.
 
 1. **Open practice mode.** From the project folder run
-   `py setup_app.py --simulate --data-dir "practice workspace"` (Mac: `python3 ...`).
-   *Expect:* the installer's three numbered steps the first time ("Step 1 of 3 ...
-   Step 3 of 3"), then a header line `SIMULATION: Sync changes a local test calendar only.
-   No Google events or notifications are sent.` and the question **Connect or select Google
-   now**. Answer **No**: `Skipped Google for now. Local work is available; connect later from
-   Connections.`
+   `py setup_app.py --simulate` (Mac: `python3 setup_app.py --simulate`). Practice mode keeps its work in a
+   `practice` folder inside your saved-work folder, apart from any real workspace; add `--data-dir "some folder"`
+   only if you want it somewhere else.
+   *Expect:* the installer's numbered steps (`Step 2 of 3 ...` and `Step 3 of 3 ...` on every run that is not
+   `--launch`; `Step 1 of 3` only the first time), then `Practice mode: this workspace is <folder>\practice. It is
+   separate from any real saved work.` Then a header line `SIMULATION: Sync changes a local test calendar only.
+   No Google events or notifications are sent.` and the question **Connect or select Google now**. Answer **No**:
+   `Skipped Google for now. Local work is available; connect later from Connections.`
 2. **Create a course.** Choose **Create course**. Enter a name such as `DEMO 101`, term
    `Fall`, the year, and a time zone such as `America/New_York` (Enter accepts the
    suggestion), then save with Enter.
    *Expect:* `Course saved: DEMO 101 (Fall <year>) is now the selected course.` and a main menu
-   whose title names the course.
-3. **Add one deadline.** Choose **Add exam or special date**. Give a title, a date as
-   `YYYY-MM-DD` (pick one in the future) and optionally a start time such as `15:00`, then
-   **Save and confirm**.
-   *Expect:* `Saved <title> (confirmed). Sync changes will create it on the calendar.`
+   titled `Main menu — DEMO 101`.
+3. **Add one exam.** Choose **Add exam or special date**. The form's **Type** starts as **Exam**. Give a title
+   such as `Midterm exam`, a date as `YYYY-MM-DD` (pick one in the future) and optionally a start time such as
+   `15:00`, then **Save and confirm**. (In `--plain` mode the same step is **Import / Add work > Add manually**,
+   which asks for the title, kind, date, start and end one at a time; its kind starts as `assignment`.)
+   *Expect:* `Saved and confirmed Midterm exam locally. Sync changes will create it on the calendar.`
+   (numbered mode: `Saved Midterm exam (confirmed). Sync changes will create it on the calendar.`).
    Leaving the date empty saves a draft instead ("Save without date").
 4. **Pick the practice calendar and Sync.** Open **Google Calendar / connections** (heading
    `Simulation connection (no Google account)`), choose **Select writable test calendar**, then
    **Simulated primary calendar** and confirm. *Expect:* `Calendar selected: Simulated primary
    calendar (demo-student). Nothing was sent; choose Sync changes when ready.` Now choose
-   **Sync changes**. *Expect* a preview like:
+   **Sync changes**. *Expect* a preview like this (your dates differ):
 
    ```text
-   SIMULATION ONLY — target: Simulated primary calendar, account demo-student, ...
-     CREATE: Final project (revision 1)
-       [DEMO 101] Final project
-       Start: 2027-01-15T15:00:00-05:00 America/New_York
+   SIMULATION ONLY — target: Simulated primary calendar, account demo-student, ID demo-student.primary, time zone America/New_York
+     CREATE: Midterm exam (revision 1)
+       [DEMO 101] Midterm exam
+       Start: 2027-01-20T15:00:00-05:00 America/New_York
+       End: 2027-01-20T15:15:00-05:00 America/New_York
+       Color: Lavender
        Reminders: 1440 minutes before (popup)
-       Visibility: Private; shown as Free
+       Visibility: Private; shown as Busy
+       Importance: Not important
+       Status: Not done
+       Tags: none
+       User supplied: Midterm exam; date 2027-01-20; time 15:00
+       Point deadline; calendar display duration: 15 minutes
    TOTAL: 1 create for Simulated primary calendar (demo-student).
    ```
 
-   Approve it (Enter performs the highlighted action) and expect `Sync finished: 1 of 1 changes
-   succeeded.` Run Sync again and expect `No approved changes. Needs dates, drafts, and
-   unchanged items are not sent.`
+   The exam is shown as **Busy** (an assignment or deadline would say Free). With no end time the app shows a
+   15-minute marker after the start. Approve it with **Send these changes** (Enter performs the highlighted
+   action) and expect `Sync finished: 1 of 1 changes succeeded.` Run Sync again and expect `No approved changes.
+   Needs dates, drafts, and unchanged items are not sent.`
 5. **Quit and reopen.** Quit with **Ctrl+Q** (or the Quit entry); the app says saved work is
    ready for next time. Reopen with the same command plus `--launch`:
-   `py setup_app.py --launch --simulate --data-dir "practice workspace"`.
-   *Expect:* your course and deadline are still there, and Sync still says `No approved changes`.
+   `py setup_app.py --launch --simulate` (the same `--data-dir` too, if you used one).
+   *Expect:* your course and exam are still there, and Sync still says `No approved changes`.
 
 ## Try an import (optional, 2 minutes)
 
-Choose **Import a syllabus** and enter the path to `examples/demo-syllabus.txt`.
+Choose **Import a syllabus** (plain: **Import / Add work > PDF or UTF-8 text/Markdown**) and enter the path to
+`examples/demo-syllabus.txt`.
 *Expect:* `Source: demo-syllabus.txt, version 1. Read 1 page. 2 pending work suggestions
-(1 with a date, 1 missing a date). Nothing was sent.` Open **Review suggested work**: the
+(1 with a date, 1 missing a date). Nothing was sent.` Open **Review suggested work** (plain: **Review > Import proposals**): the
 first proposal highlights **Suggested — keep as a new draft** (Enter keeps it) with **Custom / fix**
 second, and shows its evidence, for example `Found "Assignment Alpha due December 15, 2026 at 17:00."
 on page 1 of demo-syllabus.txt.` The dated item stays a draft until you choose **Save and confirm**.
@@ -74,7 +91,7 @@ The names below are the ones the app's menus and messages use.
 | Term | Meaning |
 | --- | --- |
 | **Course** | A class with a name, term, year, time zone, color and reminder defaults. Everything you add belongs to one course. |
-| **Workspace** | The folder holding your saved courses, work and sync history (`--data-dir`; otherwise the default under your user folder). |
+| **Workspace** | The folder holding your saved courses, work and sync history (`--data-dir`; otherwise the default under your user folder). Practice mode (`--simulate`) uses its own `practice` folder inside it. |
 | **Suggestion / proposal** | Work the app found in an imported source, listed under **Review suggested work**. Nothing is saved or sent until you keep, correct, merge or discard it. |
 | **Evidence** | The sentence and page in the source a proposal came from (`Found "..." on page 2`). Hashes and the full text are under details. |
 | **Draft** | Saved work you have not confirmed. Drafts are never sent to Google. |
@@ -90,4 +107,7 @@ The names below are the ones the app's menus and messages use.
 | **Mapping** | The app's record linking a saved item to its Google event, so edits update that event instead of making a duplicate. |
 | **Busy / Free** | How an event shows on your calendar: class sessions and exams are Busy, deadlines Free. All events are Private. |
 | **Removed work** | Work you removed. It leaves active lists, stays in **My work > Removed work**, and can be restored as a draft. |
+| **IANA time zone** | A time zone written as `Area/City`, such as `America/New_York` or `Europe/London` (or exactly `UTC`). It knows each place's daylight-saving rules, which is why the app asks for it instead of `EST` or `US/Eastern`. |
+| **ICS file** | A standard calendar file (`.ics`) that most calendar programs can import. **Export calendar file** writes one as a one-time snapshot; it does not link to Google, so use Sync for events you want kept up to date. |
+| **ETag** | A version stamp Google attaches to each event. The app saves it when it sends an event and compares it before changing or deleting that event, so it can tell that someone edited the event in Google and ask you instead of overwriting. |
 | **OCR** | Local text recognition for PDF pages that are only pictures. It runs on your computer and can take a while. |
