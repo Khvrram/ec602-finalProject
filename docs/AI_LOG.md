@@ -214,3 +214,16 @@ authorization, clarified returning the form by email/document, and checked all
 Git checks passed before commit. No actual native Mac trial was run here.
 No runtime code or dependency change was needed, and no new tests were added for
 prose. Mac observations and outside-student feedback remain uncollected.
+
+
+## December 9: automatic setup and class meetings (#30/#31)
+
+Codex implemented the Python bootstrap, guided setup, class-schedule parser,
+review/persistence, tests and documentation after the owner confirmed the scope.
+The review rejected unconditional weekly expansion and borrowing nearby office
+hours. Tests exposed a partial `Tue + Thu` parse and lost no-class labels split
+from their dates; these were corrected. An office-hour schedule boundary and an
+assumption of globally installed uv were also corrected during separate review.
+The [feature review](setup-meetings-review.md) records actual commands, limitations
+and reference results. Automated/simulated checks are not native Mac or student
+feedback. The owner retains private documents for independent testing.

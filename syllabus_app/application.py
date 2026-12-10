@@ -16,18 +16,22 @@ from rapidocr.utils.process_img import ResizeImgError
 from syllabus_calendar import read_file
 from syllabus_app.domain import Course, Evidence, Kind, Source, WorkItem, clean_text, local_instant, new_id, revise, zone
 from syllabus_app.extraction import Page, extract
+from syllabus_app.meetings import MeetingProposal, extract_meetings
 from syllabus_app.store import Store
 
 
 def import_pages(store: Store, course: Course, name: str, content: bytes, pages: list[Page]) -> Source:
     digest = hashlib.sha256(content).hexdigest()
     existing = store.find_source(course.id, digest)
-    if existing:
+    if existing and store.meeting_scan_complete(existing.id):
         return existing
-    source_id = new_id()
+    source_id = existing.id if existing else new_id()
     result = extract(pages, course.id, source_id, course.year)
     source = Source(source_id, course.id, digest, clean_text(name), 1, tuple(p.ocr for p in pages), result.warnings)
-    return store.import_candidates(source, result.items)
+    meetings = extract_meetings(pages, course.id, source_id, course.year)
+    # Persist a completed scan even when no meetings were found; repeat imports avoid OCR.
+    meetings = meetings or MeetingProposal(source_id, course.id, (), (), (), False)
+    return store.import_candidates(source, result.items, meetings)
 
 
 def import_text(store: Store, course: Course, text: str, name: str = "Pasted announcement") -> Source:
@@ -38,7 +42,7 @@ def import_file(store: Store, course: Course, path: Path) -> Source:
     try:
         content = path.read_bytes()
         existing = store.find_source(course.id, hashlib.sha256(content).hexdigest())
-        if existing:
+        if existing and store.meeting_scan_complete(existing.id):
             return existing
         pages = [Page(p["text"], p["ocr"]) for p in read_file(path)]
         # Refuse a file changed while OCR/read was running; evidence must match its hash.
@@ -157,7 +161,7 @@ def weekly_view(store: Store, now: datetime, timezone: str, selected_day: date |
             continue
         if start <= display_day < end:
             week.append(item)
-        if item.date_status == "resolved" and not item.done and due.astimezone(UTC) <= now.astimezone(UTC):
+        if item.kind != "meeting" and item.date_status == "resolved" and not item.done and due.astimezone(UTC) <= now.astimezone(UTC):
             overdue.append(item)
     order = lambda i: (courses[i.course_id].name, i.day or "", i.start or "", i.title)
     failures = [SyncFailure(store.item(item_id), target, mapping["outcome"])

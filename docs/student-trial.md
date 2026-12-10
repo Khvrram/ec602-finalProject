@@ -102,6 +102,35 @@ Project outline and the now-dated manual report. Expect **two Google events**,
 not four. After cleanup, those two Google events should be gone; the local removed
 records remain available for history. Do not delete the database to remove events.
 
+## New setup and class-meeting checks
+
+Use the newest reviewed revision containing #30/#31. If the setup wizard already
+created `TRIAL 101`, select it instead of creating a second copy in task 1.
+Record whether installation, skipping/retrying Google and reopening were clear.
+
+In a separate course `CLASS TRIAL`, paste this synthetic source:
+
+```text
+Class times: every T TR 13:30-15:15
+Professor office hours: Wednesday 09:00-10:00
+```
+
+Open **Review > Class meetings**. Check Tuesday and Thursday, with no Wednesday
+office-hour event. Confirm a short future date range and exclude one matching
+date. Check every resulting date/time and 15-minute reminder. Cancel once and
+verify nothing was saved, then repeat and save. Sync only these trial sessions,
+verify their Google dates/colors/reminders, and repeat Sync to check no duplicates.
+Reimport the same text; no new sessions should be proposed. Then add a dated
+`Class schedule` with two dates and one `No class` row and verify that only the
+listed noncanceled sessions are used rather than a full weekly expansion.
+
+Edit/remove any mistaken sessions through Saved work. Clean up all `CLASS TRIAL`
+Google events through reviewed deletion Sync and keep the workspace until cleanup
+succeeds. These additional events are separate from the four-item/two-event
+deadline checklist above. Report actual observations; a synthetic source alone
+does not establish compatibility with every syllabus. You may also test your own
+documents privately and report the failing wording without sharing the file.
+
 ## Observer guidance and completion
 
 Let the student try each task before assisting. Record their own words, the

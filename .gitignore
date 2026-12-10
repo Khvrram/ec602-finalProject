@@ -1,4 +1,5 @@
 .venv/
+.setup-venv/
 .trial-venv/
 locked-requirements.txt
 *.egg-info/

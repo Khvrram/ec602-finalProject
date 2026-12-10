@@ -7,6 +7,7 @@ import sqlite3
 from typing import Any
 
 from syllabus_app.domain import Course, Source, WorkItem, encode, revise
+from syllabus_app.meetings import MeetingProposal
 
 
 class StaleState(ValueError):
@@ -20,7 +21,7 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys = ON")
         version = self.db.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (0, 1):
+        if version not in (0, 1, 2):
             self.db.close()
             raise ValueError(f"Database schema {version} is newer than this application supports")
         self.db.executescript("""
@@ -45,7 +46,11 @@ class Store:
                 data TEXT NOT NULL, PRIMARY KEY(item_id, target)
             );
             CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, data TEXT NOT NULL);
-            PRAGMA user_version = 1;
+            CREATE TABLE IF NOT EXISTS meeting_proposals (
+                source_id TEXT PRIMARY KEY REFERENCES sources(id), data TEXT NOT NULL,
+                reviewed INTEGER NOT NULL DEFAULT 0
+            );
+            PRAGMA user_version = 2;
             COMMIT;
         """)
 
@@ -137,19 +142,54 @@ class Store:
         row = self.db.execute("SELECT id FROM sources WHERE course_id=? AND digest=?", (course_id, digest)).fetchone()
         return self.source(row[0]) if row else None
 
-    def import_candidates(self, source: Source, items: tuple[WorkItem, ...]) -> Source:
+    def import_candidates(self, source: Source, items: tuple[WorkItem, ...], meetings: MeetingProposal | None = None) -> Source:
         """Source and inbox are one transaction, including duplicate detection."""
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             existing = self.find_source(source.course_id, source.digest)
             if existing:
+                if meetings and existing.id == meetings.source_id:
+                    self._insert_meetings(meetings)
                 return existing
             source = self._insert_source(source)
             for item in items:
                 if item.course_id != source.course_id or any(e.source_id != source.id for e in item.evidence):
                     raise ValueError("Candidate evidence must refer to its source and course")
                 self.db.execute("INSERT INTO candidates(id,source_id,data) VALUES (?, ?, ?)", (item.id, source.id, encode(item)))
+            if meetings:
+                self._insert_meetings(meetings)
         return source
+
+    def _insert_meetings(self, proposal: MeetingProposal) -> None:
+        source = self.source(proposal.source_id)
+        if source.course_id != proposal.course_id:
+            raise ValueError("Meeting evidence must refer to its source and course")
+        self.db.execute("INSERT OR IGNORE INTO meeting_proposals(source_id,data,reviewed) VALUES (?,?,?)",
+                        (proposal.source_id, encode(proposal), int(not proposal.patterns and not proposal.dated)))
+
+    def meeting_proposals(self, course_id: str) -> list[MeetingProposal]:
+        rows = self.db.execute("SELECT m.data FROM meeting_proposals m JOIN sources s ON s.id=m.source_id WHERE s.course_id=? AND m.reviewed=0 ORDER BY s.version", (course_id,))
+        return [MeetingProposal.from_data(json.loads(row[0])) for row in rows]
+
+    def meeting_scan_complete(self, source_id: str) -> bool:
+        return self.db.execute("SELECT 1 FROM meeting_proposals WHERE source_id=?", (source_id,)).fetchone() is not None
+
+    def save_meetings(self, proposal: MeetingProposal, items: tuple[WorkItem, ...], expected_items: list[WorkItem], course: Course) -> None:
+        """Save exactly the reviewed new sessions, or roll back the entire batch."""
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            row = self.db.execute("SELECT data,reviewed FROM meeting_proposals WHERE source_id=?", (proposal.source_id,)).fetchone()
+            if row is None or row[1] or row[0] != encode(proposal):
+                raise StaleState("Meeting proposal already reviewed or changed")
+            if self.items(proposal.course_id) != expected_items or self.course(course.id) != course:
+                raise StaleState("Course or work changed; preview meetings again")
+            for item in items:
+                if item.course_id != course.id or item.kind != "meeting" or item.review_status != "confirmed":
+                    raise ValueError("Save only confirmed class sessions for this course")
+                if any(old.kind == "meeting" and old.day == item.day for old in expected_items):
+                    raise StaleState("A class session already exists on this date; review it instead")
+                self._write_item(item, None)
+            self.db.execute("UPDATE meeting_proposals SET reviewed=1 WHERE source_id=?", (proposal.source_id,))
 
     def candidates(self, course_id: str) -> list[WorkItem]:
         rows = self.db.execute(

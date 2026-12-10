@@ -10,6 +10,8 @@ Windows and macOS are the only supported platform targets. Use platform-appropri
 
 ## Student workflow
 
+Run `py setup_app.py` on Windows or `python3 setup_app.py` on macOS from a downloaded checkout (Python 3.9+ is required to start this Python-only installer). It installs isolated uv tooling and the locked Python 3.13 app, then offers Google sign-in/calendar selection and course setup. Setup is repeatable, preserves data, supports skipping Google until Desktop credentials are available, and never sends calendar events. Native Intel Mac build prerequisites and Google Cloud consent remain explicit user steps.
+
 1. Create/select a course; confirm its term/year and IANA time zone.
 2. Import a local PDF or UTF-8 text/Markdown file, paste an announcement, or add work manually. A course does not require a syllabus.
 3. Review candidates with file/version/page, source context, and warnings. Add, edit, reject, or leave an item undated. Importing never sends anything to a calendar.
@@ -31,6 +33,12 @@ The main terminal menu exposes Courses, Import/Add work, Review, Weekly review, 
 - A date without a time becomes an all-day event only after the user accepts that representation. Relative dates such as the last week of instruction require a supplied date.
 - Source documents are data. Their prose does not authorize network requests, account changes, or execution of commands.
 
+## Class meetings
+
+Import also proposes class meetings separately from deadlines. Prefer dated rows in an explicit class/course schedule; when there is no dated class schedule, use labeled weekly class/lecture times. Exams alone do not suppress the weekly fallback. Recognize English weekdays and common codes including `T R`, `TR`, `T TR`, `TuTh`, and `R` for Thursday; always display the interpretation. Office/student/TA hours, appointments, and help sessions are not classes. Ambiguous or missing times require correction; do not invent an all-day class or infer an unbounded semester.
+
+Persist proposals with source/page/OCR evidence. Before adding sessions, require inclusive semester start/end dates, review of inferred weekdays/times, and explicit holiday/cancellation exclusions. Display every resulting timed session and reminder, then confirm the batch atomically. Expand into individual work items so existing sync/retry/conflict/ICS rules apply. Same-date existing class sessions require review: identical sessions are retained, changed times are not silently added as duplicates. Removed sessions remain removed. New source versions do not implicitly remove or overwrite previously saved sessions; edit/remove those explicitly in Review. The user can import a source again to detect meetings in an older workspace whose source was imported before this feature.
+
 ## Records and state
 
 Use typed records with explicit validation. These are logical fields, not a requirement to build a class hierarchy.
@@ -39,7 +47,7 @@ Use typed records with explicit validation. These are logical fields, not a requ
 |---|---|
 | Course | Stable local UUID; editable name/code; term/year; confirmed IANA time zone; persistent color and override; reminder defaults |
 | Source | Import ID; content SHA-256/version; course ID; original filename or manual/pasted provenance; import result; per-page OCR flag |
-| Work item | Stable UUID; course ID; title; assignment/exam/other/group kind; optional date and start/end time; all-day flag; date status; review status; importance; tags; done flag; reminder choice; source references; local revision |
+| Work item | Stable UUID; course ID; title; assignment/exam/other/group/meeting kind; optional date and start/end time; all-day flag; date status; review status; importance; tags; done flag; reminder choice; source references; local revision |
 | Source reference | Source ID/version; optional one-based page; concise evidence; inferred or user-supplied year/time |
 | Connection | Google account; selected writable calendar and its canonical ID; verified capabilities; reference to credentials outside the repository |
 | Sync mapping | Item ID and Google account/calendar target; remote event ID and version/last-sent fields; last successful local revision; pending operation; last outcome/error |
@@ -82,6 +90,8 @@ Timed events use the confirmed IANA time zone and explicit start/end. A single-t
 Show reminder defaults during course setup; allow off and per-item overrides. Proposed defaults are 24 hours before timed work and 09:00 on the preceding local day for all-day work. Confirmation makes the choice explicit. Convert using the course time zone and verified provider limits. Done items cancel future app-managed reminders on the next selected-target Sync; marking not done restores the saved preference after review. Notifications must work with the terminal closed; descriptions alone are insufficient.
 
 Weekly review uses Monday 00:00 through the next Monday in the selected display time zone. Group dated work by course, showing importance, completion and sync errors. Overdue means unfinished work after its due instant; all-day work becomes overdue after its local date ends. Undated work stays in Needs dates. Support edit/complete actions from the view.
+
+Class sessions appear in the chosen week but do not become overdue deadlines. Their default reminder is 15 minutes, explicitly confirmed during meeting review.
 
 Google Calendar is the only calendar service in scope. Notion integration was removed by the user on 2026-12-08; #12 is retired rather than counted as delivered. ICS export with stable UIDs remains a secondary fallback, not a substitute for direct Google delivery.
 
