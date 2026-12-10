@@ -28,7 +28,7 @@ def import_pages(store: Store, course: Course, name: str, content: bytes, pages:
     if existing and store.meeting_scan_complete(existing.id):
         return existing
     source_id = existing.id if existing else new_id()
-    result = extract(pages, course.id, source_id, course.year)
+    result = extract(pages, course.id, source_id, course.year, course.term, course.timezone)
     source = Source(source_id, course.id, digest, clean_text(name), 1, tuple(p.ocr for p in pages), result.warnings)
     meetings = extract_meetings(pages, course.id, source_id, course.year)
     # Persist a completed scan even when no meetings were found; repeat imports avoid OCR.
