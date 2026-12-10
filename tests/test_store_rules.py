@@ -1,6 +1,7 @@
 """Store-level rules: course edits, unreadable records, deletion, locking and migration."""
 
 from contextlib import closing
+import time
 from datetime import UTC, date, datetime
 import json
 import sqlite3
@@ -9,9 +10,9 @@ from dataclasses import replace
 import pytest
 
 from syllabus_app.application import add_manual, reconfirm_work, reconfirmable, weekly_view
-from syllabus_app.domain import Course, new_id
+from syllabus_app.domain import Course, encode, new_id
 from syllabus_app.ics import build_calendar
-from syllabus_app.store import Store
+from syllabus_app.store import SCHEMA_VERSION, Store, StoreBusy
 from syllabus_app.terminal import Terminal
 
 
@@ -163,6 +164,118 @@ def test_main_menu_stops_after_repeated_failures_instead_of_looping(workspace, m
     Terminal(store, None, read=lambda prompt: pytest.fail("No input should be requested"), write=output.append).run()
     assert 0 < sum("Could not complete" in line for line in output) <= 5
     assert any("repeated" in line.lower() for line in output)
+
+
+V3_SCHEMA = """
+    CREATE TABLE courses (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+    CREATE TABLE sources (id TEXT PRIMARY KEY, course_id TEXT NOT NULL REFERENCES courses(id),
+        digest TEXT NOT NULL, version INTEGER NOT NULL, data TEXT NOT NULL, UNIQUE(course_id, digest), UNIQUE(course_id, version));
+    CREATE TABLE items (id TEXT PRIMARY KEY, course_id TEXT NOT NULL REFERENCES courses(id),
+        revision INTEGER NOT NULL CHECK(revision > 0), data TEXT NOT NULL);
+    CREATE TABLE candidates (id TEXT PRIMARY KEY, source_id TEXT NOT NULL REFERENCES sources(id),
+        data TEXT NOT NULL, decision TEXT NOT NULL DEFAULT 'pending', item_id TEXT REFERENCES items(id));
+    CREATE TABLE mappings (item_id TEXT NOT NULL REFERENCES items(id), target TEXT NOT NULL,
+        data TEXT NOT NULL, PRIMARY KEY(item_id, target));
+    CREATE TABLE settings (key TEXT PRIMARY KEY, data TEXT NOT NULL);
+    CREATE TABLE meeting_proposals (source_id TEXT PRIMARY KEY REFERENCES sources(id), data TEXT NOT NULL,
+        reviewed INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE removed_sources (source_id TEXT PRIMARY KEY REFERENCES sources(id));
+"""
+
+
+def old_database(path, version, course):
+    db = sqlite3.connect(path)
+    db.executescript(V3_SCHEMA)
+    db.execute("INSERT INTO courses VALUES (?, ?)", (course.id, encode(course)))
+    db.execute(f"PRAGMA user_version = {version}")
+    db.commit()
+    db.close()
+
+
+@pytest.mark.parametrize("version", [2, 3])
+def test_opening_an_older_database_backs_it_up_then_migrates(tmp_path, version):
+    path = tmp_path / "work.sqlite3"
+    course = Course.create("OLD", "Fall", 2026, "UTC")
+    old_database(path, version, course)
+    with closing(Store(path)) as store:
+        assert store.courses() == [course]
+        assert store.db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+        assert "record" in {row[1] for row in store.db.execute("PRAGMA table_info(removed_sources)")}
+    backup = tmp_path / f"work.sqlite3.v{version}.bak"
+    assert backup.exists()
+    with closing(sqlite3.connect(backup)) as saved:
+        assert saved.execute("PRAGMA user_version").fetchone()[0] == version
+        assert saved.execute("SELECT count(*) FROM courses").fetchone()[0] == 1
+        assert "record" not in {row[1] for row in saved.execute("PRAGMA table_info(removed_sources)")}
+
+
+def test_fresh_and_current_databases_make_no_backup_and_no_write_at_startup(tmp_path):
+    path = tmp_path / "work.sqlite3"
+    Store(path).close()
+    assert not list(tmp_path.glob("*.bak"))
+    holder = sqlite3.connect(path, isolation_level=None)
+    holder.execute("BEGIN IMMEDIATE")  # Another window mid-save.
+    try:
+        with closing(Store(path)) as second:  # Startup needs no write, so it is not locked out.
+            assert second.courses() == []
+            second.db.execute("PRAGMA busy_timeout=0")
+            with pytest.raises(StoreBusy, match="Another Syllabus Calendar window"):
+                second.add_course(Course.create("X", "Fall", 2026, "UTC"))
+            with pytest.raises(StoreBusy, match="Another Syllabus Calendar window"):
+                second.set_setting("a", 1)
+            assert not second.db.in_transaction
+    finally:
+        holder.execute("ROLLBACK")
+        holder.close()
+
+
+def test_a_newer_database_is_refused_without_changes(tmp_path):
+    path = tmp_path / "work.sqlite3"
+    Store(path).close()
+    db = sqlite3.connect(path)
+    db.execute(f"PRAGMA user_version = {SCHEMA_VERSION + 1}")
+    db.commit()
+    db.close()
+    with pytest.raises(ValueError, match="newer"):
+        Store(path)
+    assert not list(tmp_path.glob("*.bak"))
+
+
+def test_a_locked_migration_reports_clearly_and_a_retry_works(tmp_path):
+    path = tmp_path / "work.sqlite3"
+    course = Course.create("OLD", "Fall", 2026, "UTC")
+    old_database(path, 2, course)
+    holder = sqlite3.connect(path, isolation_level=None)
+    holder.execute("BEGIN IMMEDIATE")
+    try:
+        started = time.monotonic()
+        with pytest.raises(ValueError, match="Another Syllabus Calendar window"):
+            Store(path)
+        assert time.monotonic() - started < 30
+    finally:
+        holder.execute("ROLLBACK")
+        holder.close()
+    with closing(Store(path)) as retried:  # The failed constructor left no open transaction behind.
+        assert retried.courses() == [course] and not retried.db.in_transaction
+
+
+def test_manual_entry_is_atomic(workspace, monkeypatch):
+    store, course = workspace
+    def explode(*args):
+        raise RuntimeError("disk failure")
+    monkeypatch.setattr(store, "_write_item", explode)
+    with pytest.raises(RuntimeError):
+        add_manual(store, course, "Exam 1", "2026-12-15", reviewed=True)
+    for table in ("sources", "candidates", "items"):
+        assert store.db.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0
+
+
+def test_manual_entry_leaves_one_accepted_proposal_and_one_item(workspace):
+    store, course = workspace
+    item = add_manual(store, course, "Exam 1", "2026-12-15", reviewed=True)
+    assert store.item(item.id) == item and not store.candidates(course.id)
+    decision = store.db.execute("SELECT decision,item_id FROM candidates").fetchone()
+    assert tuple(decision) == ("accepted", item.id)
 
 
 def test_edit_course_with_enter_through_every_prompt_reports_no_changes(workspace):

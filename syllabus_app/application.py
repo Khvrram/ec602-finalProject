@@ -79,8 +79,7 @@ def add_manual(store: Store, course: Course, title: str, day: str | None = None,
     if reviewed and day:
         item = replace(confirm_item(store, item, course), revision=1)
     source = Source(source_id, course.id, hashlib.sha256(repr(item).encode()).hexdigest(), "Manual entry", 1, ())
-    store.import_candidates(source, (item,))
-    store.decide_candidate(item, item)
+    store.add_manual_item(item, source)
     return item
 
 

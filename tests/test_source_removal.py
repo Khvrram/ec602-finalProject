@@ -155,7 +155,7 @@ def test_schema_two_migration_preserves_saved_imports(workspace, tmp_path):
     store.db.execute("PRAGMA user_version=2")
     store.db.commit()
     with closing(Store(tmp_path / "work.sqlite3")) as reopened:
-        assert reopened.db.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert reopened.db.execute("PRAGMA user_version").fetchone()[0] == 4
         assert reopened.imported_sources(course.id) == [source]
         assert len(reopened.candidates(course.id)) == 2
         reopened.remove_source(reopened.preview_source_removal(source.id))
@@ -175,3 +175,82 @@ def test_stale_meeting_review_and_candidate_cannot_restore_removed_source(worksp
     with pytest.raises(StaleState):
         save_classes(store, course, schedule, previously_reviewed=True)
     assert not store.items()
+
+
+def run_plain(store, answers):
+    output, entries = [], iter(answers)
+    Terminal(store, None, read=lambda prompt: (output.append(prompt), next(entries))[1], write=output.append).run()
+    return "\n".join(output)
+
+
+def test_restore_after_remove_brings_back_suggestions_work_and_schedule(workspace):
+    store, course = workspace
+    source = import_text(store, course, WRONG, "wrong-syllabus.txt")
+    final, midterm = store.candidates(course.id)
+    store.decide_candidate(midterm, None)  # The student discarded this proposal themselves.
+    store.remove_source(store.preview_source_removal(source.id))
+    assert not store.candidates(course.id) and not store.meeting_proposals(course.id)
+    with pytest.raises(StaleState, match="removed from this course"):
+        import_text(store, course, WRONG, "again.txt")  # Identical re-import stays suppressed.
+    assert [s.id for s in store.removed_sources(course.id)] == [source.id]
+    plan = store.preview_source_restore(source.id)
+    assert [c.id for c in plan.candidates] == [final.id] and plan.reopen_schedule
+    store.restore_source(plan)
+    assert [c.id for c in store.candidates(course.id)] == [final.id], "Only the suggestion dismissed by the removal returns"
+    assert store.meeting_proposals(course.id) and not store.removed_sources(course.id)
+    assert import_text(store, course, WRONG, "again.txt").id == source.id  # No longer suppressed.
+
+
+def test_restore_does_not_resurrect_work_removed_on_purpose(workspace):
+    store, course = workspace
+    source = import_text(store, course, WRONG, "wrong-syllabus.txt")
+    final, midterm = store.candidates(course.id)
+    store.decide_candidate(final, final)
+    store.save_item(revise(final, review_status="removed"), final.revision)  # On purpose, before the syllabus removal.
+    store.decide_candidate(midterm, midterm)
+    store.remove_source(store.preview_source_removal(source.id))
+    assert store.item(midterm.id).review_status == "removed"
+    plan = store.preview_source_restore(source.id)
+    assert [i.id for i in plan.items] == [midterm.id]
+    store.restore_source(plan)
+    assert store.item(midterm.id).review_status == "draft"
+    assert store.item(final.id).review_status == "removed"
+
+
+def test_restore_reopens_a_schedule_that_was_pending_and_stale_previews_fail(workspace):
+    store, course = workspace
+    source = import_text(store, course, WRONG, "wrong-syllabus.txt")
+    store.remove_source(store.preview_source_removal(source.id))
+    plan = store.preview_source_restore(source.id)
+    assert plan.reopen_schedule
+    store.restore_source(plan)
+    assert len(store.meeting_proposals(course.id)) == 1
+    with pytest.raises(ValueError, match="not removed"):
+        store.preview_source_restore(source.id)
+    with pytest.raises(StaleState):
+        store.restore_source(plan)
+
+
+def test_restore_of_a_removal_made_before_removals_were_recorded(workspace):
+    store, course = workspace
+    source = import_text(store, course, WRONG, "wrong-syllabus.txt")
+    store.remove_source(store.preview_source_removal(source.id))
+    with store.db:
+        store.db.execute("UPDATE removed_sources SET record=NULL")
+    plan = store.preview_source_restore(source.id)
+    assert plan.legacy and len(plan.candidates) == 2 and not plan.items
+    store.restore_source(plan)
+    assert len(store.candidates(course.id)) == 2
+
+
+def test_plain_restore_previews_and_enter_alone_changes_nothing(workspace):
+    store, course = workspace
+    source = import_text(store, course, WRONG, "wrong-syllabus.txt")
+    store.remove_source(store.preview_source_removal(source.id))
+    # Courses > More course actions > Restore a removed syllabus > choose the syllabus > Enter at the confirmation.
+    transcript = run_plain(store, ["1", "5", "2", "1", "", "8"])
+    assert "wrong-syllabus.txt" in transcript and "Return 2 suggestions" in transcript and "Nothing changed" in transcript
+    assert store.source_removed(source.id)
+    transcript = run_plain(store, ["1", "5", "2", "1", "yes", "8"])
+    assert "Syllabus restored" in transcript and not store.source_removed(source.id)
+    assert len(store.candidates(course.id)) == 2

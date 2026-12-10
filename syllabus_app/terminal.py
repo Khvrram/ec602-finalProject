@@ -233,9 +233,37 @@ class Terminal:
                 "Use Courses > More course actions > Re-confirm work to approve them again.")
 
     def course_tools(self) -> None:
-        action = self.choose("More course actions", ["Re-confirm work returned to review"])
+        action = self.choose("More course actions", ["Re-confirm work returned to review", "Restore a removed syllabus"])
         if action == 0:
             self.reconfirm_work()
+        elif action == 1:
+            self.restore_syllabus()
+
+    def restore_syllabus(self) -> None:
+        course = self.course()
+        removed = self.store.removed_sources(course.id)
+        if not removed:
+            self.say(f"No removed syllabi for {course.name}.")
+            return
+        source = removed[self.choose(f"Removed syllabi for {course.name}", [f"{s.name} — version {s.version}" for s in removed])]
+        plan = self.store.preview_source_restore(source.id)
+        lines = [f"RESTORE {source.name} TO {course.name}",
+                 f"Return {len(plan.candidates)} suggestions to Review suggested work.",
+                 f"Return {len(plan.items)} items removed with it to My work as drafts."]
+        if plan.reopen_schedule:
+            lines.append("Reopen its class schedule for review.")
+        if plan.legacy:
+            lines.append("Removed before removals were recorded: every suggestion it dismissed returns, "
+                         "including any you discarded yourself.")
+        self.say("\n".join([*lines, "Items you removed on purpose stay removed. Nothing is sent to Google."]))
+        for heading, items in [("Return suggestion", plan.candidates), ("Return as draft", plan.items)]:
+            for item in items:
+                self.say(f"{heading}: {self.label(item)}")
+        if not self.yes(f"Restore this syllabus to {course.name} and apply exactly this preview"):
+            self.say("Nothing changed.")
+            return
+        self.store.restore_source(plan)
+        self.say("Syllabus restored. Review its suggestions and class schedule again; confirm any restored drafts before Sync.")
 
     def reconfirm_work(self) -> None:
         course = self.course()
