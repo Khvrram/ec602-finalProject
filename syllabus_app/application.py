@@ -157,8 +157,15 @@ def merge_candidate(store: Store, candidate: WorkItem, existing: WorkItem, accep
         raise ValueError("Removed work cannot be restored by an import; restore and review it first")
     evidence = tuple(dict.fromkeys((*existing.evidence, *candidate.evidence)))
     changes: dict = {"evidence": evidence}
-    if accept_fields:
+    if accept_fields and candidate.day:
         # Organization, title corrections and identity are deliberately preserved.
+        # An undated proposal never replaces a saved date with nothing.
+        sources = [e.source_id for e in (*candidate.evidence, *existing.evidence)]
+        if existing.day and sources and (existing.day, existing.start, existing.end) != (candidate.day, candidate.start, candidate.end):
+            replaced = Evidence(
+                sources[0], None, f"Accepted proposed date/time {candidate.day} {candidate.start or 'all-day'}",
+                inference=f"Replaced saved date/time {existing.day} {existing.start or 'all-day'} {existing.end or ''}".strip())
+            changes["evidence"] = (*evidence, replaced)
         changes.update(day=candidate.day, start=candidate.start, end=candidate.end,
                        all_day=candidate.all_day, date_status=candidate.date_status, warnings=candidate.warnings)
     merged = revise(existing, **changes)

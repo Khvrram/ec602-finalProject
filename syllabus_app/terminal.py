@@ -364,8 +364,11 @@ class Terminal:
             old = existing[self.choose("Choose the same task (including manually entered work)", [self.label(i) for i in existing])]
             self.show(old)
             self.say(f"Proposed date/time: {candidate.day or 'Needs date'} {candidate.start or 'all-day'} {candidate.end or ''}\nExisting date/time: {old.day or 'Needs date'} {old.start or 'all-day'} {old.end or ''}")
-            decision = self.choose("Merge decision", ["Keep my fields; attach new evidence", "Accept proposed date/time; retain my title and organization", "Cancel"])
-            if decision != 2 and self.yes("Save this merge as a draft for review"):
+            options = ["Keep my fields; attach new evidence"]
+            if candidate.day:  # An undated proposal has no date to accept.
+                options.append("Accept proposed date/time; retain my title and organization")
+            decision = self.choose("Merge decision", [*options, "Cancel"])
+            if decision != len(options) and self.yes("Save this merge as a draft for review"):
                 merge_candidate(self.store, candidate, old, decision == 1)
         elif action == 2 and self.yes("Discard this proposal"):
             self.store.decide_candidate(candidate, None)
