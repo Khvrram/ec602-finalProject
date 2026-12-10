@@ -5,12 +5,12 @@ from datetime import UTC, datetime
 
 import pytest
 
+from plain import Pick, run_plain
 from syllabus_app.application import add_manual, merge_candidate, save_correction, weekly_view
 from syllabus_app.domain import Course, Evidence, Source, WorkItem, confirm, new_id, revise
 from syllabus_app.simulation import SimulatedProvider
 from syllabus_app.store import Store
 from syllabus_app.sync import execute, preview, select_target
-from syllabus_app.terminal import Terminal
 
 
 @pytest.fixture
@@ -89,7 +89,5 @@ def test_color_only_course_edit_keeps_work_confirmed_and_updates_the_event(synce
 def test_plain_sync_prints_the_stale_event_warning(synced):
     store, provider, course, target, item = synced
     store.update_course(replace(course, timezone="America/Chicago"), course)
-    output, answers = [], iter(["6", "8"])
-    Terminal(store, provider, read=lambda prompt: (output.append(prompt), next(answers))[1], write=output.append).run()
-    text = "\n".join(output)
+    text = run_plain(store, [Pick("Sync"), Pick("Quit")], provider)
     assert "Exam A is on the calendar" in text and "No approved changes" in text

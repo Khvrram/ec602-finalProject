@@ -9,6 +9,7 @@ from dataclasses import replace
 
 import pytest
 
+from plain import Pick, run_plain
 from syllabus_app.application import add_manual, reconfirm_work, reconfirmable, weekly_view
 from syllabus_app.domain import Course, confirm, encode, new_id, revise
 from syllabus_app.ics import build_calendar
@@ -23,12 +24,6 @@ def workspace(tmp_path):
         store.add_course(course)
         store.set_setting("course", course.id)
         yield store, course
-
-
-def run_plain(store, answers):
-    output, entries = [], iter(answers)
-    Terminal(store, None, read=lambda prompt: (output.append(prompt), next(entries))[1], write=output.append).run()
-    return "\n".join(output)
 
 
 def confirmed_work(store, course):
@@ -151,7 +146,7 @@ def test_main_menu_falls_back_to_no_course_when_the_selected_course_is_unusable(
         store.set_setting("course", new_id())
     else:
         corrupt(store, "courses", course.id, lambda d: d.update(timezone="Mars/Base"))
-    transcript = run_plain(store, ["8"])
+    transcript = run_plain(store, [Pick("Quit")])
     assert "no course selected" in transcript and "Could not complete" not in transcript
 
 
@@ -332,10 +327,10 @@ def test_restoring_a_class_on_a_date_that_has_one_warns_and_needs_confirmation(w
     right = save_sessions(store, course, "Lectures: Tue Thu 17:30-19:15", "right.txt")[0]
     assert store.meeting_conflicts(store.item(wrong.id), store.items(course.id), overlap_only=False) == [right]
     # My work / edit: Review > Removed work > the class > Restore removed work as draft > Enter (default: no).
-    transcript = run_plain(store, ["3", "4", "1", "5", "", "8"])
+    transcript = run_plain(store, [Pick("Review"), Pick("Removed work"), "1", Pick("Restore removed work"), "", Pick("Quit")])
     assert "A class already exists on 2026-09-03" in transcript
     assert store.item(wrong.id).review_status == "removed"
-    transcript = run_plain(store, ["3", "4", "1", "5", "yes", "yes", "8"])
+    transcript = run_plain(store, [Pick("Review"), Pick("Removed work"), "1", Pick("Restore removed work"), "yes", "yes", Pick("Quit")])
     assert store.item(wrong.id).review_status == "draft"
 
 
@@ -373,7 +368,7 @@ def test_courses_that_already_duplicate_each_other_can_still_change_color(worksp
 def test_create_course_prompt_stops_at_a_duplicate_even_with_enter_everywhere(workspace):
     store, course = workspace
     # Courses > Create: name, term (Enter = Fall), year, ... the duplicate is reported before any save prompt.
-    transcript = run_plain(store, ["1", "1", "DEMO", "", "2026", "8"])
+    transcript = run_plain(store, [Pick("Courses"), Pick("Create course"), "DEMO", "", "2026", Pick("Quit")])
     assert "already exists" in transcript and "Save this course" not in transcript
     assert len(store.courses()) == 1
 
@@ -383,7 +378,7 @@ def test_select_course_rows_are_distinguishable(workspace):
     other = Course.create("DEMO", "Fall", 2026, "Europe/London")
     store.add_course(replace(other, name="DEMO B"))
     confirmed_work(store, course)
-    transcript = run_plain(store, ["1", "2", "1", "8"])
+    transcript = run_plain(store, [Pick("Courses"), Pick("Select course"), "1", Pick("Quit")])
     assert "America/New_York" in transcript and "Europe/London" in transcript
     assert "5 work items" in transcript and "0 work items" in transcript
 
@@ -426,10 +421,10 @@ def test_plain_delete_course_previews_and_enter_keeps_everything_while_yes_delet
     store, course = workspace
     confirmed_work(store, course)
     # Courses > More course actions > Delete this course > answer the confirmation.
-    transcript = run_plain(store, ["1", "5", "3", "", "8"])  # Enter keeps the course: deletion has no one-key path.
+    transcript = run_plain(store, [Pick("Courses"), Pick("More course actions"), Pick("Delete this course"), "", Pick("Quit")])  # Enter keeps the course: deletion has no one-key path.
     assert "DELETE DEMO" in transcript and "5 saved items" in transcript and "Course kept — nothing was deleted." in transcript
     assert [c.id for c in store.courses()] == [course.id]
-    transcript = run_plain(store, ["1", "5", "3", "yes", "8"])
+    transcript = run_plain(store, [Pick("Courses"), Pick("More course actions"), Pick("Delete this course"), "yes", Pick("Quit")])
     assert "Course DEMO deleted: 5 saved items removed" in transcript and "no course selected" in transcript
     assert store.courses() == [] and all(i.review_status == "removed" for i in store.items())
 
@@ -438,7 +433,7 @@ def test_edit_course_with_enter_through_every_prompt_reports_no_changes(workspac
     store, course = workspace
     before = snapshot(confirmed_work(store, course) and store)
     # Courses > Edit selected course; Enter accepts all eight defaults; the all-day question defaults to yes.
-    transcript = run_plain(store, ["1", "3", "", "", "", "", "", "", "", "", "8"])
+    transcript = run_plain(store, [Pick("Courses"), Pick("Edit selected course"), "", "", "", "", "", "", "", "", Pick("Quit")])
     assert "No changes to save." in transcript
     assert snapshot(store) == before
     assert store.course(course.id) == course
@@ -447,6 +442,6 @@ def test_edit_course_with_enter_through_every_prompt_reports_no_changes(workspac
 def test_edit_course_timezone_reports_how_many_items_returned_to_review(workspace):
     store, course = workspace
     confirmed_work(store, course)
-    transcript = run_plain(store, ["1", "3", "", "", "", "America/Chicago", "", "", "", "", "yes", "8"])
+    transcript = run_plain(store, [Pick("Courses"), Pick("Edit selected course"), "", "", "", "America/Chicago", "", "", "", "", "yes", Pick("Quit")])
     assert "4 confirmed items moved back to draft" in transcript
     assert store.course(course.id).timezone == "America/Chicago"

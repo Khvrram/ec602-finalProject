@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from plain import Pick, run_plain
 from syllabus_app.application import import_file, import_text, weekly_view
 from syllabus_app.domain import Course, Page, confirm, revise
 from syllabus_app.ics import export_calendar
@@ -13,7 +14,6 @@ from syllabus_app.meetings import expand_meetings, extract_meetings, parse_weekd
 from syllabus_app.simulation import SimulatedProvider
 from syllabus_app.store import StaleState, Store
 from syllabus_app.sync import execute, preview, select_target
-from syllabus_app.terminal import Terminal
 
 
 @pytest.mark.parametrize("notation,expected", [
@@ -131,32 +131,26 @@ def test_semester_range_limit_is_the_shared_constant(workspace) -> None:
         expand_meetings(proposal, course, (1,), "13:30", "15:15", first, last_allowed + timedelta(days=1), set())
 
 
-def run_review(store: Store, extra: list[str] | None = None) -> str:
-    entries = iter(["3", "5", "1", "2026-09-01", "2026-09-10", "2026-09-03", "15", "", "", "", *(extra or ["yes", "8"])])
-    output: list[str] = []
-    def read(prompt: str) -> str:
-        output.append(prompt)
-        return next(entries)
-    Terminal(store, read=read, write=output.append).run()
-    assert next(entries, None) is None
-    return "\n".join(output)
+def run_review(store: Store, extra: list[str | Pick] | None = None) -> str:
+    return run_plain(store, [Pick("Review"), Pick("Class meetings"), "1", "2026-09-01", "2026-09-10", "2026-09-03", "15",
+                             "", "", "", *(extra or ["yes", Pick("Quit")])])
 
 
 def test_compact_preview_keeps_dates_and_optional_source_details(workspace) -> None:
     store, course = workspace
-    compact = run_review(store, ["no", "8"])
+    compact = run_review(store, ["no", Pick("Quit")])
     for day in ("2026-09-01", "2026-09-08", "2026-09-10"):
         assert f"{day}  13:30–15:15" in compact
     assert compact.count("Reminder: 15 minutes before") == 1
     assert "SHA-256" not in compact and not store.items()
-    expanded = run_review(store, ["details", "no", "8"])
+    expanded = run_review(store, ["details", "no", Pick("Quit")])
     assert "SHA-256" in expanded and "Lecture times: T TR" in expanded
     assert not store.items() and store.meeting_proposals(course.id)
 
 
 def test_review_cancel_restart_sync_and_ics(workspace, tmp_path: Path) -> None:
     store, course = workspace
-    run_review(store, ["no", "8"])
+    run_review(store, ["no", Pick("Quit")])
     assert not store.items() and len(store.meeting_proposals(course.id)) == 1
     reopened = Store(tmp_path / "work.sqlite3")
     provider = SimulatedProvider(tmp_path / "calendar.sqlite3")
@@ -254,8 +248,7 @@ def test_exclusion_typo_and_incomplete_class_time_cannot_be_confirmed(workspace)
 
 def test_discard_schedule_and_reimport_do_not_reopen_it(workspace) -> None:
     store, course = workspace
-    entries = iter(["3", "5", "2", "1", "yes", "8"])
-    Terminal(store, read=lambda _: next(entries), write=lambda _: None).run()
+    run_plain(store, [Pick("Review"), Pick("Class meetings"), Pick("Discard a class schedule"), "1", "yes", Pick("Quit")])
     assert not store.meeting_proposals(course.id) and not store.items()
     import_text(store, course, "Lecture times: T TR 13:30-15:15\nOffice hours: Wed 09:00-10:00")
     assert not store.meeting_proposals(course.id)

@@ -5,11 +5,11 @@ from pathlib import Path
 
 import pytest
 
+from plain import Pick, run_plain
 from syllabus_app.application import import_text
 from syllabus_app.domain import Course, Page
 from syllabus_app.meetings import expand_meetings, extract_meetings, parse_weekdays
 from syllabus_app.store import Store
-from syllabus_app.terminal import Terminal
 
 COURSE, SOURCE = "11111111111111111111111111111111", "22222222222222222222222222222222"
 
@@ -404,15 +404,9 @@ def test_class_titles_have_no_redundant_prefix_for_generic_sessions(workspace) -
 def test_slash_schedule_end_to_end_through_the_plain_class_meetings_review(workspace) -> None:
     store, course = workspace
     import_text(store, course, SLASH_SCHEDULE)
-    entries = iter(["3", "5", "1", "2026-09-01", "2026-12-20", "-", "15", "", "", "", "yes", "8"])
-    output: list[str] = []
-
-    def read(prompt: str) -> str:
-        output.append(prompt)
-        return next(entries)
-
-    Terminal(store, read=read, write=output.append).run()
+    transcript = run_plain(store, [Pick("Review"), Pick("Class meetings"), "1", "2026-09-01", "2026-12-20", "-", "15",
+                                   "", "", "", "yes", Pick("Quit")])
     assert [(i.day, i.title, i.start, i.end) for i in sorted(store.items(), key=lambda i: i.day or "")] == [
         ("2026-09-03", "Class: Intro", "14:00", "15:15"), ("2026-09-08", "Class: Basics", "14:00", "15:15"),
         ("2026-09-10", "Class: Loops", "14:00", "15:15"), ("2026-09-15", "Class: Funcs", "14:00", "15:15")]
-    assert "Using dated sessions" in "\n".join(output)
+    assert "Using dated sessions" in transcript

@@ -5,10 +5,10 @@ from datetime import UTC, date, datetime
 
 import pytest
 
+from plain import Pick, run_plain
 from syllabus_app.application import add_manual, import_text, merge_candidate, weekly_view
 from syllabus_app.domain import Course, revise
 from syllabus_app.store import Store
-from syllabus_app.terminal import Terminal
 
 
 @pytest.fixture
@@ -18,12 +18,6 @@ def workspace(tmp_path):
         store.add_course(course)
         store.set_setting("course", course.id)
         yield store, course
-
-
-def run_plain(store, answers):
-    output, entries = [], iter(answers)
-    Terminal(store, None, read=lambda prompt: (output.append(prompt), next(entries))[1], write=output.append).run()
-    return "\n".join(output)
 
 
 def undated_candidate(store, course, title="Project proposal"):
@@ -57,7 +51,7 @@ def test_plain_merge_hides_the_date_option_for_undated_proposals(workspace):
     saved = add_manual(store, course, "Project proposal", "2026-12-30", "09:00", "10:00", reviewed=True)
     undated_candidate(store, course)
     # Review > Import proposals > first > Match to existing > saved item > keep-my-fields > yes
-    transcript = run_plain(store, ["3", "1", "1", "2", "1", "1", "yes", "8"])
+    transcript = run_plain(store, [Pick("Review"), Pick("Import proposals"), "1", Pick("Match to existing work"), "1", "1", "yes", Pick("Quit")])
     assert "Accept proposed date/time" not in transcript
     item = store.item(saved.id)
     assert (item.day, item.start, item.end, item.review_status) == ("2026-12-30", "09:00", "10:00", "draft")
@@ -132,5 +126,5 @@ def test_plain_weekly_review_lists_the_needs_review_bucket(workspace):
     store, course = workspace
     add_manual(store, course, "Midterm 1", "2026-10-20", "15:00", "16:00", "exam")
     # Weekly review: Enter keeps the zone, a week date, include done, no editing.
-    transcript = run_plain(store, ["4", "", "2026-12-10", "", "no", "8"])
+    transcript = run_plain(store, [Pick("Weekly review"), "", "2026-12-10", "", "no", Pick("Quit")])
     assert "Needs review" in transcript and "Midterm 1" in transcript

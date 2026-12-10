@@ -43,20 +43,20 @@ def test_imported_sources_are_numbered_without_manual_entries_and_corrections(tm
 ALL_MODULES = sorted(path.name for path in PACKAGE.glob("*.py"))
 LIMITS = (40320, 371, 2500, "2500")  # each is defined once, as a module constant, in its home module
 HOMES = {"domain.py": (40320, 371), "google.py": (2500,)}
-# tui.py still asserts and repeats 40320 until the UI stream lands (#99); drop it from this set then.
-UI_PENDING = {"tui.py"}
+# tui.py still has `assert isinstance(...)` lines (#99); drop it from this set once they are explicit checks.
+ASSERTS_PENDING = {"tui.py"}
 
 
 def _tree(name: str) -> ast.Module:
     return ast.parse((PACKAGE / name).read_text(encoding="utf-8"))
 
 
-@pytest.mark.parametrize("name", [n for n in ALL_MODULES if n not in UI_PENDING])
+@pytest.mark.parametrize("name", [n for n in ALL_MODULES if n not in ASSERTS_PENDING])
 def test_runtime_invariants_are_not_asserts(name):
     assert not [n for n in ast.walk(_tree(name)) if isinstance(n, ast.Assert)], f"{name} uses assert"
 
 
-@pytest.mark.parametrize("name", [n for n in ALL_MODULES if n not in UI_PENDING])
+@pytest.mark.parametrize("name", ALL_MODULES)
 def test_limits_are_defined_once_and_imported_elsewhere(name):
     tree = _tree(name)
     home = HOMES.get(name, ())

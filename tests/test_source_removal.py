@@ -6,6 +6,7 @@ from datetime import date
 
 import pytest
 
+from plain import Pick, run_plain
 from syllabus_app.application import add_manual, import_text, merge_candidate, save_correction
 from syllabus_app.domain import Course, confirm, revise
 from syllabus_app.meeting_review import review_meetings
@@ -177,12 +178,6 @@ def test_stale_meeting_review_and_candidate_cannot_restore_removed_source(worksp
     assert not store.items()
 
 
-def run_plain(store, answers):
-    output, entries = [], iter(answers)
-    Terminal(store, None, read=lambda prompt: (output.append(prompt), next(entries))[1], write=output.append).run()
-    return "\n".join(output)
-
-
 def test_restore_after_remove_brings_back_suggestions_work_and_schedule(workspace):
     store, course = workspace
     source = import_text(store, course, WRONG, "wrong-syllabus.txt")
@@ -248,9 +243,9 @@ def test_plain_restore_previews_and_no_keeps_it_removed_while_enter_restores(wor
     source = import_text(store, course, WRONG, "wrong-syllabus.txt")
     store.remove_source(store.preview_source_removal(source.id))
     # Courses > More course actions > Restore a removed syllabus > choose the syllabus > answer the confirmation.
-    transcript = run_plain(store, ["1", "5", "2", "1", "no", "8"])
+    transcript = run_plain(store, [Pick("Courses"), Pick("More course actions"), Pick("Restore a removed syllabus"), "1", "no", Pick("Quit")])
     assert "wrong-syllabus.txt" in transcript and "Return 2 suggestions" in transcript
     assert "Syllabus left removed" in transcript and store.source_removed(source.id)
-    transcript = run_plain(store, ["1", "5", "2", "1", "", "8"])  # Enter performs the chosen restore.
+    transcript = run_plain(store, [Pick("Courses"), Pick("More course actions"), Pick("Restore a removed syllabus"), "1", "", Pick("Quit")])  # Enter performs the chosen restore.
     assert "Syllabus wrong-syllabus.txt restored: 2 suggestions returned" in transcript and not store.source_removed(source.id)
     assert len(store.candidates(course.id)) == 2
