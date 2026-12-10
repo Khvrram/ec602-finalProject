@@ -32,7 +32,8 @@ and sync history. Weekly review separates deadlines, undated work and sync failu
 past classes are not overdue tasks. A typed date-cutoff command clears app-created
 events, verifies deletion and keeps local work. ICS provides a secondary snapshot export.
 
-Desktop OAuth stores refresh tokens in Windows Credential Manager or macOS Keychain.
+Desktop OAuth stores refresh tokens in the operating system's credential store
+([details](docs/google-calendar.md#where-your-login-is-stored)).
 Students select a writable calendar, confirm dated work and approve a Sync preview.
 Edits require renewed confirmation. Done removes alarms on the next approved Sync
 ([reminder rules](USER_MANUAL.md#reminders)). Google handles delivery after Python
@@ -85,10 +86,14 @@ calendar, and action matrices through both the interactive and numbered interfac
 filed 76 issues ([#52](https://github.com/Khvrram/ec602-finalProject/issues/52)–[#127](https://github.com/Khvrram/ec602-finalProject/issues/127)).
 They include extraction that loses or misreads deadlines, confirmation prompts whose
 Enter default silently discarded the action, sync and cleanup edge cases, small-terminal
-layout, red CI on the Intel Mac job, and documentation gaps. Fixes are landing as
-focused pull requests, each with a regression test and a run of the affected path;
-an issue stays open until its pull request merges, so the issue tracker, not this
-report, shows what remains. The audit's PDFs and live runs are likewise not in the repository.
+layout, red CI on the Intel Mac job, and documentation gaps. Twelve pull requests
+([#128](https://github.com/Khvrram/ec602-finalProject/pull/128)–[#139](https://github.com/Khvrram/ec602-finalProject/pull/139))
+have merged so far, each with regression tests and a run of the affected path; 69 of the 76
+issues were closed when this was written and 7 remained open (the owner-only
+[#82](https://github.com/Khvrram/ec602-finalProject/issues/82) and six fixable ones). The issue tracker,
+not this report, shows what remains, and these fixes have had AI review only: the author's own
+review of them is pending. The audit's PDFs and live runs are likewise not in the repository,
+and the fixes improve the extractor without establishing its accuracy on unseen syllabi.
 
 [CI](https://github.com/Khvrram/ec602-finalProject/actions/workflows/checks.yml)
 checks Windows Python 3.13/3.14 and macOS 15 ARM/Intel Python 3.13 on the result of
@@ -108,7 +113,7 @@ retains the observations and limits.
 
 ## Contributions and AI use
 
-Khurram Valiyev is the sole member, with instructor approval. He supplied documents
+Khurram Valiyev is the sole member, with instructor approval. The author supplied documents
 and edge cases, chose the Python/terminal/Google/platform scope, specified features,
 completed consent and reported notification observations. Code, documentation, tests,
 debugging and GitHub tracking were Codex-assisted. The December 10 audit and its

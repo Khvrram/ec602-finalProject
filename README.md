@@ -16,9 +16,8 @@ py setup_app.py
 python3 setup_app.py
 ```
 
-Requires Python 3.9+ to start; setup installs the app's Python 3.13 and dependencies.
-Targets: Windows 11 x64 and macOS 15+. Setup needs internet access and a few minutes.
-[Intel Macs need extra build tools](docs/installation.md#additional-intel-mac-prerequisites);
+Check the [prerequisites](docs/installation.md#prerequisites) first (Python, internet, and
+extra build tools on Intel Macs). Setup takes a few minutes;
 [installation problems](docs/installation.md#installation-problems) and
 [uninstalling](docs/installation.md#uninstall) are covered there.
 To reopen saved work, follow [Run after installation](USER_MANUAL.md#run-after-installation).
@@ -34,10 +33,13 @@ warning you will see. You can skip Google during setup and
 3. Review imported work under **Review suggested work** or **Class meetings**.
 4. **Sync changes:** check the destination and approve. Your primary calendar works.
 
-Use arrows and Enter to choose, Tab to move fields, and Esc to go back. New to it?
-Try the [first ten minutes](docs/first-session.md) walkthrough, which also defines the terms.
+Use arrows and Enter to choose, Tab to move fields, and Esc to go back.
+**New here?** The [first ten minutes](docs/first-session.md) walkthrough shows what you should
+see at each step, with no Google account needed, and defines terms such as draft, Needs
+review, target calendar and Sync preview in a [glossary](docs/first-session.md#glossary).
 
-**[User manual](USER_MANUAL.md)** · [Installation](docs/installation.md) · [Google setup](docs/google-calendar.md)
+**[User manual](USER_MANUAL.md)** · [First ten minutes](docs/first-session.md) · [Installation](docs/installation.md) ·
+[Google setup](docs/google-calendar.md) · [Troubleshooting](USER_MANUAL.md#troubleshooting)
 
 ## Project details
 
