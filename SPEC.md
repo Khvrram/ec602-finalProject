@@ -30,7 +30,10 @@ keep the interface responsive; quitting waits for an active operation to finish.
   captured pages only; its links do not supply content or authorize network access.
 - Recognize English coursework and month-name, ISO and slash dates. Keep ambiguous,
   invalid, ranged, relative or uncertain OCR dates unresolved. A course year may be
-  proposed with visible provenance, never silently accepted.
+  proposed with visible provenance, never silently accepted. A number before a month
+  name is the item number ("Quiz 1 Oct 5" is Quiz 1 on Oct 5). One line may yield
+  several items; each takes its own clause's date and time. Times in another zone
+  convert to the course zone or are flagged, and invalid times keep the date.
 - Preserve useful undated work. A homework count is a group, not invented tasks;
   presentations and reports may remain separate undated items.
 - Exclude print metadata, navigation, references, holidays and office hours from

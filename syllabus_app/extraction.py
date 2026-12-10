@@ -1,11 +1,24 @@
-"""Conservative rule-based work extraction. Source prose is always inert data."""
+"""Conservative rule-based work extraction. Source prose is always inert data.
 
-from dataclasses import dataclass, replace
+Design: every page is cleaned (textclean), split into clauses, and every work noun phrase
+("Quiz 3", "Final project proposal") is paired with the date written in its own clause.
+Nothing is guessed across clauses except table layouts that name their association, and any
+association that is not clear stays a Needs-date item that keeps the source wording.
+"""
+
+from dataclasses import dataclass, field, replace
+from datetime import date, datetime, time as clock_time, timedelta, timezone, tzinfo
 import re
-import unicodedata
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from syllabus_app.dates import DATE_PATTERN, parse_date
-from syllabus_app.domain import Evidence, Kind, Page, WorkItem, clean_text, new_id
+from syllabus_app import textclean
+from syllabus_app.dates import (
+    DateMention, MONTH_NAMES, TimeMention, WEEKDAY_PATTERN, clock, date_options, find_dates, find_times,
+    parse_date, times,
+)
+from syllabus_app.domain import Evidence, Kind, Page, WorkItem, new_id
+
+__all__ = ["Extraction", "clock", "extract", "times"]
 
 
 @dataclass(frozen=True)
@@ -14,178 +27,897 @@ class Extraction:
     warnings: tuple[str, ...]
 
 
-WORK = re.compile(r"\b(?:midterm(?: exam)?|final exam|exam|quiz|assignment|homeworks?|worksheet|report|presentations?|project|problem set)\b", re.I)
-UNDATED = re.compile(
-    r"\b(?:TBA|TBD|tomorrow|next|last week|final week|announced later|"
-    r"to be (?:announced|determined)|(?:date|deadline)(?: is)? (?:pending|not yet (?:announced|set)))\b", re.I,
+NEEDS_DATE = "Needs date: no exact due date; relative wording is not resolved"
+
+# --- Vocabulary ------------------------------------------------------------------------
+
+EXAM_NOUN = (r"(?:final\s+exam(?:ination)?s?|mid-?terms?(?:\s+exam(?:ination)?s?)?|exam(?:ination)?s?|"
+             r"quiz(?:zes|es|s)?|tests?)")
+GENERIC_NOUN = (
+    r"(?:assignments?|homeworks?|hw|worksheets?|(?:lab\s+)?reports?|presentations?|projects?|problem\s+sets?|psets?|"
+    r"essays?|papers?|labs?|discussion\s+(?:posts?|boards?|responses?)|"
+    r"reading\s+(?:responses?|assignments?|reflections?)|"
+    r"response\s+papers?|case\s+stud(?:y|ies)|portfolios?|proposals?|milestones?|deliverables?|reflections?)"
 )
-TIME = re.compile(r"\b(\d{1,2}):(\d{2})\s*([ap]\.?m\.?)?", re.I)
-HOUR_TIME = re.compile(r"\b(\d{1,2})\s*([ap]\.?m\.?)\b", re.I)
-HOUR_RANGE = re.compile(r"\b(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)?\s*[-–—]\s*(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)\b", re.I)
-RANGE = re.compile(r"\s*(?:[-–—]|to)\s*(?:\d|[A-Za-z])", re.I)
+WORK = re.compile(rf"(?<![A-Za-z])(?:{EXAM_NOUN}|{GENERIC_NOUN})(?![A-Za-z])", re.IGNORECASE)
+STRONG = re.compile(rf"(?:final|{EXAM_NOUN})", re.IGNORECASE)
+FINAL_LABEL = re.compile(
+    r"(?<![A-Za-z])final(?![A-Za-z])(?!\s+(?:exam|project|report|paper|presentation|essay|grade|assessment|"
+    r"portfolio|quiz|lab|review|submission|draft|version|deadline|week))", re.IGNORECASE)
+MODIFIERS = {
+    "pop", "extra", "credit", "make-up", "makeup", "mid-term", "final", "weekly", "online", "in-class", "take-home",
+    "written", "oral", "group", "individual", "team", "reading", "capstone", "first", "second", "third", "fourth",
+    "fifth", "sixth", "1st", "2nd", "3rd", "4th", "5th", "daily", "bonus", "programming", "design", "research",
+}
+STOPWORDS = {
+    "the", "a", "an", "and", "or", "of", "for", "to", "in", "on", "at", "by", "is", "are", "was", "were", "will", "be",
+    "due", "submit", "submitted", "please", "see", "your", "each", "every", "all", "this", "that", "these", "those",
+    "before", "after", "during", "until", "with", "from", "when", "if", "then", "also", "note", "reminder", "there",
+    "here", "no", "not", "next", "last", "graded", "grading", "total", "class", "lecture", "read", "complete", "finish",
+    "turn", "hand", "bring", "late", "any", "some", "other", "per", "as", "but", "so", "it", "its", "has", "have",
+}
+NEGATIVE_LEAD = {"practice", "sample", "mock", "old", "past", "previous", "prior", "late", "study", "review", "prep"}
+EXCLUDED_TAIL = re.compile(
+    r"\s+(?:review|reviews|prep|preparation|study|help|tutoring|practice|policy|policies|schedule|accommodations?|"
+    r"guide|solutions?|link|links|hotline|information|info|format|rules|grading|grade|grades|weights?|logistics|"
+    r"conflicts?|location|seating|instructions?|overview|requirements?|expectations?|teams?|archive|bank|answers?|"
+    r"keys?|statistics|average|results?|scores?|regrades?|rubrics?|template|late|extensions?|portal|software|"
+    r"platform|topics?|coverage|content|materials?|resources?|questions?|workshops?)(?![A-Za-z])",
+    re.IGNORECASE)
+EXCLUDED_TAIL_GENERIC = re.compile(r"\s+(?:sessions?|meetings?|hours?)(?![A-Za-z])", re.IGNORECASE)
+COMPOUND_TAIL = re.compile(
+    r"\s+(?:proposal|report|presentation|assignment|reflection|response|paper|milestone|retake|draft|post)s?"
+    r"(?![A-Za-z])",
+    re.IGNORECASE)
+REFERENCE_BEFORE = re.compile(
+    r"(?:\b(?:before|after|during|for|of|until|following|prior\s+to|from|on|in|to|about|covering|covers|cover|"
+    r"toward|towards)\s+(?:the|each|every|your|a|an|this|that|these|those|all|any)\s+(?:\w+\s+){0,2}$)|"
+    r"(?:\b(?:review|study|prep|preparation|practice|tutoring|help)\b[^.;:]{0,30}\b(?:for|before)\s+(?:\w+\s+){0,2}$)",
+    re.IGNORECASE)
+NEGATED = re.compile(
+    r"\b(?:cancel+ed|canceled|rescinded|postponed|no\s+longer|not\s+(?:be\s+)?(?:held|given|due)|"
+    r"there\s+(?:will\s+be|is|are)\s+no|waived|"
+    r"no\s+(?:(?:final|mid-?term|more)\s+)?(?:exams?|quiz(?:zes)?|mid-?terms?|tests?|assignments?|homeworks?))\b",
+    re.IGNORECASE)
+EXAMPLE = re.compile(
+    r"\b(?:for\s+example|e\.g\.|example:|if\s+an?\s+\w+\s+(?:were|was)|suppose|hypothetical(?:ly)?|"
+    r"you\s+would\s+submit|would\s+be\s+due)\b", re.IGNORECASE)
+PRIOR = re.compile(
+    r"\b(?:last|previous|prior)\s+(?:year|semester|term|fall|spring)\b|\bin\s+the\s+(?:old|previous)\s+syllabus\b",
+    re.IGNORECASE)
+TENTATIVE = re.compile(
+    r"\b(?:tentative(?:ly)?|optional|extra[- ]credit|bonus|make-?up|subject\s+to\s+change|if\s+time\s+permits|"
+    r"provisional|may\s+be\s+(?:moved|changed|rescheduled))\b", re.IGNORECASE)
+DUE_CUE = re.compile(
+    r"\b(?:due(?!\s+dates?\b)|deadlines?|submit(?:ted)?|turn(?:ed)?\s+in|hand(?:ed)?\s+in|closes?|collected)\b",
+    re.IGNORECASE)
+UNDATED = re.compile(
+    r"\b(?:TBA|TBD|announced\s+later|brief\s+posted\s+later|to\s+be\s+(?:announced|determined|posted)|"
+    r"will\s+be\s+(?:announced|posted)(?:\s+later)?|"
+    r"(?:date|deadline|time)(?:\s+is)?\s+(?:pending|not\s+yet\s+(?:announced|set))|"
+    r"(?:last|final)\s+week\s+of\s+(?:instruction|the\s+(?:semester|term|course|quarter))|"
+    r"end\s+of\s+(?:the\s+)?(?:semester|term|course|quarter))", re.IGNORECASE)
+_DAYNAME = r"(?:Mon|Tues?|Wed(?:nes)?|Thu(?:rs?)?|Fri|Sat(?:ur)?|Sun)(?:day)?s?"
+RELATIVE = re.compile(
+    rf"\b(?:today|tonight|tomorrow|next\s+(?:week|class|lecture|session|{_DAYNAME})|this\s+(?:week|{_DAYNAME})|"
+    rf"(?:on|every|each|every\s+other)\s+(?:the\s+)?{_DAYNAME}\b|weekly|each\s+week|"
+    r"every\s+(?:week|other\s+week|class|lecture)|in\s+week\s+\d+|during\s+finals?\s+week|finals?\s+week|"
+    r"before\s+class|the\s+day\s+of\s+the|\d+\s+weeks?\s+(?:before|after)|(?:before|after)\s+the\s+(?:midterm|final))",
+    re.IGNORECASE)
+_NUM = r"(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)"
+HW_COUNT = re.compile(
+    rf"\b(?:homeworks?|hw|problem\s+sets?|psets?)\b[\s:(\-–—]*(?:will\s+be\s+)?{_NUM}\s+"
+    r"(?:(?:problem|homework)\s+)?(?:sets?|assignments?|homeworks?)\b", re.IGNORECASE)
+HW_COUNT_FIRST = re.compile(
+    rf"\b{_NUM}\s+(?:graded\s+|weekly\s+|written\s+)?"
+    r"(?:homeworks?(?:\s+(?:sets?|assignments?))?|(?:homework|problem)\s+(?:sets?|assignments?)|psets?)\b",
+    re.IGNORECASE)
+OTHER_COUNT = re.compile(
+    rf"\b{_NUM}\s+(?:(?:in-class|graded|short|online|weekly|written)\s+)*"
+    r"(quizzes|midterms|exams|tests|labs|essays|projects|assignments|presentations|worksheets)\b", re.IGNORECASE)
+PRESENTATIONS_AND_REPORT = re.compile(r"presentations?\s+and\s+(?:final\s+)?report", re.IGNORECASE)
+CUE_BEFORE_DATE = re.compile(
+    r"\b(?:due|closes?|closing|deadline|by|until|no\s+later\s+than|before)[\s:,(-]*(?:on\s+|the\s+)?$", re.IGNORECASE)
+OPENING_BEFORE_DATE = re.compile(
+    r"\b(?:available|opens?|opening|released?|posted|assigned|begins?|starts?|distributed|published|issued|"
+    r"handed\s+out)\s+(?:on\s+|from\s+)?$", re.IGNORECASE)
+WEEK_OF = re.compile(r"\bweek\s+(?:of|beginning|starting|ending)\s*$|\bby\s+the\s+week\s*$", re.IGNORECASE)
+RANGE_BETWEEN = re.compile(r"\s*(?:[-–—]|to|through|thru|until)\s*", re.IGNORECASE)
+RANGE_TO_DAY = re.compile(
+    r"\s*(?:[-–—]|to|through|thru)\s*\d{1,2}(?:st|nd|rd|th)?(?![\d:]|\s*[ap]\.?m\b|\.\d|\s*(?:pts?|points?|%))",
+    re.IGNORECASE)
+ZONE = re.compile(
+    r"\s*\(?(?P<z>Pacific|Eastern|Central|Mountain|PST|PDT|EST|EDT|CST|CDT|MST|MDT|PT|ET|CT|MT)\b\)?"
+    r"|\s*\(?(?P<u>UTC|GMT)(?:\s*(?P<off>[+-]\d{1,2}(?::?\d{2})?))?\)?")
+TIME_LABEL = re.compile(
+    r"\b(?:office|student\s+hours|TA|tutor\w*|lectures?|class(?:es)?|recitation|section|meets?|meeting|session|"
+    r"hours|room|studio)\b", re.IGNORECASE)
+DANGLING = re.compile(r"\b(?:due|on|by|at|before|until|from|is|are|the|a)\W*$", re.IGNORECASE)
+ZONES = {
+    "PT": "America/Los_Angeles", "PACIFIC": "America/Los_Angeles", "ET": "America/New_York",
+    "EASTERN": "America/New_York", "CT": "America/Chicago", "CENTRAL": "America/Chicago",
+    "MT": "America/Denver", "MOUNTAIN": "America/Denver",
+}
+FIXED_ZONES = {"PST": -8, "PDT": -7, "EST": -5, "EDT": -4, "CST": -6, "CDT": -5, "MST": -7, "MDT": -6}
+HEADER_PLURAL = re.compile(r"\s+dates\b", re.IGNORECASE)
+NUMBER = re.compile(
+    r"\s*(?:#\s*|no\.?\s*)?(?P<n>[A-Z]-?\d+(?:-[A-Za-z0-9]+)*|\d+(?:[A-Za-z]?(?:-[A-Za-z0-9]+)?)|II|III|IV|VI{0,3}|IX)"
+    r"(?![\w/]|:\d|\.\d)")
+NAME_WORD = re.compile(r"\s+([A-Za-z][A-Za-z'-]{2,})(?!\w)")
+NAME_STOP = STOPWORDS | {"can", "may", "should", "must", "would", "could", "had", "covers", "includes", "consists",
+                         "counts", "worth", "accounts", "which", "where", "while", "about", "details", "date", "dates",
+                         "tba", "tbd", "pending", "deadline", "deadlines", "yet", "still", "soon"}
+NAMEABLE = re.compile(r"(?:assignment|homework|project|quiz|lab|paper|essay|report|worksheet|presentation)s?$",
+                      re.IGNORECASE)
+LIST_GAP = re.compile(r"\s*(?:,|and|&|/|or|\+|,\s*and)\s*", re.IGNORECASE)
+SEPARATOR = re.compile(r"\s*(?:,|;|\band\b|&|/|\bplus\b)\s*", re.IGNORECASE)
+SNAPSHOT_HINTS = re.compile(r"\b(?:brief posted later|linked assignments|jump to today)\b", re.IGNORECASE)
+URL_FOOTER = re.compile(r"^\s*(?:https?://|www\.)\S+\s+\d{1,3}/\d{1,3}\s*$", re.IGNORECASE | re.MULTILINE)
 
 
-def clock(hour: str, minute: str, suffix: str | None) -> str:
-    h, m = int(hour), int(minute)
-    if suffix:
-        if not 1 <= h <= 12:
-            raise ValueError("Invalid 12-hour time")
-        h = h % 12 + (12 if suffix.lower().startswith("p") else 0)
-    if h > 23 or m > 59:
-        raise ValueError("Invalid time")
-    return f"{h:02}:{m:02}"
+# --- Mentions --------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Mention:
+    start: int
+    end: int
+    title: str
+    kind: Kind
+    strong: bool
+    anchored: bool
 
 
-def times(text: str) -> tuple[str | None, str | None, str]:
-    hour_range = HOUR_RANGE.search(text)
-    if hour_range:
-        try:
-            start = clock(hour_range[1], hour_range[2] or "0", hour_range[3] or hour_range[6])
-            end = clock(hour_range[4], hour_range[5] or "0", hour_range[6])
-            if end <= start:
-                raise ValueError("Unclear or overnight time range; review manually")
-            return start, end, ""
-        except ValueError as error:
-            return None, None, str(error)
-    matches = list(TIME.finditer(text))
-    if not matches:
-        single = HOUR_TIME.search(text)
-        if single:
-            try:
-                return clock(single[1], "0", single[2]), None, ""
-            except ValueError as error:
-                return None, None, str(error)
-        return None, None, ""
-    first = matches[0]
-    second = matches[1] if len(matches) > 1 and re.fullmatch(
-        r"\s*(?:[-–—]|to)\s*", text[first.end():matches[1].start()], re.I
-    ) else None
-    try:
-        suffix = first[3] or (second[3] if second else None)
-        start = clock(first[1], first[2], suffix)
-        end = clock(second[1], second[2], second[3] or first[3]) if second else None
-        if end and end <= start:
-            raise ValueError("Unclear or overnight time range; review manually")
-        return start, end, ""
-    except ValueError as error:
-        return None, None, str(error)
+def _mask(text: str, spans: list[tuple[int, int]]) -> str:
+    chars = list(text)
+    for start, end in spans:
+        for index in range(max(0, start), min(end, len(chars))):
+            chars[index] = " "
+    return "".join(chars)
 
 
-def title_and_kind(text: str) -> tuple[str, Kind] | None:
-    match = WORK.search(text)
-    if not match:
+def _modifier_start(text: str, start: int) -> tuple[int, bool]:
+    """Extend a noun phrase left over adjacent modifiers; report a disqualifying lead word."""
+    position = start
+    for _ in range(3):
+        match = re.search(r"(?<!\S)([^\s,;:.()\[\]]+) $", text[:position])
+        if not match:
+            break
+        word = match[1].strip("\"'“”‘’")
+        low = word.lower()
+        if low in NEGATIVE_LEAD:
+            return match.start(1), True
+        capitalized = (
+            word[:1].isupper() and low not in STOPWORDS and not re.search(r"(?:ed|ing|ly)$", low)
+            and not WEEKDAY_PATTERN.fullmatch(word) and not re.search(r"\d", word)
+            and not re.fullmatch(MONTH_NAMES, word.rstrip("."), re.IGNORECASE))
+        acronym = word.isupper() and 2 <= len(word) <= 6 and word.isalpha() and low not in STOPWORDS
+        if not (low in MODIFIERS or capitalized or acronym) or WEEKDAY_PATTERN.fullmatch(word):
+            break
+        position = match.start(1)
+    return position, False
+
+
+def _title_case(text: str) -> str:
+    text = " ".join(text.split())
+    if text.isupper() and len(re.sub(r"[^A-Za-z]", "", text)) > 3:
+        text = text.capitalize()
+    return text[:1].upper() + text[1:]
+
+
+def _title(lead: str, noun: str, number: str | None, tail: str) -> str:
+    low = noun.lower()
+    if lead.strip() and not number:
+        base = " ".join(noun.split())
+    elif re.fullmatch(r"final(?:\s+exam(?:ination)?s?)?", low):
+        base = "Final exam"
+    elif low.startswith("mid") and number:
+        base = "Midterm"
+    elif re.fullmatch(r"midterms?(?:\s+exam(?:ination)?s?)?", low):
+        base = "Midterm exam"
+    elif re.fullmatch(r"mid-term(?:\s+exam(?:ination)?s?)?", low):
+        base = "Mid-term exam" if "exam" in low else "Mid-term"
+    else:
+        base = " ".join(noun.split())
+    parts = [lead.strip(), base + (f" {tail}" if tail else ""), number or ""]
+    return _title_case(" ".join(part for part in parts if part))[:200]
+
+
+def _final_labels(text: str, date_spans: list[tuple[int, int]],
+                  taken: list[tuple[int, int, str]]) -> list[tuple[int, int, str]]:
+    """A bare `Final:` label directly before a date names the final exam."""
+    labels = []
+    for match in FINAL_LABEL.finditer(text):
+        after = re.match(r"\s*[:\-–—]?\s*", text[match.end():])
+        position = match.end() + (after.end() if after else 0)
+        if any(start == position for start, _ in date_spans) and not any(s <= match.start() < e for s, e, _ in taken):
+            labels.append((match.start(), match.end(), "final"))
+    return labels
+
+
+def find_mentions(text: str, date_spans: list[tuple[int, int]]) -> list[Mention]:
+    """Work noun phrases with modifiers and numbering, minus references and non-work nouns."""
+    candidates = [(m.start(), m.end(), m[0]) for m in WORK.finditer(text)]
+    candidates += _final_labels(text, date_spans, candidates)
+    mentions: list[Mention] = []
+    covered = 0
+    for start, end, noun in sorted(candidates):
+        if start < covered:
+            continue
+        mention = _build_mention(text, start, end, noun, date_spans)
+        if mention:
+            mentions.append(mention)
+            covered = mention.end
+    return mentions
+
+
+def _build_mention(text: str, start: int, end: int, noun: str, date_spans: list[tuple[int, int]]) -> Mention | None:
+    lead_start, bad_lead = _modifier_start(text, start)
+    if bad_lead or REFERENCE_BEFORE.search(text[:lead_start]):
         return None
-    word = match[0].lower()
-    if word.startswith("midterm"):
-        numbered = re.match(r"midterm(?: exam)?\s*#?\s*(\d+)\b(?=\s*(?:[:;—–-]|\b(?:on|due|date|TBA|TBD)\b|$))", text[match.start():], re.I)
-        if numbered:
-            return f"Midterm {numbered[1]}", "exam"
-        return "Midterm exam", "exam"
-    if word == "final exam":
-        return "Final exam", "exam"
-    kind: Kind = "exam" if word in ("exam", "quiz") else "assignment"
-    fragment = text[match.start():]
-    fragment = re.split(r"\b(?:is now due|is due|now due|due|date TBA|TBA|on|at)\b|[:.;]", fragment, maxsplit=1, flags=re.I)[0]
-    date_match = DATE_PATTERN.search(fragment)
-    if date_match:
-        fragment = fragment[:date_match.start()]
-    fragment = fragment.strip(" ,:|-–—")
-    if not fragment:
-        fragment = match[0]
-    return clean_text(fragment[:200]), kind
+    exam_like = bool(STRONG.fullmatch(noun))
+    tail = ""
+    probe = end
+    for _ in range(2):
+        compound = COMPOUND_TAIL.match(text, probe)
+        if not compound:
+            break
+        tail = (tail + " " + compound[0].strip()).strip()
+        probe = compound.end()
+    if EXCLUDED_TAIL.match(text, probe) or (not exam_like and EXCLUDED_TAIL_GENERIC.match(text, probe)):
+        return None
+    header = HEADER_PLURAL.match(text, probe)
+    date_word = re.match(r"\s+date(?![A-Za-z])", text[probe:], re.IGNORECASE)
+    if date_word:
+        probe += date_word.end()
+
+    def in_date(position: int) -> bool:
+        return any(s <= position < e for s, e in date_spans)
+
+    number = None
+    found = NUMBER.match(text, probe)
+    if found and not in_date(found.start("n")):
+        number = found["n"]
+        probe = found.end()
+    elif header and exam_like:
+        return None
+    elif not exam_like and NAMEABLE.search(noun):
+        words: list[str] = []
+        while len(words) < 2 and (name := NAME_WORD.match(text, probe)):
+            word = name[1]
+            if (word.lower() in NAME_STOP or WEEKDAY_PATTERN.fullmatch(word) or EXCLUDED_TAIL.match(" " + word)
+                    or EXCLUDED_TAIL_GENERIC.match(" " + word)
+                    or re.fullmatch(MONTH_NAMES, word, re.IGNORECASE) or in_date(name.start(1))):
+                break
+            words.append(word)
+            probe = name.end()
+        number = " ".join(words) or None
+    title = _title(text[lead_start:start], noun, number.lstrip("#") if number else None, tail)
+    return Mention(lead_start, probe, title, "exam" if exam_like else "assignment", exam_like,
+                   is_anchored(text, lead_start, date_spans))
 
 
-def extract(pages: list[Page], course_id: str, source_id: str, year: int | None) -> Extraction:
+def is_anchored(text: str, start: int, date_spans: list[tuple[int, int]]) -> bool:
+    """Nothing but dates, weekdays, row numbers and labels stands before the noun phrase."""
+    prefix = _mask(text[:start], date_spans)
+    leftovers = re.sub(r"\b(?:due|by|on|at|deadline|(?:due\s+)?dates?|[A-Za-z])\b|" + WEEKDAY_PATTERN.pattern
+                       + r"|[\d\W_]+", " ",
+                       prefix, flags=re.IGNORECASE)
+    return not leftovers.strip()
+
+
+# --- Dates and times -------------------------------------------------------------------
+
+@dataclass
+class Context:
+    year: int | None
+    term: str
+    tz: tzinfo | None
+    window: tuple[int, int] | None = None
+    last_month: int | None = None
+    skipped: int = 0
+
+    def __post_init__(self) -> None:
+        if self.year is not None:
+            early_ok = bool(re.search(r"spring|winter|summer", self.term, re.IGNORECASE))
+            self.window = (self.year - 1 if early_ok else self.year, self.year + 1)
+
+    @property
+    def fall(self) -> bool:
+        return bool(re.search(r"fall|autumn", self.term, re.IGNORECASE))
+
+
+@dataclass
+class Picked:
+    mention: DateMention | None
+    reason: str = ""
+
+
+def _list_dates(dates: list[DateMention]) -> str:
+    return ", ".join(d.text for d in dates)
+
+
+def pick_date(text: str, dates: list[DateMention]) -> Picked:
+    """The one date a clause means, or why it cannot be decided."""
+    if not dates:
+        return Picked(None)
+    for index, current in enumerate(dates):
+        following = dates[index + 1] if index + 1 < len(dates) else None
+        gap = text[current.end:following.start] if following else ""
+        bare_day = RANGE_TO_DAY.match(text, current.end)
+        if (following and RANGE_BETWEEN.fullmatch(gap)) or bare_day:
+            end = following.end if following and RANGE_BETWEEN.fullmatch(gap) else bare_day.end() if bare_day else 0
+            return Picked(None, f"Multiple dates or a date range; review manually: {text[current.start:end].strip()}")
+    first = dates[0]
+    if WEEK_OF.search(text[:first.start]):
+        return Picked(None, f"Only a week is given ({first.text}); review manually")
+    if len(dates) == 1:
+        if OPENING_BEFORE_DATE.search(text[:first.start]) and not DUE_CUE.search(text):
+            return Picked(None, f"Only an opening date is given ({first.text}); the due date is not stated")
+        return Picked(first)
+    if any(re.fullmatch(r"\s*(?:,|or|and|&|/|and/or|,\s*or|,\s*and)\s*", text[a.end:b.start], re.IGNORECASE)
+           for a, b in zip(dates, dates[1:])):
+        return Picked(None, f"Multiple dates or a date range; review manually: {_list_dates(dates)}")
+    attached = [d for d in dates if CUE_BEFORE_DATE.search(text[max(0, d.start - 30):d.start])]
+    if len(attached) == 1:
+        return Picked(attached[0])
+    return Picked(None, f"Multiple dates or a date range; review manually: {_list_dates(dates)}")
+
+
+def propose_year(month: int, ctx: Context) -> tuple[int, str]:
+    assert ctx.year is not None
+    if ctx.fall and month <= 5:
+        return ctx.year + 1, (f"Year {ctx.year + 1} proposed: a January-May date in a Fall term belongs to the "
+                              "next year; confirm it")
+    if ctx.last_month is not None and ctx.last_month >= 10 and month <= 3:
+        return ctx.year + 1, f"Year {ctx.year + 1} proposed because the date follows an autumn date; confirm it"
+    return ctx.year, f"Year {ctx.year} proposed from the selected course; confirm it"
+
+
+@dataclass
+class Resolved:
+    day: str | None
+    notes: list[str] = field(default_factory=list)
+    inference: str = ""
+
+
+def resolve_date(mention: DateMention, ctx: Context, hint: str | None = None, hint_text: str = "") -> Resolved:
+    text = mention.text
+    result = Resolved(None)
+    explicit_year = bool(re.search(r"\d{4}|\d[/.-]\d{1,2}[/.-]\d", text))
+    year = ctx.year
+    options = date_options(text, year) if year is not None else []
+    if year is not None and not explicit_year and len(options) == 1:
+        year, result.inference = propose_year(options[0].month, ctx)
+    elif year is not None and not explicit_year:
+        result.inference = f"Year {year} proposed from the selected course; confirm it"
+    day, note = parse_date(text, year, mention.weekday, ctx.window)
+    if day is None and note == "Ambiguous month/day order" and hint in {d.isoformat() for d in options}:
+        day, note = hint, f"Month/day order read from the date row above ({hint_text or hint}); confirm it"
+    if day is None:
+        result.inference = ""
+        result.notes.append(note)
+        return result
+    result.day = day
+    if note:
+        result.notes.append(note)
+    if result.inference:
+        result.notes.append(result.inference)
+        if not explicit_year:
+            ctx.last_month = int(day[5:7])
+    return result
+
+
+def _zone_info(token: str, offset: str | None) -> tzinfo | None:
+    name = token.upper()
+    if offset:
+        sign = -1 if offset[0] == "-" else 1
+        digits = offset[1:].replace(":", "")
+        hours, minutes = (int(digits), 0) if len(digits) <= 2 else (int(digits[:-2]), int(digits[-2:]))
+        return timezone(sign * timedelta(hours=hours, minutes=minutes))
+    if name in ("UTC", "GMT"):
+        return timezone.utc
+    if name in FIXED_ZONES:
+        return timezone(timedelta(hours=FIXED_ZONES[name]))
+    try:
+        return ZoneInfo(ZONES[name])
+    except (KeyError, ZoneInfoNotFoundError):
+        return None
+
+
+def apply_zone(day: str | None, start: str | None, end: str | None, token: str, offset: str | None,
+               ctx: Context) -> tuple[str | None, str | None, str]:
+    """Convert a stated zone to the course zone, or say that it could not be."""
+    label = (token + (offset or "")).strip()
+    source = _zone_info(token, offset)
+    if start is None:
+        return start, end, f"Time zone {label} was stated; check the time"
+    if day is None or ctx.tz is None or source is None:
+        return start, end, f"Time zone {label} was stated and not converted to the course zone; check the time"
+    moved: list[str] = []
+    for value in (start, end):
+        if value is None:
+            continue
+        stamp = datetime.combine(date.fromisoformat(day), clock_time.fromisoformat(value), source).astimezone(ctx.tz)
+        if stamp.date().isoformat() != day:
+            return None, None, f"{value} {label} falls on another day in the course zone; enter the time yourself"
+        moved.append(stamp.strftime("%H:%M"))
+    new_start, new_end = moved[0], (moved[1] if len(moved) > 1 else None)
+    if (new_start, new_end) == (start, end):
+        return start, end, ""
+    return new_start, new_end, f"Time converted from {start}{'-' + end if end else ''} {label} to the course time zone"
+
+
+def pick_time(text: str, spans: list[tuple[int, int]], dates: list[DateMention], anchor: DateMention | None,
+              mention: Mention, notes: list[str]) -> tuple[str | None, str | None, str | None, str | None]:
+    """Choose the clock time nearest the date inside this clause. Returns start, end, zone, zone offset."""
+    plain = re.sub(r"(?<=\d)T(?=\d{2}:\d{2})", " ", text)
+    masked = _mask(plain, [(d.start, d.end) for d in dates] + [(mention.start, mention.end)])
+    found = find_times(masked)
+    if anchor is not None and anchor.time_year:
+        digits = anchor.time_year
+        found.append(TimeMention(anchor.end, anchor.end + len(digits) + 2, f"{digits[:2]}:{digits[2:]}", None,
+                                 "", "", True))
+    centre = (anchor.start, anchor.end) if anchor else (mention.start, mention.end)
+    usable: list[tuple[int, int, TimeMention]] = []
+    for item in found:
+        low = max(0, item.start_pos - 30)
+        before = _mask(text[low:item.start_pos], [(mention.start - low, mention.end - low)])
+        paren_open, paren_close = text.rfind("(", 0, item.start_pos), text.rfind(")", 0, item.start_pos)
+        in_paren = paren_open > paren_close
+        has_date = in_paren and any(paren_open < d.start < item.start_pos or d.start > item.start_pos for d in dates)
+        if TIME_LABEL.search(before) or (in_paren and not item.cued and not has_date):
+            notes.append(f"A time in the same line ({text[item.start_pos:item.end_pos].strip()}) was not used: "
+                         "it looks like a class, office-hour or side note")
+            continue
+        distance = (max(0, item.start_pos - centre[1]) if item.start_pos >= centre[1]
+                    else max(0, centre[0] - item.end_pos))
+        usable.append((distance - (8 if item.cued else 0), 0 if item.start_pos >= centre[1] else 1, item))
+    if not usable:
+        return None, None, None, None
+    usable.sort(key=lambda row: row[:2])
+    chosen = usable[0][2]
+    for _, _, other in usable[1:]:
+        notes.append(f"Another time in the line ({text[other.start_pos:other.end_pos].strip()}) was not used; "
+                     "check the time")
+    if chosen.error:
+        notes.append(chosen.error)
+        return None, None, None, None
+    if chosen.note:
+        notes.append(chosen.note)
+    zone = ZONE.match(masked, chosen.end_pos)
+    token = offset = None
+    if zone and ((zone["z"] and zone["z"][0].isupper()) or zone["u"]):
+        token, offset = zone["z"] or zone["u"], zone["off"]
+        if zone["u"] and not offset:
+            offset = "+0"
+    return chosen.start, chosen.end, token, offset
+
+
+# --- Clauses ---------------------------------------------------------------------------
+
+@dataclass
+class Draft:
+    title: str
+    kind: Kind
+    day: str | None = None
+    start: str | None = None
+    end: str | None = None
+    notes: list[str] = field(default_factory=list)
+    inference: str = ""
+    context: str = ""
+    raw: str = ""
+    stateful: bool = False
+    line: int = 0
+    last_cell: bool = False
+    own_date: bool = False
+
+
+@dataclass
+class TableDate:
+    day: str
+    text: str
+    line: int
+    options: frozenset[str] = frozenset()
+    notes: list[str] = field(default_factory=list)
+
+
+def _has_signal(text: str, year: int | None) -> bool:
+    return bool(find_dates(text, year) or DUE_CUE.search(text) or UNDATED.search(text))
+
+
+def split_segments(text: str, mentions: list[Mention], dates: list[DateMention], year: int | None
+                   ) -> list[tuple[int, int, list[Mention]]]:
+    """Cut a clause between two work phrases when the first already has its own date or cue."""
+    spans = [(d.start, d.end) for d in dates]
+    cuts: list[tuple[int, int]] = []  # (end of left segment, start of next segment)
+    left_start = 0
+    for index in range(1, len(mentions)):
+        previous, current = mentions[index - 1], mentions[index]
+        gap = text[previous.end:current.start]
+        separators = [m for m in SEPARATOR.finditer(gap) if not any(
+            s <= previous.end + m.start() < e or s < previous.end + m.end() <= e for s, e in spans)]
+        if separators:
+            cut = (previous.end + separators[-1].start(), previous.end + separators[-1].end())
+        elif any(previous.end <= s and e <= current.start for s, e in spans):
+            cut = (current.start, current.start)
+        else:
+            continue
+        if _has_signal(text[left_start:cut[0]], year):
+            cuts.append(cut)
+            left_start = cut[1]
+    bounds = [0, *[v for cut in cuts for v in cut], len(text)]
+    segments = []
+    for index in range(0, len(bounds), 2):
+        start, end = bounds[index], bounds[index + 1]
+        inside = [m for m in mentions if start <= m.start and m.end <= end + 1]
+        if inside:
+            segments.append((start, end, inside))
+    return segments
+
+
+def choose_mentions(text: str, mentions: list[Mention], anchor: DateMention | None) -> list[Mention]:
+    """Keep a whole list of nouns ("Homework, quizzes and exams") or the phrase nearest the date."""
+    unique: dict[str, Mention] = {}
+    for mention in mentions:
+        unique.setdefault(mention.title.casefold(), mention)
+    mentions = list(unique.values())
+    groups: list[list[Mention]] = [[mentions[0]]] if mentions else []
+    for previous, current in zip(mentions, mentions[1:]):
+        if LIST_GAP.fullmatch(text[previous.end:current.start]):
+            groups[-1].append(current)
+        else:
+            groups.append([current])
+    if len(groups) <= 1 or anchor is None:
+        return groups[0] if groups else []
+
+    def score(group: list[Mention]) -> int:
+        nearest = group[-1] if group[-1].end <= anchor.start else group[0]
+        weak = 0 if any(m.strong or m.anchored for m in group) else 50  # a bare noun mid-sentence rarely is the item
+        if nearest.end <= anchor.start:
+            return anchor.start - nearest.end + weak
+        return max(0, nearest.start - anchor.end) + 20 + weak
+
+    return min(groups, key=score)
+
+
+def _count_draft(text: str) -> Draft | None:
+    if HW_COUNT.search(text) or HW_COUNT_FIRST.search(text):
+        return Draft("Homework sets", "group", notes=[NEEDS_DATE], context=text, raw=text.casefold())
+    nouns = [m[1].lower() for m in OTHER_COUNT.finditer(text)]
+    if nouns:
+        title = " and ".join(dict.fromkeys(nouns)).capitalize()
+        return Draft(title, "group", notes=[NEEDS_DATE], context=text, raw=text.casefold())
+    return None
+
+
+def clause_drafts(text: str, ctx: Context, table: TableDate | None = None) -> list[Draft]:
+    """Zero or more draft items for one clause of text."""
+    if NEGATED.search(text) or EXAMPLE.search(text) or PRIOR.search(text):
+        return []
+    inner = [m for m in re.finditer(r"\(([^()]*)\)", text) if WORK.search(m[1])]
+    if inner and WORK.search(_mask(text, [(m.start(), m.end()) for m in inner])):
+        # "Project work day (HW 7 due)": the parenthetical names its own work.
+        drafts = clause_drafts(_mask(text, [(m.start(), m.end()) for m in inner]), ctx, table)
+        for match in inner:
+            drafts.extend(clause_drafts(match[1], ctx, table))
+        return drafts
+    dates = find_dates(text, ctx.year)
+    spans = [(d.start, d.end) for d in dates]
+    if not dates and (counted := _count_draft(text)):
+        return [counted]
+    mentions = find_mentions(text, spans)
+    if PRESENTATIONS_AND_REPORT.search(text) and (dates or DUE_CUE.search(text) or UNDATED.search(text)):
+        both = [Mention(0, 0, "Project presentation", "assignment", False, True),
+                Mention(0, 0, "Project final report", "assignment", False, True)]
+        return _segment_drafts(text, both, dates, ctx, table, 0, keep_all=True)
+    drafts: list[Draft] = []
+    segments = split_segments(text, mentions, dates, ctx.year) if len(mentions) > 1 else [(0, len(text), mentions)]
+    for start, end, inside in segments:
+        if inside:
+            drafts.extend(_segment_drafts(text[start:end], inside, [replace(d, start=d.start - start, end=d.end - start)
+                          for d in dates if start <= d.start and d.end <= end], ctx, table, start))
+    return drafts
+
+
+def _segment_drafts(text: str, mentions: list[Mention], dates: list[DateMention], ctx: Context,
+                    table: TableDate | None, offset: int, keep_all: bool = False) -> list[Draft]:
+    spans = [(d.start, d.end) for d in dates]
+    if not keep_all:
+        mentions = [replace(m, start=max(0, m.start - offset), end=max(0, m.end - offset)) if offset else m
+                    for m in mentions]
+        mentions = [replace(m, anchored=is_anchored(text, m.start, spans)) for m in mentions]
+    picked = pick_date(text, dates)
+    chosen = mentions if keep_all else choose_mentions(text, mentions, picked.mention or (dates[0] if dates else None))
+    drafts = []
+    for mention in chosen:
+        draft = _draft_for(text, mention, dates, picked, ctx, table)
+        if draft:
+            drafts.append(draft)
+    return drafts
+
+
+def _draft_for(text: str, mention: Mention, dates: list[DateMention], picked: Picked, ctx: Context,
+               table: TableDate | None) -> Draft | None:
+    if re.search(r"\b(?:office|student|TA)\s+hours?\b", text[:mention.start], re.IGNORECASE):
+        return None
+    after = text[mention.end:]
+    cue = DUE_CUE.search(after) or DUE_CUE.search(text[:mention.start])
+    pending_cue = UNDATED.search(after) or RELATIVE.search(after) or DUE_CUE.search(after)
+    if dates:
+        eligible = mention.strong or mention.anchored or bool(cue)
+    else:
+        eligible = bool(pending_cue) and (mention.strong or mention.anchored or bool(DUE_CUE.search(after[:120])))
+        eligible = eligible or bool(table and (mention.strong or mention.anchored))
+    if not eligible:
+        if dates:
+            ctx.skipped += 1
+        return None
+    draft = Draft(mention.title, mention.kind, context=text.strip()[:400], raw=text.casefold())
+    anchor = picked.mention
+    if dates:
+        draft.own_date = True
+        if anchor is None:
+            draft.notes.append(picked.reason)
+        else:
+            resolved = resolve_date(anchor, ctx, table.day if table else None, table.text if table else "")
+            draft.day, draft.inference = resolved.day, resolved.inference
+            draft.notes.extend(resolved.notes)
+    elif table:
+        draft.day, draft.inference = table.day, f"Date taken from the date row above ({table.text}); confirm it"
+        draft.notes.append(draft.inference)
+        draft.context = f"{table.text} | {draft.context}"
+    else:
+        draft.notes.append(NEEDS_DATE)
+        draft.stateful = not UNDATED.search(text) and mention.anchored
+    notes: list[str] = []
+    draft.start, draft.end, token, offset = pick_time(text, [], dates, anchor, mention, notes)
+    draft.notes.extend(notes)
+    if token:
+        draft.start, draft.end, note = apply_zone(draft.day, draft.start, draft.end, token, offset, ctx)
+        if note:
+            draft.notes.append(note)
+    if TENTATIVE.search(text):
+        draft.notes.append("Tentative, optional, extra-credit or make-up work; confirm it is a real deadline")
+    draft.notes = list(dict.fromkeys(note for note in draft.notes if note))
+    return draft
+
+
+# --- Lines and pages -------------------------------------------------------------------
+
+def split_clauses(cell: str) -> list[str]:
+    clauses: list[str] = []
+    for sentence in textclean.split_sentences(cell):
+        for part in re.split(r"\s*;\s*", sentence):
+            if clauses and re.match(r"(?:due|deadline|closes?|by)\b", part, re.IGNORECASE) and not WORK.search(part):
+                clauses[-1] += "; " + part
+            elif part.strip():
+                clauses.append(part.strip())
+    return clauses
+
+
+def _is_dateish(cell: str, year: int | None) -> bool:
+    dates = find_dates(cell, year)
+    if len(dates) != 1 or WORK.search(cell):
+        return False
+    rest = _mask(cell, [(d.start, d.end) for d in dates])
+    rest = re.sub(WEEKDAY_PATTERN.pattern + r"|\b(?:due|by|at|on)\b|[\W_]+", " ", rest, flags=re.IGNORECASE)
+    return not rest.strip()
+
+
+def _is_timeish(cell: str) -> bool:
+    found = find_times(cell)
+    if len(found) != 1:
+        return False
+    rest = cell[:found[0].start_pos] + " " + cell[found[0].end_pos:]
+    return not re.sub(r"\b(?:due|by|at|from|am|pm)\b|[\W_]+", " ", rest, flags=re.IGNORECASE).strip()
+
+
+def _neighbour(cells: list[str], index: int, step: int) -> str | None:
+    """The adjacent table cell, looking past bare row numbers and weekday names."""
+    i = index + step
+    while 0 <= i < len(cells) and (re.fullmatch(r"\d{1,3}\.?", cells[i].strip())
+                                   or WEEKDAY_PATTERN.fullmatch(cells[i].strip())):
+        i += step
+    return cells[i] if 0 <= i < len(cells) else None
+
+
+def line_drafts(line: str, ctx: Context, table: TableDate | None) -> list[Draft]:
+    """Drafts for one logical line; adjacent date/time cells of a table row join their work cell."""
+    cells = line.split(" | ")
+    drafts: list[Draft] = []
+    for index, cell in enumerate(cells):
+        text = cell
+        if len(cells) > 1 and WORK.search(cell) and not find_dates(cell, ctx.year) and not DANGLING.search(cell):
+            side = [c for c in (_neighbour(cells, index, -1), _neighbour(cells, index, 1)) if c]
+            date_cells = [c for c in side if _is_dateish(c, ctx.year)]
+            if len(date_cells) <= 1:
+                text = " ".join([cell, *date_cells, *[c for c in side if _is_timeish(c)]])
+        for clause in split_clauses(text):
+            for draft in clause_drafts(clause, ctx, table):
+                draft.last_cell = index == len(cells) - 1
+                if len(cells) > 1:
+                    draft.context = " | ".join(cells)[:400] if text != cell else draft.context
+                drafts.append(draft)
+    if len(cells) > 1 and not find_dates(line, ctx.year) and (counted := _count_draft(" ".join(cells))):
+        # "30% | Homeworks | 3 sets of ..." names a count across table columns.
+        if not any(d.kind == "group" and d.title == counted.title for d in drafts):
+            counted.context = " ".join(cells)[:400]
+            drafts.append(counted)
+    return drafts
+
+
+def _continues(previous: str, line: str, year: int | None) -> bool:
+    """A wrapped line belongs to the previous one (task name, then 'due ...' or the date)."""
+    if "|" in previous or "|" in line or re.search(r"[.!?;]$", previous):
+        return False
+    line_dates = find_dates(line, year)
+    if WORK.search(line) and line_dates:
+        return False
+    if re.match(r"[a-z]|(?:due|deadline|by|at)\b", line, re.IGNORECASE) and (line[0].islower() or re.match(
+            r"(?:due|deadline|by|at)\b", line, re.IGNORECASE)):
+        return True
+    previous_work = bool(WORK.search(previous))
+    previous_dates = find_dates(previous, year)
+    if previous_work and not previous_dates and _is_dateish(line, year) and not DUE_CUE.search(previous):
+        return True
+    time_start = re.match(r"\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m|[-–—])", line, re.IGNORECASE)
+    return bool(previous_work and previous_dates and time_start and not find_times(previous))
+
+
+def merge_continuations(lines: list[str], year: int | None) -> list[str]:
+    merged: list[str] = []
+    for line in lines:
+        if merged and "|" in merged[-1] and "|" in line and not WORK.search(line):
+            # A table cell that wraps: the date lands in the same column of the next line.
+            before, last = merged[-1].rsplit(" | ", 1)
+            cell = line.rsplit(" | ", 1)[1]
+            if (WORK.search(last) and not find_dates(last, year) and not DANGLING.search(last)
+                    and _is_dateish(cell, year)):
+                merged[-1] = f"{before} | {last} {cell}"
+        if merged and _continues(merged[-1], line, year):
+            merged[-1] += " " + line
+        else:
+            merged.append(line)
+    return merged
+
+
+def date_only(line: str, ctx: Context) -> tuple[DateMention, bool] | None:
+    """A line that is only a date (a Canvas-style date cell); True when it also carries a time."""
+    flat = line.replace(" | ", "  ")
+    dates = find_dates(flat, ctx.year)
+    if len(dates) != 1 or WORK.search(flat):
+        return None
+    rest = re.sub(WEEKDAY_PATTERN.pattern, " ", _mask(flat, [(dates[0].start, dates[0].end)]), flags=re.IGNORECASE)
+    found = find_times(rest)
+    rest = _mask(rest, [(t.start_pos, t.end_pos) for t in found])
+    if re.sub(r"\b(?:due|by|at|on)\b|[\W_]+", " ", rest, flags=re.IGNORECASE).strip():
+        return None
+    return dates[0], bool(found)
+
+
+def scan_page(lines: list[str], ctx: Context) -> list[Draft]:
+    drafts: list[Draft] = []
+    forward: TableDate | None = None
+    complete: TableDate | None = None
+    pending: list[Draft] = []
+    previous_line_drafts: list[Draft] = []
+    lines = merge_continuations(lines, ctx.year)
+    for number, line in enumerate(lines):
+        only = date_only(line, ctx)
+        if only:
+            mention, has_time = only
+            resolved = resolve_date(mention, ctx)
+            if resolved.day is None:
+                forward = complete = None
+                continue
+            row = TableDate(resolved.day, line.replace(" | ", " "), number, notes=resolved.notes)
+            adjacent = [d for d in previous_line_drafts if d.day is None and d.stateful]
+            for draft in adjacent:
+                if complete and number - complete.line <= 4 and not has_time:
+                    draft.notes.append(f"The date could be {complete.text} (row above) or {row.text} (row below); "
+                                       "choose one")
+                    continue
+                draft.day, draft.stateful = row.day, False
+                draft.inference = f"Date taken from the neighbouring date row ({row.text}); confirm it"
+                draft.notes = [n for n in draft.notes if n != NEEDS_DATE] + [draft.inference]
+                draft.context = f"{draft.context} | {row.text}"
+                if has_time:
+                    start, end, _ = times(line.replace(" | ", " ").replace(mention.text, " "))
+                    draft.start = draft.start or start
+                    draft.end = draft.end if draft.start != start else draft.end or end
+            forward, complete = (None, row) if has_time else (row, complete)
+            previous_line_drafts = []
+            continue
+        here = line_drafts(line, ctx, forward if forward and forward.line == number - 1 else None)
+        # A wrapped table cell: the date arrives in the last column of the next line.
+        if previous_line_drafts and "|" in line and number:
+            cells = line.split(" | ")
+            if _is_dateish(cells[-1], ctx.year):
+                waiting = [d for d in previous_line_drafts if d.day is None and d.last_cell and d.stateful]
+                if waiting:
+                    resolved = resolve_date(find_dates(cells[-1], ctx.year)[0], ctx)
+                    for draft in waiting:
+                        if resolved.day:
+                            draft.day, draft.stateful = resolved.day, False
+                            draft.notes = [n for n in draft.notes if n != NEEDS_DATE] + resolved.notes
+                            draft.inference = resolved.inference
+                            draft.context = f"{draft.context} | {line}"[:400]
+        for draft in here:
+            draft.line = number
+        drafts.extend(here)
+        pending.extend(d for d in here if d.stateful)
+        previous_line_drafts = here
+        forward = None
+    return drafts
+
+
+def detect_term(pages: list[Page], year: int | None) -> str:
+    """A 'Fall 2026' style heading is the only term evidence used when the course has none."""
+    if year is None:
+        return ""
+    for page in pages[:3]:
+        match = re.search(rf"\b(Fall|Autumn)\b[\s,]*(?:semester|term)?[\s,]*{year}\b", page.text, re.IGNORECASE)
+        if match:
+            return "Fall"
+    return ""
+
+
+def looks_like_website_capture(pages: list[Page]) -> bool:
+    for page in pages:
+        text = textclean.normalize(page.text)
+        if SNAPSHOT_HINTS.search(text) or URL_FOOTER.search(text):
+            return True
+        if any(textclean.STAMP.match(line) or textclean.PRINTED.match(line) for line in text.splitlines()):
+            return True
+    return False
+
+
+def extract(pages: list[Page], course_id: str, source_id: str, year: int | None, term: str = "",
+            tz: str | None = None) -> Extraction:
     if year is not None and not 1 <= year <= 9998:
         raise ValueError("Course year must be between 1 and 9998")
     if not pages or not any(page.text.strip() for page in pages):
         raise ValueError("No readable text was found; try another file or add work manually")
-    items: list[WorkItem] = []
+    zone = None
+    if tz:
+        try:
+            zone = ZoneInfo(tz)
+        except (ZoneInfoNotFoundError, ValueError):
+            zone = None
+    ctx = Context(year, term or detect_term(pages, year), zone)
     warnings: list[str] = []
+    if looks_like_website_capture(pages):
+        warnings.append("Snapshot only: linked pages and later announcements are not included. "
+                        "Import them separately or add work manually.")
+    items: list[WorkItem] = []
     seen: dict[tuple[str, str | None, str | None, str | None, str, str], int] = {}
-    if any(re.search(r"https?://|\b(?:brief posted later|linked assignments)\b", p.text, re.I) for p in pages):
-        warnings.append("Snapshot only: linked pages and later announcements are not included. Import them separately or add work manually.")
     for page_number, page in enumerate(pages, 1):
-        lines = [part for line in unicodedata.normalize("NFKC", page.text).splitlines()
-                 for part in re.split(r"(?<=[.!?])\s+(?=[A-Z])", line)]
-        for number, raw in enumerate(lines):
-            line = " ".join(raw.split())
-            if not line or re.match(r"^(?:https?://|printed\b|page\s+\d)", line, re.I):
-                continue
-            # Keep the nearby continuation as evidence, but never borrow its date.
-            context = " ".join(" ".join(lines[max(0, number-1):number+3]).split())[:1200]
-            labels: list[tuple[str, Kind]] = []
-            work = title_and_kind(line)
-            if not work:
-                continue
-            if re.search(r"\bhomeworks?\b.*\b(?:\d+|three)\s+sets\b", line, re.I):
-                labels = [("Homework sets", "group")]
-            elif re.search(r"presentations?\s+and\s+(?:final\s+)?report", line, re.I):
-                labels = [("Project presentation", "assignment"), ("Project final report", "assignment")]
-            else:
-                dates = list(DATE_PATTERN.finditer(line))
-                # Exam schedule rows can have a date before the title. Generic
-                # programming topic rows (e.g. 'assignment') require a due cue.
-                explicit_work = work[1] == "exam" or bool(re.search(r"\bdue\b|\bdeadline\b", line, re.I))
-                starts_work = bool(re.match(r"^(?:[-*•]\s*)?(?:(?:final|project)\s+)?(?:assignments?|homeworks?|worksheet|project|report|presentations?|quiz)\b", line, re.I))
-                undated_cue = bool(UNDATED.search(line))
-                if re.search(r"\b(?:brief posted later|with due dates|enough for|grading, exams|no exam|no quiz)\b", line, re.I):
-                    continue
-                if not ((dates and (explicit_work or starts_work)) or (undated_cue and (explicit_work or starts_work))):
-                    continue
-                labels = [work]
-            # Only inspect the event's clause for a date/time. Do not use a
-            # general class time before 'Final exam' in a combined sentence.
-            event_text = line
-            if work[0] == "Final exam":
-                start_at = re.search(r"final exam", line, re.I)
-                assert start_at is not None
-                if not DATE_PATTERN.search(line[:start_at.start()]):
-                    event_text = line[start_at.start():]
-            matches = list(DATE_PATTERN.finditer(event_text))
-            day = None
-            start = end = None
-            notes: list[str] = []
-            inference = ""
-            if matches:
-                first = matches[0]
-                day, note = parse_date(first[0], year)
-                if len(matches) > 1 or RANGE.match(event_text[first.end():]):
-                    day, note = None, "Multiple dates or a date range; review manually"
-                if note:
-                    notes.append(note)
-                if day and not re.search(r"\d{4}", first[0]):
-                    inference = f"Year {year} proposed from the selected course; confirm it"
-                    notes.append(inference)
-                start, end, time_note = times(event_text[first.end():])
-                if time_note:
-                    notes.append(time_note)
-                    day = None
-            else:
-                notes.append("Needs date: no exact due date; relative wording is not resolved")
+        for draft in scan_page(textclean.clean_lines(page.text), ctx):
+            notes = list(dict.fromkeys(draft.notes))
             uncertainty = "; ".join(notes)
             if page.ocr:
                 notes.append("Check OCR text against the source")
-            for title, kind in labels:
-                # Equivalent dates and OCR routes identify the same proposal;
-                # unresolved or conflicting dates/times still need separate review.
-                raw_dates = " / ".join(m[0] for m in matches) if matches else event_text.casefold()
-                key = (title.casefold(), day, start, end, "" if day else raw_dates, "" if day else uncertainty)
-                evidence = Evidence(source_id, page_number, context, page.ocr, inference)
-                if key in seen:
-                    index = seen[key]
-                    previous = items[index]
-                    items[index] = replace(previous,
-                        evidence=tuple(dict.fromkeys((*previous.evidence, evidence))),
-                        warnings=tuple(dict.fromkeys((*previous.warnings, *notes))))
-                    continue
-                seen[key] = len(items)
-                items.append(WorkItem(
-                    new_id(), course_id, title, kind, day, start, end,
-                    all_day=start is None, date_status="needs_review" if day else "needs_date",
-                    evidence=(evidence,),
-                    warnings=tuple(notes),
-                ))
+            # Equivalent dates and OCR routes identify the same proposal;
+            # unresolved or conflicting dates/times still need separate review.
+            key = (draft.title.casefold(), draft.day, draft.start, draft.end,
+                   "" if draft.day else draft.raw, "" if draft.day else uncertainty)
+            evidence = Evidence(source_id, page_number, " ".join(draft.context.split())[:1200], page.ocr,
+                                draft.inference)
+            if key in seen:
+                previous = items[seen[key]]
+                items[seen[key]] = replace(
+                    previous, evidence=tuple(dict.fromkeys((*previous.evidence, evidence))),
+                    warnings=tuple(dict.fromkeys((*previous.warnings, *notes))))
+                continue
+            seen[key] = len(items)
+            items.append(WorkItem(
+                new_id(), course_id, draft.title, draft.kind, draft.day, draft.start, draft.end,
+                all_day=draft.start is None, date_status="needs_review" if draft.day else "needs_date",
+                evidence=(evidence,), warnings=tuple(notes)))
     if not any(item.day for item in items):
-        warnings.append("No exact dated deadlines found. Review Needs dates, add manually, paste an update, or import later.")
+        warnings.append("No exact dated deadlines found. Review Needs dates, add manually, paste an update, "
+                        "or import later.")
+    if ctx.skipped:
+        warnings.append(f"{ctx.skipped} line(s) with a date and a possible work word were skipped because they did not "
+                        "look like deadlines; check the source if something is missing.")
     return Extraction(tuple(items), tuple(warnings))
