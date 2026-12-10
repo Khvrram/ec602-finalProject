@@ -27,7 +27,7 @@ credentials are ready; rerun a failed installation without losing coursework.
 | `--install-only` | Install without the wizard |
 | `--simulate --data-dir "practice workspace"` | Practice without Google |
 
-Keep the same `--data-dir` when reopening. Continue with the [user manual](../USER_MANUAL.md).
+Keep the same `--data-dir` when reopening. See [Run after installation](../USER_MANUAL.md#run-after-installation).
 
 ## Additional Intel Mac prerequisites
 

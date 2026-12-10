@@ -3,7 +3,7 @@
 Import coursework, review it, then send approved deadlines and classes to Google
 Calendar. A course can start without a syllabus or known dates.
 
-[Install](#install-and-open) · [Add work](#create-a-course-and-add-work) ·
+[Install](#install-and-open) · [Run](#run-after-installation) · [Add work](#create-a-course-and-add-work) ·
 [Classes](#review-class-meetings) · [Google](#connect-google-calendar) ·
 [Sync](#send-update-and-remove-events) · [Help](#troubleshooting)
 
@@ -20,10 +20,31 @@ python3 setup_app.py
 
 Follow [installation](docs/installation.md) for prerequisites, including Intel Mac
 build tools. Setup guides Google connection and course creation; skip Google if
-credentials are not ready. Reopen with the same command plus `--launch`.
+credentials are not ready.
 
 For practice, add `--simulate --data-dir "practice workspace"`. Simulation creates
-no Google events or notifications. Reopen with the same workspace options.
+no Google events or notifications.
+
+## Run after installation
+
+Open PowerShell on Windows or Terminal on macOS in the project folder containing
+`setup_app.py`. If needed, run `cd "path to your project folder"` first.
+
+**Windows:**
+
+```powershell
+py setup_app.py --launch
+```
+
+**macOS:**
+
+```sh
+python3 setup_app.py --launch
+```
+
+These commands open the installed app and your saved work. If you used `--data-dir`
+during setup, include the same path when reopening; for practice, also include
+`--simulate`.
 
 Type a menu number and press Enter. Enter accepts a bracketed default; `/back`
 cancels the current step. Saved work remains. Most actions return to the main menu.
