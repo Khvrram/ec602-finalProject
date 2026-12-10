@@ -24,8 +24,12 @@ keep the interface responsive; quitting waits for an active operation to finish.
 
 ## Sources and uncertainty
 
-- Read PDF text first; use local OCR on pages without readable text. Preserve
-  source hash/version/page, OCR status, context and inference warnings.
+- Read PDF text first; use local OCR on pages without readable text or whose text
+  layer is a scan with little real text. The OCR engine loads only when a page needs
+  it. Preserve source hash/version/page, OCR status, low-confidence OCR text, context
+  and inference warnings. Damaged, encrypted, empty, non-UTF-8 and binary files give
+  one actionable error; an unreadable page is skipped with a named note while other
+  pages import.
 - Support UTF-8 text/Markdown and pasted announcements. A website PDF contains
   captured pages only; its links do not supply content or authorize network access.
 - Recognize English coursework and month-name, ISO and slash dates. Keep ambiguous,
@@ -47,7 +51,14 @@ Prefer dated rows in an explicit class schedule. Otherwise propose labeled weekl
 class/lecture times; exam-only schedules do not suppress that fallback. Recognize
 English weekdays and common codes such as `T R`, `TR`, `T TR`, `TuTh` and `MWF`;
 `R` means Thursday. Exclude office/student/TA hours and appointments by context.
-Missing or unclear times require correction, never all-day classes.
+Missing or unclear times require correction, never all-day classes. Weekday ranges
+(`Mon-Fri`, `weekdays`), Lecture/Lab/Discussion/Recitation/Seminar sections and
+several day/time blocks each become their own proposed pattern; alternating-week
+wording is flagged. Dated schedule rows may use slash dates (month/day order settled
+by the schedule, a weekday or the class days), wrapped titles and notes columns;
+date ranges, week-of rows and ambiguous dates stay unresolved with a warning, and
+deadline or registrar lists, holidays and exams are not class sessions. Dates from
+uncertain OCR are not accepted unless the weekday agrees.
 
 Require inclusive semester dates (at most 371 days), reviewed weekdays/times and
 explicit holiday/cancellation exclusions. Show every proposed date/time and shared

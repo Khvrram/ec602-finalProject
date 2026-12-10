@@ -101,8 +101,8 @@ hours were excluded. **R = Thursday; TR or T TR = Tuesday/Thursday.**
 5. **Sync changes** sends the saved sessions after approval.
 
 Use **Discard a class schedule proposal** for a false detection. Correct or remove
-saved sessions individually. Alternate-week and weekday-range wording needs
-manual correction; exclude skipped dates or add sessions manually. Past classes
+saved sessions individually. Alternate-week wording needs
+manual correction (a warning marks it); weekday ranges such as `Mon-Fri` are understood; exclude skipped dates or add sessions manually. Past classes
 are not overdue deadlines.
 
 ## Remove a wrong syllabus

@@ -147,6 +147,8 @@ class Source:
 class Page:
     text: str
     ocr: bool = False
+    notes: tuple[str, ...] = ()  # Reader messages shown with the source, e.g. a skipped page
+    uncertain: tuple[str, ...] = ()  # Whitespace-normalised OCR text boxes read with low confidence
 
 
 @dataclass(frozen=True)

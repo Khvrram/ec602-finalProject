@@ -894,6 +894,12 @@ def extract(pages: list[Page], course_id: str, source_id: str, year: int | None,
     for page_number, page in enumerate(pages, 1):
         for draft in scan_page(textclean.clean_lines(page.text), ctx):
             notes = list(dict.fromkeys(draft.notes))
+            if draft.day and page.ocr and any(
+                    re.search(r"\d", box) and " ".join(box.split()).casefold() in " ".join(draft.context.split()).casefold()
+                    for box in page.uncertain):
+                # A date read from a low-confidence OCR box is never auto-resolved.
+                draft.day = None
+                notes.append("Low-confidence OCR text near this date; confirm it against the source")
             uncertainty = "; ".join(notes)
             if page.ocr:
                 notes.append("Check OCR text against the source")
