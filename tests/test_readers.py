@@ -222,7 +222,7 @@ def test_low_yield_page_is_retried_and_the_better_read_kept(tmp_path: Path, monk
     assert len(engine.calls) == 2 and len(page.text.splitlines()) == 3
 
 
-def test_ocr_layout_keeps_table_columns_aligned(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_ocr_layout_keeps_indent_and_separates_cells_without_wide_gutters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     source = tmp_path / "table.pdf"
     inked_page(source)
     boxes = [
@@ -234,8 +234,8 @@ def test_ocr_layout_keeps_table_columns_aligned(tmp_path: Path, monkeypatch: pyt
     use_engine(monkeypatch, result)
     [page] = sources.read_file(source)
     first, second = page.text.splitlines()
-    assert first.index("2026-09-03") == second.index("and the shell")  # wrapped text sits in its column
-    assert first.index("First class") > second.index("and the shell")
+    assert first == "1  2026-09-03  First class"  # cells stay two spaces apart, never a wide gutter
+    assert second.strip() == "and the shell" and len(second) - len(second.lstrip()) > 0  # indent shows it is wrapped
 
 
 def test_ocr_engine_failure_on_one_page_skips_it_with_a_note(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -579,3 +579,21 @@ def test_a_date_read_from_a_low_confidence_ocr_box_is_not_auto_resolved() -> Non
     found = {item.title: item for item in extract([page], "1" * 32, "2" * 32, 2026).items}
     assert found["Quiz 1"].day is None and "Low-confidence OCR" in " ".join(found["Quiz 1"].warnings)
     assert found["Final exam"].day == "2026-10-12"
+
+
+def test_scanned_table_cells_keep_their_dates_when_the_columns_are_far_apart(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    source = tmp_path / "due.pdf"
+    inked_page(source)
+    rows = [("Nov 5, 2026 Sorting", 90, "Quiz 41", 456), ("Nov 10, 2026 Graphs", 90, "Homework 16 due", 471)]
+    boxes, texts = [], []
+    for number, (left_text, left, right_text, right) in enumerate(rows):
+        top = 200 + number * 50
+        boxes += [[(left, top), (left + 240, top), (left + 240, top + 30), (left, top + 30)],
+                  [(right, top), (right + 200, top), (right + 200, top + 30), (right, top + 30)]]
+        texts += [left_text, right_text]
+    use_engine(monkeypatch, SimpleNamespace(txts=tuple(texts), boxes=boxes, scores=(0.99,) * len(texts)))
+    [page] = sources.read_file(source)
+    from syllabus_app.extraction import extract
+    found = {item.title: item.day for item in extract([page], "1" * 32, "2" * 32, 2026).items}
+    assert found == {"Quiz 41": "2026-11-05", "Homework 16": "2026-11-10"}

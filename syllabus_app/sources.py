@@ -438,17 +438,28 @@ def group_rows(blocks: list[Block]) -> list[list[Block]]:
 
 
 def layout(rows: list[list[Block]]) -> str:
-    """Indent each box by its page position (in characters) so column edges line up across rows."""
+    """One line per row: the first box indented by its page position, later boxes two spaces apart.
+
+    Wider gaps would read as table gutters; keeping two spaces still lets cells be told apart.
+    """
     blocks = [block for row in rows for block in row if block[4].strip()]
     if not blocks:
         return ""
     char_width = max(median((b[2] - b[1]) / len(b[4]) for b in blocks), 1.0)
     origin = min(block[1] for block in blocks)
+    edges = sorted({block[1] for block in blocks})
+    snapped: dict[float, float] = {}
+    anchor = None
+    for edge in edges:  # Left edges within a few characters of each other share one indent.
+        if anchor is None or edge - anchor > 4 * char_width:
+            anchor = edge
+        snapped[edge] = anchor
     lines = []
     for row in rows:
-        line = ""
-        for _, left, _, _, text, _ in row:
-            column = int((left - origin) / char_width)
-            line += " " * max(column - len(line), 2 if line else 0) + text.strip()
-        lines.append(line)
-    return "\n".join(lines)
+        cells = [block for block in row if block[4].strip()]
+        if cells:
+            indent = int((snapped[cells[0][1]] - origin) / char_width)
+            lines.append(" " * indent + "  ".join(block[4].strip() for block in cells))
+        else:
+            lines.append("")
+    return chr(10).join(lines)
