@@ -75,7 +75,7 @@ def test_remove_wrong_import_then_recover_lectures_and_sync(workspace, tmp_path)
             with pytest.raises(StaleState, match="removed from this course"):
                 import_text(reopened, course, WRONG, "renamed-syllabus.txt")
             assert reopened.meeting_proposals(course.id, include_reviewed=True) == [correct_schedule]
-            answers = iter(["1", "2026-09-01", "2026-09-03", "-", "15", "", "", "", "yes"])
+            answers = iter(["1", "2026-09-01", "2026-09-03", "-", "", "", "", "15", "yes"])
             output = []
             review_meetings(Terminal(reopened, read=lambda _: next(answers), write=output.append))
             assert any("previously reviewed; review again" in line for line in output)
@@ -89,7 +89,7 @@ def test_remove_wrong_import_then_recover_lectures_and_sync(workspace, tmp_path)
             assert not preview(reopened, provider).operations
             assert len(provider.app_events(target)) == 3
             # A second review must retain existing dates instead of adding duplicates.
-            answers = iter(["1", "2026-09-01", "2026-09-03", "-", "15", "", "", "", "yes"])
+            answers = iter(["1", "2026-09-01", "2026-09-03", "-", "", "", "", "15", "yes"])
             review_meetings(Terminal(reopened, read=lambda _: next(answers), write=output.append))
             assert not preview(reopened, provider).operations
             assert len(reopened.items(course.id)) == 5

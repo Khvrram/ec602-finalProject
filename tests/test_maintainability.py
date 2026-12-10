@@ -1,0 +1,71 @@
+"""Function-length budget for the interface modules and the per-prompt context cache (#125)."""
+
+import ast
+from contextlib import closing
+from pathlib import Path
+from typing import cast
+
+import pytest
+
+from syllabus_app.application import add_manual
+from syllabus_app.domain import Course
+from syllabus_app.store import Store
+from syllabus_app.tui import CalendarApp, Context, InteractiveTerminal
+
+PACKAGE = Path(__file__).parent.parent / "syllabus_app"
+BUDGET = 45  # lines per function; split a longer one by stage instead of raising this
+MODULES = ["terminal.py", "tui.py", "meeting_review.py", "tui_widgets.py"]
+
+
+@pytest.mark.parametrize("name", MODULES)
+def test_no_function_exceeds_the_length_budget(name):
+    tree = ast.parse((PACKAGE / name).read_text(encoding="utf-8"))
+    sizes = [(node.name, (node.end_lineno or node.lineno) - node.lineno + 1) for node in ast.walk(tree)
+             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    long = [(name, size) for name, size in sizes if size > BUDGET]
+    assert not long, f"{name}: split these by stage (budget {BUDGET} lines): {long}"
+
+
+class FakeApp:
+    simulate = True
+
+    def __init__(self):
+        self.messages = []
+
+    def post_message(self, message):
+        self.messages.append(message)
+
+
+@pytest.fixture
+def terminal(tmp_path):
+    with closing(Store(tmp_path / "work.sqlite3")) as store:
+        course = Course.create("DEMO", "Fall", 2026, "America/New_York")
+        store.add_course(course)
+        store.set_setting("course", course.id)
+        app = FakeApp()
+        yield InteractiveTerminal(store, app=cast(CalendarApp, app), write=lambda _: None), store, course, app
+
+
+def test_context_is_not_recomputed_for_every_prompt_but_follows_every_change(terminal, monkeypatch):
+    ui, store, course, app = terminal
+    loads = []
+    original = store.items
+    monkeypatch.setattr(store, "items", lambda *args, **kwargs: loads.append(1) or original(*args, **kwargs))
+    for _ in range(25):  # a long form asks many prompts; each one refreshes the sidebar
+        ui.context()
+    assert len(loads) == 1 and len(app.messages) == 25
+    assert all(isinstance(m, Context) for m in app.messages)
+    assert "0 confirmed" in app.messages[-1].sidebar
+    add_manual(store, course, "Report", "2026-12-09", reviewed=True)
+    ui.context()
+    assert len(loads) == 2 and "1 confirmed" in app.messages[-1].sidebar and "1 ready" in app.messages[-1].status
+
+
+def test_context_sees_changes_made_by_another_window(terminal, tmp_path):
+    ui, store, course, app = terminal
+    ui.context()
+    assert "0 confirmed" in app.messages[-1].sidebar
+    with closing(Store(tmp_path / "work.sqlite3")) as other:
+        add_manual(other, course, "Report", "2026-12-09", reviewed=True)
+    ui.context()
+    assert "1 confirmed" in app.messages[-1].sidebar

@@ -50,13 +50,17 @@ during setup, include the same path when reopening; for practice, also include
 `--simulate`.
 
 Use **↑/↓ and Enter** to choose, **Tab** to move between fields, and **Esc / Back**
-to cancel. Mouse selection works too. **Ctrl+F** searches a list (on short screens the
+to go back. **Esc steps back one prompt at a time**: in a chain of questions (creating or editing a
+course, a manual item, a class review) it returns to the previous question with your answer still
+filled in, and from the first question to the menu that opened it; an open dropdown closes first.
+A field you empty on purpose (where its prompt says "clear the field") is blank, not the default.
+Mouse selection works too. **Ctrl+F** searches a list (on short screens the
 search box appears when you press it; the first Esc clears it). **Ctrl+S** or
 **Ctrl+Enter** submits a form or pasted text; Enter on a form's last field also saves, and
 you can always Tab to the **Import text** button and press Enter. Esc on a form or paste
 box with typed text asks you to press Esc again before discarding it. Scroll the upper
 panel for source details/results. **Ctrl+Q** quits and keeps saved work; an
-operation already running finishes first. Below 60 columns by 16 rows the app asks you
+operation already running finishes first (a file import can be cancelled with **Esc**, see below). Below 60 columns by 16 rows the app asks you
 to enlarge the window; nothing is lost while you resize.
 
 **Suggested** is highlighted first: Enter accepts it. Press ↓ for **Custom / fix**.
@@ -94,7 +98,12 @@ Dates use `YYYY-MM-DD` (month-first `12/18/2026` also works); times use 24-hour 
 A blank start means all-day; a blank end displays a point deadline for 15 minutes
 by default. An end time must be later on the same day. All times use the shown course zone.
 
-Import sends nothing. PDFs use text or local OCR, which can take time. Website
+Import sends nothing. PDFs use text or local OCR, which can take time: each scanned page is announced
+("Reading page 3 of 15 ... using OCR"), the status line shows the page, and **Esc** (Ctrl+C in plain mode)
+cancels between pages; a cancelled import saves nothing. The summary says how many pages were read (and
+how many by OCR), how many suggestions have or lack a date, how many lines were skipped, and notes when
+the text does not look like English. Each suggestion shows one sentence of evidence
+(`Found "Homework 4 due Oct 7" on page 2`); hashes and the full source text are under details. Website
 PDFs contain captured pages only. Extraction can miss wrapped/relative deadlines
 or misread time zones and misleading prose; compare against the source and add
 missing work manually. Zero proposals does not mean zero coursework.
@@ -107,11 +116,13 @@ schedules remain available as **previously reviewed; review again**. Dated class
 take priority; labeled weekly class times are the fallback. Check that office
 hours were excluded. **R = Thursday; TR or T TR = Tuesday/Thursday.**
 
-1. Confirm inclusive semester dates (at most 371 days).
+1. Confirm inclusive semester dates (at most 371 days; the range is suggested from the dated rows).
 2. Check source exclusions; enter extra holidays/cancellations as comma-separated
    `YYYY-MM-DD`, or `-` for none. University holidays are not fetched automatically.
-3. Confirm weekdays, start/end times and the reminder (default 15 minutes).
-   Dated rows keep their explicit times; your defaults fill missing times.
+3. Confirm weekdays (weekly schedules only; dated rows carry their own dates), start/end times (asked only
+   when a dated row has none) and then the reminder (default 15 minutes). Dated rows keep their explicit
+   times. The app reports dated rows that fall outside your range or were excluded. If a class time does not
+   exist on one date (a daylight-saving gap), it names that date and Enter skips just that date.
 4. Check every generated date/time. **Show source details** opens evidence;
    **Save the shown sessions** confirms the batch. **Keep reviewing / cancel** or Esc cancels.
 5. **Sync changes** sends the saved sessions after approval.
@@ -306,7 +317,8 @@ to the same command, keeping `--simulate` and the same `--data-dir`.
 <summary>Numbered / plain mode</summary>
 
 Add `--plain` to setup or launch. Piped input/output automatically uses this mode.
-Type a menu number, then Enter; Enter accepts bracketed defaults. Confirmations after an
+Type a menu number, then Enter; Enter accepts bracketed defaults. `/back` steps back one question in a chain
+(and from the first question to the menu that opened it); type `-` where a prompt says it leaves a field out. Confirmations after an
 action you chose default to performing it (`[yes]`); answer `y`/`yes` or `n`/`no` in any case, or
 `/back` to cancel. Sync with deletions, restoring a second class onto a day that already has one, and
 including unrecorded app events in a calendar clear default to `[no]`. Pasted text ends with `.` on a

@@ -242,7 +242,7 @@ def test_ocr_failure_is_recoverable_and_never_an_empty_success(local, tmp_path: 
     store, course = local
     source = tmp_path / "scan.pdf"
     source.write_bytes(b"synthetic input replaced at the reader boundary")
-    def failed_reader(path):
+    def failed_reader(path, progress=None):
         raise ONNXRuntimeError("Simulated inference failure")
     monkeypatch.setattr("syllabus_app.application.read_file", failed_reader)
     with pytest.raises(ValueError, match="run OCR"):

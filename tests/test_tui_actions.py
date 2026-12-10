@@ -15,7 +15,7 @@ from syllabus_app.store import Store
 from syllabus_app.sync import select_target
 from syllabus_app.tui import CalendarApp
 from syllabus_app.tui_widgets import PromptPane
-from test_tui import choose, fill, quit_app, wait_prompt, workspace
+from test_tui import choose, escape_to_home, fill, quit_app, wait_for, wait_prompt, workspace
 
 
 def drive(tmp_path: Path, journey, size=(100, 38), **options):
@@ -348,8 +348,11 @@ def test_large_sync_preview_is_fully_reachable_with_summary_and_buttons_pinned(t
         await wait_prompt(app, pilot, "60 create")
         pane = app.query_one(PromptPane)
         body = app.query_one("#review-body", VerticalScroll)
+        submit = app.query_one("#submit", Button)
+        await wait_for(pilot, lambda: body.max_scroll_y > 40 and submit.region.bottom <= app.size.height,
+                       "the preview to be laid out")
         assert body.max_scroll_y > 40  # The whole preview, not just the last lines, lives here.
-        assert app.query_one("#submit", Button).region.bottom <= app.size.height
+        assert submit.region.bottom <= app.size.height
         assert pane.region.y <= 5  # The target/summary header is pinned at the top of the screen.
         text = str(app.query_one("#review-text", Static).render())
         assert text.count("CREATE:") == 60 and "SIMULATION ONLY" in text.splitlines()[0]
@@ -383,11 +386,9 @@ def test_class_sessions_save_enter_default_in_the_interface(tmp_path):
         await fill(app, pilot, answer="2026-09-03")
         await wait_prompt(app, pilot, "Confirm extra holidays")
         await fill(app, pilot, answer="-")
-        await wait_prompt(app, pilot, "Class reminder")
-        for title in ("Confirm weekdays", "Confirm class start", "Confirm class end"):
-            await pilot.press("enter")
+        for title in ("Confirm weekdays", "Confirm class start", "Confirm class end", "Class reminder"):
             await wait_prompt(app, pilot, title)
-        await pilot.press("enter")
+            await pilot.press("enter")
         request = await wait_prompt(app, pilot, "Save 2 class sessions?")
         assert request.prompt.selected == 0 and request.prompt.options[0] == "Save the shown sessions"
         await pilot.press("enter")
@@ -439,9 +440,10 @@ def test_more_course_actions_enter_performs_and_escape_changes_nothing(tmp_path)
 
     async def journey(app, pilot):
         await more(app, pilot, "Re-confirm", "Confirm these 1 items again")
-        await pilot.press("escape")
-        await wait_prompt(app, pilot, home=True)
-        assert said(app, "Cancelled. Previously saved work is preserved.")
+        await pilot.press("escape")  # one step back: the More course actions menu, then Courses, then Home
+        await wait_prompt(app, pilot, "More course actions")
+        assert said(app, "Cancelled. Previously saved work is preserved. Back at the More course actions menu.")
+        await escape_to_home(app, pilot)
         await more(app, pilot, "Re-confirm", "Confirm these 1 items again")
         await pilot.press("enter")
         await wait_prompt(app, pilot, home=True)
@@ -452,7 +454,7 @@ def test_more_course_actions_enter_performs_and_escape_changes_nothing(tmp_path)
         assert said(app, "Syllabus old.txt restored: 1 suggestions returned")
         await more(app, pilot, "Delete this course", "Delete DEMO")
         await pilot.press("escape")
-        await wait_prompt(app, pilot, home=True)
+        await escape_to_home(app, pilot)
         with open_store(tmp_path) as store:
             assert [c.name for c in store.courses()] == ["DEMO"]
         await more(app, pilot, "Delete this course", "Delete DEMO")

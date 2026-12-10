@@ -645,6 +645,24 @@ def extract_meetings(pages: list[Page], course_id: str, source_id: str, year: in
     return Scanner(pages, course_id, source_id, year, tz).run()
 
 
+class MeetingTimeError(ValueError):
+    """A proposed class time that cannot exist on one date (a daylight-saving gap or fold)."""
+
+    def __init__(self, day: str, clock: str, reason: str) -> None:
+        super().__init__(f"The class on {day} at {clock} cannot be scheduled: {reason.lower()}.")
+        self.day, self.clock = day, clock
+
+
+def dropped_sessions(proposal: MeetingProposal, first: date, last: date, exclusions: set[str]) -> tuple[int, int]:
+    """Dated rows outside the confirmed range, and dated rows inside it that an exclusion removes."""
+    if not proposal.dated:
+        return 0, 0
+    omitted = set(proposal.excluded) | exclusions
+    outside = sum(not first.isoformat() <= s.day <= last.isoformat() for s in proposal.sessions)
+    excluded = sum(first.isoformat() <= s.day <= last.isoformat() and s.day in omitted for s in proposal.sessions)
+    return outside, excluded
+
+
 def expand_meetings(proposal: MeetingProposal, course: Course, weekdays: tuple[int, ...],
                     start: str, end: str, first: date, last: date, exclusions: set[str],
                     reminder: int = 15, pattern: MeetingPattern | None = None) -> tuple[WorkItem, ...]:
@@ -685,6 +703,9 @@ def expand_meetings(proposal: MeetingProposal, course: Course, weekdays: tuple[i
         item = WorkItem(new_id(), course.id, title, kind="meeting", day=session.day,
                         start=begin, end=finish, all_day=False, date_status="needs_review",
                         reminder_minutes=reminder, evidence=(evidence,))
-        confirm(item, course)  # Validate the exact eventual representation; return drafts for preview.
+        try:
+            confirm(item, course)  # Validate the exact eventual representation; return drafts for preview.
+        except ValueError as error:
+            raise MeetingTimeError(session.day, f"{begin}-{finish}", str(error)) from error
         items.append(item)
     return tuple(sorted(items, key=lambda item: (item.day or "", item.start or "")))

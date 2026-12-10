@@ -34,6 +34,11 @@ keep the interface responsive; quitting waits for an active operation to finish.
   and inference warnings. Damaged, encrypted, empty, non-UTF-8 and binary files give
   one actionable error; an unreadable page is skipped with a named note while other
   pages import.
+  Reading reports each scanned page as it starts and can be cancelled between pages (Esc in the
+  interface, Ctrl+C in plain mode); a cancelled import saves nothing. The import summary gives pages
+  read (and by OCR), suggestions with and without a date, skipped lines and a note for text that does not
+  look like English. Review shows one sentence of evidence per proposal; hashes and the full source text
+  are details.
 - Support UTF-8 text/Markdown and pasted announcements. A website PDF contains
   captured pages only; its links do not supply content or authorize network access.
 - Recognize English coursework and month-name, ISO and slash dates. Keep ambiguous,
@@ -75,8 +80,10 @@ work phrases ("Essay 3"); a title that is mostly noise becomes `Class (Tue)` and
 row stays in the evidence. Deadline or registrar lists, holidays and exams are not class sessions. Dates from
 uncertain OCR are not accepted unless the weekday agrees.
 
-Require inclusive semester dates (at most 371 days), reviewed weekdays/times and
-explicit holiday/cancellation exclusions. Show every proposed date/time and shared
+Require inclusive semester dates (at most 371 days, suggested from dated rows), reviewed weekdays
+(weekly schedules only) and times, and explicit holiday/cancellation exclusions; the reminder is asked last.
+Dated rows outside the range or excluded are counted, and a class time that does not exist on one date
+(daylight-saving gap) names that date and offers to skip it without losing the other answers. Show every proposed date/time and shared
 course/zone/color/reminder settings; offer full source details. Save the confirmed
 batch atomically. Dated rows retain explicit times. Classes use ordinary work-item
 sync and export rules but never become overdue deadlines.

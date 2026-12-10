@@ -6,12 +6,35 @@ import hashlib
 from pathlib import Path
 import re
 
-from syllabus_app.sources import read_file
+from syllabus_app.sources import ReadCancelled, ReadProgress, read_file
 from syllabus_app.domain import Course, Evidence, Kind, MeetingProposal, Page, Source, WorkItem, clean_text, confirm, day_start, local_instant, new_id, revise, zone
 from syllabus_app.extraction import extract
 from syllabus_app.meetings import extract_meetings
 from syllabus_app.store import Store
 from syllabus_app.sync import stale_event_message
+
+
+ENGLISH_WORDS = frozenset(
+    "the and of to in is for on due will be are with this that you your by at as from or an it not all no if please "
+    "class lecture exam quiz homework assignment week test paper report date".split())
+FOREIGN_WORDS = frozenset(
+    "de la el los las del por para que con una le les des du et est der die das und nicht ist il di che per "
+    "em os um uma não são".split())
+LANGUAGE_NOTE = ("This text does not look like English, and dates in other languages are not recognized. "
+                 "Add its deadlines by hand (Import / Add work > Add manually) or paste an English translation.")
+
+
+def language_note(pages: list[Page]) -> str | None:
+    """A hint when a text with enough words is probably not English (the extractor reads English only)."""
+    text = " ".join(page.text for page in pages)
+    words = [w.casefold() for w in re.findall(r"[^\W\d_]{2,}", text)]
+    if len(words) < 4:
+        return None
+    english = sum(w in ENGLISH_WORDS for w in words) / len(words)
+    foreign = sum(w in FOREIGN_WORDS for w in words) / len(words)
+    letters = [c for c in text if c.isalpha()]
+    accented = sum(not c.isascii() for c in letters) / max(len(letters), 1)
+    return LANGUAGE_NOTE if english < 0.1 and (foreign >= 0.15 or accented >= 0.05) else None
 
 
 def import_pages(store: Store, course: Course, name: str, content: bytes, pages: list[Page]) -> Source:
@@ -24,8 +47,9 @@ def import_pages(store: Store, course: Course, name: str, content: bytes, pages:
     source_id = existing.id if existing else new_id()
     result = extract(pages, course.id, source_id, course.year, course.term, course.timezone)
     page_notes = tuple(note for page in pages for note in page.notes)
+    hint = language_note(pages)
     source = Source(source_id, course.id, digest, clean_text(name), 1, tuple(p.ocr for p in pages),
-                    tuple(dict.fromkeys((*page_notes, *result.warnings))))
+                    tuple(dict.fromkeys((*page_notes, *result.warnings, *([hint] if hint else [])))))
     meetings = extract_meetings(pages, course.id, source_id, course.year, course.timezone)
     # Persist a completed scan even when no meetings were found; repeat imports avoid OCR.
     meetings = meetings or MeetingProposal(source_id, course.id, (), (), (), False)
@@ -50,7 +74,7 @@ def import_text(store: Store, course: Course, text: str, name: str = "Pasted ann
     return import_pages(store, course, name, identity, pages)
 
 
-def import_file(store: Store, course: Course, path: Path) -> Source:
+def import_file(store: Store, course: Course, path: Path, progress: ReadProgress | None = None) -> Source:
     try:
         content = path.read_bytes()
         existing = store.find_source(course.id, hashlib.sha256(content).hexdigest())
@@ -58,11 +82,11 @@ def import_file(store: Store, course: Course, path: Path) -> Source:
             store.require_active_source(existing.id)
         if existing and store.meeting_scan_complete(existing.id):
             return existing
-        pages = read_file(path)
+        pages = read_file(path, progress)
         # Refuse a file changed while OCR/read was running; evidence must match its hash.
         if path.read_bytes() != content:
             raise ValueError("The source changed while reading it; import again")
-    except ValueError:
+    except (ValueError, ReadCancelled):
         raise  # read_file explains its own failures; keep that specific message
     except Exception as error:  # A reader fault must never end the session.
         raise ValueError("Could not read the source or run OCR. Choose a readable PDF/UTF-8 file or paste/add work manually.") from error

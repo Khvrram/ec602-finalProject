@@ -23,19 +23,49 @@ def workspace(path: Path) -> Course:
         return course
 
 
+async def until(app, ready, what, timeout=15):
+    """Wait for `ready()`; the app announces every prompt it mounts, so there is no polling interval to tune."""
+    async def wait():
+        async with app.activity:
+            await app.activity.wait_for(lambda: bool(app.failure) or ready())
+    try:
+        await asyncio.wait_for(wait(), timeout)
+    except TimeoutError:
+        raise AssertionError(f"Expected {what}; actual {app.active_request}") from None
+    if app.failure:
+        raise app.failure
+
+
+def mounted_prompt(app):
+    request = app.active_request
+    panes = list(app.query(PromptPane))
+    return request if request and panes and panes[0].prompt is request.prompt and panes[0].is_mounted else None
+
+
 async def wait_prompt(app, pilot, title=None, *, home=False, error=False):
-    for _ in range(150):
-        await pilot.pause(0.01)
-        if app.failure:
-            raise app.failure
-        request = app.active_request
-        panes = list(app.query(PromptPane))
-        if (request and panes and panes[0].prompt is request.prompt and panes[0].is_mounted
-                and (not home or request.prompt.home)
-                and (title is None or title in request.prompt.title)
-                and (not error or request.prompt.error)):
-            return request
-    raise AssertionError(f"Expected {title or 'home'}; actual {app.active_request}")
+    def ready():
+        request = mounted_prompt(app)
+        return bool(request and (not home or request.prompt.home) and (title is None or title in request.prompt.title)
+                    and (not error or request.prompt.error))
+    await until(app, ready, title or "the home menu")
+    await settle(pilot)  # the prompt is mounted; let its layout and queued messages finish before assertions
+    return app.active_request
+
+
+async def settle(pilot):
+    await pilot.wait_for_scheduled_animations()
+    await pilot.pause()
+
+
+async def wait_for(pilot, condition, what, timeout=15):
+    """Poll a layout/state condition after `settle`, with a generous deadline instead of a fixed sleep."""
+    async def poll():
+        while not condition():
+            await pilot.pause(0.02)
+    try:
+        await asyncio.wait_for(poll(), timeout)
+    except TimeoutError:
+        raise AssertionError(f"Timed out waiting for {what}") from None
 
 
 async def choose(app, pilot, label):
@@ -48,6 +78,17 @@ async def choose(app, pilot, label):
     await pilot.press("enter")
 
 
+async def escape_to_home(app, pilot):
+    """Esc steps back one level at a time (form, then menu, then Home): press it until Home is showing."""
+    for _ in range(6):
+        request = app.active_request
+        if request and request.prompt.home:
+            return
+        await pilot.press("escape")
+        await wait_prompt(app, pilot)
+    raise AssertionError("Esc never reached the home menu")
+
+
 async def fill(app, pilot, **values):
     for key, value in values.items():
         app.query_one("#" + key, Input).value = value
@@ -57,11 +98,7 @@ async def fill(app, pilot, **values):
 
 async def quit_app(app, pilot):
     await pilot.press("ctrl+q")
-    for _ in range(100):
-        if app.session_finished.is_set():
-            break
-        await pilot.pause(0.01)
-    assert app.session_finished.is_set()
+    assert await asyncio.to_thread(app.session_finished.wait, 15), "the session did not finish after Ctrl+Q"
     assert app.failure is None
 
 
@@ -343,8 +380,6 @@ def test_remove_syllabus_cancel_approve_and_recover_class_schedule(tmp_path):
             await fill(app, pilot, answer="2026-09-03")
             await wait_prompt(app, pilot, "Confirm extra holidays")
             await fill(app, pilot, answer="-")
-            await wait_prompt(app, pilot, "Class reminder")
-            await pilot.press("enter")
             request = await wait_prompt(app, pilot, "Confirm weekdays")
             assert request.prompt.value == "Tuesday Thursday"
             await pilot.press("enter")
@@ -353,6 +388,8 @@ def test_remove_syllabus_cancel_approve_and_recover_class_schedule(tmp_path):
             await pilot.press("enter")
             request = await wait_prompt(app, pilot, "Confirm class end")
             assert request.prompt.value == "19:15"
+            await pilot.press("enter")
+            await wait_prompt(app, pilot, "Class reminder")
             await pilot.press("enter")
             await wait_prompt(app, pilot, "Save 2 class sessions?")
             await choose(app, pilot, "Save the shown sessions")
@@ -469,10 +506,7 @@ def test_file_browser_uses_filename_and_missing_path_keeps_form(tmp_path):
             request = await wait_prompt(app, pilot, "Choose a syllabus", error=True)
             assert "folder" in request.prompt.error
             assert await pilot.click("#browse")
-            for _ in range(100):
-                await pilot.pause(0.02)
-                if isinstance(app.screen, FilePicker):
-                    break
+            await pilot.pause()
             assert isinstance(app.screen, FilePicker)
             await pilot.press("escape")
             await pilot.pause()
@@ -493,7 +527,7 @@ def test_file_browser_uses_filename_and_missing_path_keeps_form(tmp_path):
 
 
 def test_quitting_during_work_waits_for_completion_without_hanging(tmp_path, monkeypatch):
-    import syllabus_app.tui as module
+    import syllabus_app.terminal as module
     from syllabus_app.application import import_file as real_import
     workspace(tmp_path)
     source = tmp_path / "source.txt"
@@ -512,14 +546,10 @@ def test_quitting_during_work_waits_for_completion_without_hanging(tmp_path, mon
                 await choose(app, pilot, "Import a syllabus")
                 await wait_prompt(app, pilot, "Choose a syllabus")
                 await fill(app, pilot, answer=str(source))
-                assert started.is_set()
+                assert await asyncio.to_thread(started.wait, 5)
                 await pilot.press("ctrl+q")
                 assert app.stopping.is_set() and not app.session_finished.is_set()
             finally:
                 release.set()
-            for _ in range(100):
-                await pilot.pause(0.01)
-                if app.session_finished.is_set():
-                    break
-            assert app.session_finished.is_set() and app.failure is None
+            assert await asyncio.to_thread(app.session_finished.wait, 15) and app.failure is None
     asyncio.run(journey())

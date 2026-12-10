@@ -524,7 +524,7 @@ def test_import_file_keeps_the_specific_reader_message_and_page_notes(tmp_path: 
     with pytest.raises(ValueError, match="Re-save it as UTF-8"):
         import_file(store, course, latin)
     pages = [Page("Quiz 1 due October 5, 2026", True, ("Page 2: OCR failed and the page was skipped",))]
-    monkeypatch.setattr("syllabus_app.application.read_file", lambda path: pages)
+    monkeypatch.setattr("syllabus_app.application.read_file", lambda path, progress=None: pages)
     note = tmp_path / "scan.pdf"
     note.write_bytes(b"synthetic")
     imported = import_file(store, course, note)

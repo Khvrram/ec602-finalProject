@@ -41,8 +41,5 @@ def test_late_events_with_screen_removed_while_running(tmp_path):
             assert app.active_request is not None
             app.reply(app.active_request, None)
             await pilot.press("ctrl+q")
-            for _ in range(100):
-                if app.session_finished.is_set():
-                    break
-                await pilot.pause(0.01)
+            assert await asyncio.to_thread(app.session_finished.wait, 15)
     asyncio.run(journey())

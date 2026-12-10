@@ -7,12 +7,15 @@ import os
 from pathlib import Path
 import sqlite3
 import sys
+from collections.abc import Sequence
 from typing import Any, Callable
 
 from syllabus_app.application import add_manual, confirm_item, correct_proposal, import_file, import_text, merge_candidate, reconfirm_work, reconfirmable, save_correction, suggested_matches, weekly_view
 from syllabus_app.calendar_clear import ClearProvider, execute_clear, preview_clear
 from syllabus_app.domain import CLASS_REMINDER_MINUTES, COLORS, MAX_REMINDER_MINUTES, canonical_zone, Course, Kind, Source, WorkItem, clean_text, revise, zone
 from syllabus_app.inputs import clean_title, parse_clock, parse_day, parse_day_text, parse_reminder, parse_tags, parse_timezone
+from syllabus_app.evidence_text import evidence_line
+from syllabus_app.flow import Back, Quiet, Step, Stop, held
 from syllabus_app.google import GoogleConnection
 from syllabus_app.google_auth import SignInTimedOut, default_client_path
 from syllabus_app.logs import configure_logging
@@ -21,14 +24,11 @@ from syllabus_app.ics import build_calendar, course_counts, save_calendar
 from syllabus_app.meeting_review import review_meetings
 from syllabus_app.meetings import DAY_NAMES
 from syllabus_app.simulation import SimulatedProvider
+from syllabus_app.sources import ReadCancelled
 from syllabus_app.store import Store
 from syllabus_app.sync import (Provider, ProviderError, accept_remote_version, check_calendar, execute, inspect_conflict,
                                preview, select_target, unrecorded_warning)
 from syllabus_app.work_rules import duplicate_of, keep_state, saved_form, saved_note, synced_anywhere, toggled_done
-
-
-class Back(Exception):
-    pass
 
 
 NOTHING_CHANGED = "Cancelled — nothing was changed."
@@ -106,7 +106,50 @@ class Terminal:
     def confirm_clear(self, phrase: str) -> bool:
         return self.ask(f"To delete exactly these events, type {phrase}", "") == phrase
 
-    def value[T](self, prompt: str, parse: Callable[[str], T], default: str | None = None) -> T:
+    def sequence(self, steps: Sequence[Step]) -> list[Any]:
+        """Ask chained questions. Back (Esc, or /back) re-asks the previous question with the answer it had;
+        at the first question it leaves the whole flow. A step is `step(previous_answer, answers_so_far)`."""
+        answers: list[Any] = []
+        quiet: set[int] = set()
+        index = 0
+        while index < len(steps):
+            try:
+                answer = steps[index](answers[index] if index < len(answers) else None, answers[:index])
+            except Back:
+                index -= 1
+                while index >= 0 and index in quiet:  # steps that asked nothing are stepped over
+                    index -= 1
+                if index < 0:
+                    raise
+                continue
+            if isinstance(answer, Quiet):
+                quiet.add(index)
+                answer = answer.value
+            else:
+                quiet.discard(index)
+            if index < len(answers):
+                answers[index] = answer
+            else:
+                answers.append(answer)
+            index += 1
+        return answers
+
+    def submenu(self, prompt: str, entries: Sequence[tuple[str, Callable[[], None]]]) -> None:
+        """A menu whose chosen action can be cancelled with Back (Esc, /back): that returns to this menu,
+        and Back at the menu itself leaves it."""
+        while True:
+            choice = self.choose(prompt, [label for label, _ in entries])
+            try:
+                entries[choice][1]()
+            except Back:
+                self.say(f"Cancelled. Previously saved work is preserved. Back at the {prompt} menu.")
+                continue
+            return
+
+    def value[T](self, prompt: str, parse: Callable[[str], T], default: str | None = None,
+                 blank: str | None = None) -> T:
+        """Ask for a value. `blank` is what a deliberately emptied field means; the plain prompt cannot tell
+        an emptied answer from Enter, so its prompts name the text to type (for example `-`)."""
         while True:
             try:
                 return parse(self.ask(prompt, default))
@@ -159,54 +202,60 @@ class Terminal:
                 ("Connections", self.connections), ("Sync", self.sync), ("Export ICS", self.export_ics)]
 
     def run(self, setup: bool = False) -> None:
-        self.say("Syllabus Calendar — review locally, then approve Sync when ready.")
-        if isinstance(self.provider, SimulatedProvider):
-            self.say("SIMULATION: Sync changes a local test calendar only. No Google events or notifications are sent.")
-        else:
-            self.say("Google Calendar: writes require an approved preview. Local work is saved between sessions.")
+        self.greet()
         try:
             if setup:
                 try:
                     self.setup()
                 except Back:
                     self.say("Setup paused. Continue through Courses and Connections at any time.")
-            failures, reported = 0, None
-            while True:
-                try:
-                    actions = self.home_actions()
-                    selected = self.store.course_or_none(self.store.setting("course"))
-                    label = selected.name if selected else "no course selected"
-                    if (note := self.store.unreadable_note()) != reported:
-                        reported = note
-                        if note:
-                            self.say("Check: " + note)
-                    try:
-                        choice = self.choose(f"Main menu — {label}", [label for label, _ in actions] + ["Quit"], home=True)
-                    except Back:
-                        continue  # Nothing was in progress, so there is nothing to cancel.
-                    failures = 0
-                    if choice == len(actions):
-                        break
-                    actions[choice][1]()
-                except Back:
-                    self.say("Cancelled. Previously saved work is preserved.")
-                except (ValueError, ProviderError, OSError, sqlite3.Error) as error:
-                    self.say(f"Could not complete that step: {error}")
-                    failures += 1
-                    if failures >= 3:
-                        self.say("The same problem repeated, so the menu is closing. Saved work is preserved; restart and check Courses.")
-                        break
-                except (EOFError, KeyboardInterrupt, StopIteration):
-                    raise
-                except Exception as error:  # noqa: BLE001 - last resort: return to the menu instead of aborting
-                    failures += 1
-                    if failures > 5:
-                        raise
-                    self.say(f"Something unexpected went wrong ({type(error).__name__}: {error}). "
-                             "Saved work was not lost; you are back at the main menu.")
+            self.main_loop()
         except (EOFError, KeyboardInterrupt):
             self.say("\nInput ended; unsubmitted edits were cancelled.")
         self.say("Saved work is ready for next time.")
+
+    def greet(self) -> None:
+        self.say("Syllabus Calendar — review locally, then approve Sync when ready.")
+        if isinstance(self.provider, SimulatedProvider):
+            self.say("SIMULATION: Sync changes a local test calendar only. No Google events or notifications are sent.")
+        else:
+            self.say("Google Calendar: writes require an approved preview. Local work is saved between sessions.")
+
+    def main_loop(self) -> None:
+        failures, reported = 0, None
+        while True:
+            try:
+                actions = self.home_actions()
+                selected = self.store.course_or_none(self.store.setting("course"))
+                label = selected.name if selected else "no course selected"
+                if (note := self.store.unreadable_note()) != reported:
+                    reported = note
+                    if note:
+                        self.say("Check: " + note)
+                try:
+                    choice = self.choose(f"Main menu — {label}", [label for label, _ in actions] + ["Quit"], home=True)
+                except Back:
+                    continue  # Nothing was in progress, so there is nothing to cancel.
+                failures = 0
+                if choice == len(actions):
+                    return
+                actions[choice][1]()
+            except Back:
+                self.say("Cancelled. Previously saved work is preserved.")
+            except (ValueError, ProviderError, OSError, sqlite3.Error) as error:
+                self.say(f"Could not complete that step: {error}")
+                failures += 1
+                if failures >= 3:
+                    self.say("The same problem repeated, so the menu is closing. Saved work is preserved; restart and check Courses.")
+                    return
+            except (EOFError, KeyboardInterrupt, StopIteration):
+                raise
+            except Exception as error:  # noqa: BLE001 - last resort: return to the menu instead of aborting
+                failures += 1
+                if failures > 5:
+                    raise
+                self.say(f"Something unexpected went wrong ({type(error).__name__}: {error}). "
+                         "Saved work was not lost; you are back at the main menu.")
 
     def setup(self) -> None:
         self.say("Guided setup — Google connection, then your course. Cancel to return to the main menu. Saved courses and calendar mappings are retained.")
@@ -228,58 +277,84 @@ class Terminal:
         self.say("Setup finished. Add work, import a syllabus, or paste an announcement from the main menu. Review class meetings and deadlines before Sync. Google sends reminders after the app closes; check notification permissions in Connections > Reminder setup help.")
 
     def courses(self) -> None:
-        action = self.choose("Courses", ["Create course (no syllabus required)", "Select course", "Edit selected course / color / defaults", "Syllabi / remove imports", "More course actions (re-confirm work, restore syllabus, delete or restore a course)"])
-        if action == 0:
-            name = self.value("Course name/code", lambda s: clean_text(s, 100))
-            term = self.value("Term", lambda s: clean_text(s, 100), "Fall")
-            year = self.number("Course year (confirm source-year proposals)", 1, 9998)
-            if duplicate := self.store.find_course(name, term, year):
+        self.submenu("Courses", [
+            ("Create course (no syllabus required)", self.create_course), ("Select course", self.select_course),
+            ("Edit selected course / color / defaults", self.edit_course), ("Syllabi / remove imports", self.syllabi),
+            ("More course actions (re-confirm work, restore syllabus, delete or restore a course)", self.course_tools)])
+
+    def create_course(self) -> None:
+        def name(previous: Any, _: list[Any]) -> str:
+            return self.value("Course name/code", lambda s: clean_text(s, 100), previous)
+
+        def term(previous: Any, _: list[Any]) -> str:
+            return self.value("Term", lambda s: clean_text(s, 100), previous or "Fall")
+
+        def year(previous: Any, so_far: list[Any]) -> int:
+            number = self.number("Course year (confirm source-year proposals)", 1, 9998,
+                                 str(previous) if previous else None)
+            if duplicate := self.store.find_course(so_far[0], so_far[1], number):
                 self.say(f"{duplicate.name} for {duplicate.term} {duplicate.year} already exists. "
                          "Select it, or create this course with a different name, term or year.")
-                return
-            timezone = self.value("IANA time zone", lambda s: canonical_zone(s).key, "America/New_York")
-            course = Course.create(name, term, year, timezone)
-            self.say(f"Color: {COLORS[course.color]}. Point deadlines display for 15 minutes.\nDefault reminders: timed 24 hours before; all-day 09:00 on the previous local day. Done work disables reminders on the next Sync.")
-            if self.proceed("Save this course, time zone and defaults", f"Save course {course.name}",
-                            cancel="Don't save", declined="Course not saved — nothing was changed."):
-                self.store.add_course(course)
-                self.store.set_setting("course", course.id)
-                self.say(f"Course saved: {course.name} ({course.term} {course.year}) is now the selected course. "
-                         "Add manually, paste an update, or import a file whenever available.")
-        elif action == 1:
-            courses = self.store.courses()
-            if not courses:
-                self.say("No courses yet. Create one without needing a syllabus.")
-                return
-            current = self.store.setting("course")
-            default = next((i for i, c in enumerate(courses) if c.id == current), 0)
-            chosen = self.choose("Select course", [self.course_row(c) for c in courses], default=default)
-            if courses[chosen].id == current:
-                self.say(f"Already using {courses[chosen].name}; nothing changed.")
-            else:
-                self.store.set_setting("course", courses[chosen].id)
-                self.say(f"Course switched to {courses[chosen].name}.")
-        elif action == 2:
-            old = self.course()
-            name = self.value("Name/code", lambda s: clean_text(s, 100), old.name)
-            term = self.value("Term", lambda s: clean_text(s, 100), old.term)
-            year = self.number("Year", 1, 9998, str(old.year))
-            timezone = self.value("IANA time zone", lambda s: canonical_zone(s).key, old.timezone)
-            self.say("Course colors: " + ", ".join(f"{k}={v}" for k, v in COLORS.items()))
-            color = str(self.number("Color number", 1, 11, old.color))
-            point = self.number("Point-deadline display minutes", 1, 1440, str(old.point_minutes))
-            timed = self.number("Timed reminder minutes before (-1 off)", -1, MAX_REMINDER_MINUTES, str(old.timed_reminder_minutes))
-            all_day = self.yes("All-day reminders at 09:00 on the previous day", old.all_day_reminders)
-            updated = replace(old, name=clean_text(name, 100), term=clean_text(term, 100), year=year, timezone=timezone, color=color, point_minutes=point, timed_reminder_minutes=timed, all_day_reminders=all_day)
-            if updated == old:
-                self.say("No changes to save.")
-            elif self.proceed("Save course changes", f"Save changes to {old.name}",
-                              cancel="Don't save", declined="Course changes not saved — nothing was changed."):
-                self.say(self.course_saved_message(self.store.update_course(updated, old)))
-        elif action == 3:
-            self.syllabi()
+                raise Stop
+            return number
+
+        def timezone(previous: Any, _: list[Any]) -> str:
+            return self.value("IANA time zone", lambda s: canonical_zone(s).key, previous or "America/New_York")
+        try:
+            name_, term_, year_, zone_ = self.sequence([name, term, year, timezone])
+        except Stop:
+            return
+        course = Course.create(name_, term_, year_, zone_)
+        self.say(f"Color: {COLORS[course.color]}. Point deadlines display for 15 minutes.\nDefault reminders: timed 24 "
+                 "hours before; all-day 09:00 on the previous local day. Done work disables reminders on the next Sync.")
+        if self.proceed("Save this course, time zone and defaults", f"Save course {course.name}",
+                        cancel="Don't save", declined="Course not saved — nothing was changed."):
+            self.store.add_course(course)
+            self.store.set_setting("course", course.id)
+            self.say(f"Course saved: {course.name} ({course.term} {course.year}) is now the selected course. "
+                     "Add manually, paste an update, or import a file whenever available.")
+
+    def select_course(self) -> None:
+        courses = self.store.courses()
+        if not courses:
+            self.say("No courses yet. Create one without needing a syllabus.")
+            return
+        current = self.store.setting("course")
+        default = next((i for i, c in enumerate(courses) if c.id == current), 0)
+        chosen = self.choose("Select course", [self.course_row(c) for c in courses], default=default)
+        if courses[chosen].id == current:
+            self.say(f"Already using {courses[chosen].name}; nothing changed.")
         else:
-            self.course_tools()
+            self.store.set_setting("course", courses[chosen].id)
+            self.say(f"Course switched to {courses[chosen].name}.")
+
+    def edit_course(self) -> None:
+        old = self.course()
+
+        def number(prompt: str, low: int, high: int, current: int) -> Step:
+            return held(current, lambda v: self.number(prompt, low, high, str(v)))
+
+        def text(prompt: str, current: str) -> Step:
+            return held(current, lambda v: self.value(prompt, lambda s: clean_text(s, 100), v))
+
+        def color() -> Step:
+            def ask(current: str) -> str:
+                self.say("Course colors: " + ", ".join(f"{k}={v}" for k, v in COLORS.items()))
+                return str(self.number("Color number", 1, 11, str(current)))
+            return held(old.color, ask)
+        name, term, year, zone_, color_, point, timed, all_day = self.sequence([
+            text("Name/code", old.name), text("Term", old.term), number("Year", 1, 9998, old.year),
+            held(old.timezone, lambda v: self.value("IANA time zone", lambda s: canonical_zone(s).key, v)), color(),
+            number("Point-deadline display minutes", 1, 1440, old.point_minutes),
+            number("Timed reminder minutes before (-1 off)", -1, MAX_REMINDER_MINUTES, old.timed_reminder_minutes),
+            held(old.all_day_reminders, lambda v: self.yes("All-day reminders at 09:00 on the previous day", v))])
+        updated = replace(old, name=name, term=term, year=year, timezone=zone_, color=color_, point_minutes=point,
+                          timed_reminder_minutes=timed, all_day_reminders=all_day)
+        if updated == old:
+            self.say("No changes to save.")
+        elif self.proceed("Save course changes", f"Save changes to {old.name}",
+                          cancel="Don't save", declined="Course changes not saved — nothing was changed."):
+            self.say(self.course_saved_message(self.store.update_course(updated, old)))
 
     def course_row(self, course: Course) -> str:
         live = sum(i.review_status != "removed" for i in self.store.items(course.id))
@@ -293,16 +368,9 @@ class Terminal:
                 "Use Courses > More course actions > Re-confirm work to approve them again.")
 
     def course_tools(self) -> None:
-        action = self.choose("More course actions", ["Re-confirm work returned to review", "Restore a removed syllabus",
-                                                     "Delete this course", "Restore a deleted course"])
-        if action == 0:
-            self.reconfirm_work()
-        elif action == 1:
-            self.restore_syllabus()
-        elif action == 2:
-            self.delete_course()
-        else:
-            self.restore_course()
+        self.submenu("More course actions", [
+            ("Re-confirm work returned to review", self.reconfirm_work), ("Restore a removed syllabus", self.restore_syllabus),
+            ("Delete this course", self.delete_course), ("Restore a deleted course", self.restore_course)])
 
     def delete_course(self) -> None:
         course = self.course()
@@ -425,7 +493,10 @@ class Terminal:
         if known and not pending and not open_schedule:
             self.say(f"This file was already imported (version {known.version}); nothing new to review. Nothing was sent.")
             return
-        self.say(f"Source: {source.name}, version {source.version}. {len(pending)} pending work suggestions"
+        pages = len(source.page_ocr)
+        scanned = sum(source.page_ocr)
+        read = f"Read {pages} page{'s' if pages != 1 else ''}" + (f" ({scanned} by OCR)" if scanned else "")
+        self.say(f"Source: {source.name}, version {source.version}. {read}. {len(pending)} pending work suggestions"
                  f" ({dated} with a date, {len(pending) - dated} missing a date). Nothing was sent.\n" + "\n".join(warnings))
         for proposal in schedules:
             for pattern in proposal.patterns:
@@ -440,33 +511,46 @@ class Terminal:
 
     def import_add(self) -> None:
         course = self.course()
-        action = self.choose("Import / Add work", ["PDF or UTF-8 text/Markdown", "Paste announcement", "Add manually"])
-        if action == 0:
-            path = self.file_path("File path")
-            self.say(f"Reading {path.name}. Scanned pages use OCR and can take about a minute per few pages; saved work is not affected.")
-            known = self.known_source(course, path.read_bytes())
-            try:
-                source = import_file(self.store, course, path)
-            except KeyboardInterrupt:
-                self.say("Import interrupted; nothing was saved from this file and your saved work is intact.")
-                return
-        elif action == 1:
-            text = self.paste()
-            known = self.known_source(course, text.encode())
-            source = import_text(self.store, course, text)
-        else:
-            self.add_manual_work(course)
-            return
-        self.show_import(source, known)
+        self.submenu("Import / Add work", [("PDF or UTF-8 text/Markdown", lambda: self.import_from_file(course)),
+                                           ("Paste announcement", lambda: self.import_pasted(course)),
+                                           ("Add manually", lambda: self.add_manual_work(course))])
+
+    def import_from_file(self, course: Course) -> None:
+        path = self.file_path(self.file_prompt)
+        known = self.known_source(course, path.read_bytes())
+        if (source := self.read_source(course, path)) is not None:
+            self.show_import(source, known)
+
+    def import_pasted(self, course: Course) -> None:
+        text = self.paste()
+        known = self.known_source(course, text.encode())
+        self.show_import(import_text(self.store, course, text), known)
+
+    cancel_hint = "press Ctrl+C to cancel"
+    file_prompt = "File path"
+
+    def read_progress(self, page: int, total: int, ocr: bool) -> None:
+        """Per-page progress while a file is read; only the slow scanned pages are announced."""
+        if ocr:
+            self.say(f"Reading page {page} of {total} (scanned page, using OCR)...")
+
+    def read_source(self, course: Course, path: Path) -> Source | None:
+        """Import a file with per-page progress. Cancelling between pages saves nothing from this file."""
+        self.say(f"Reading {path.name}. Scanned pages use OCR and can take about a minute; {self.cancel_hint} "
+                 "between pages. Saved work is not affected.")
+        try:
+            return import_file(self.store, course, path, self.read_progress)
+        except (KeyboardInterrupt, ReadCancelled):
+            self.say("Import cancelled; nothing was saved from this file and your saved work is intact.")
+            return None
 
     def known_source(self, course: Course, content: bytes) -> Source | None:
         import hashlib
         return self.store.find_source(course.id, hashlib.sha256(content).hexdigest())
 
     def add_manual_work(self, course: Course) -> None:
-        title = self.value("Work title", clean_title)
-        kind = self.kind()
-        day, start, end = self.dates()
+        title, kind, *when = self.sequence([self.title_step(), self.kind_step(), *self.date_steps()])
+        day, start, end = self.as_dates(*when)
         if not self.confirm_not_duplicate(course, title, day, start):
             return
         label = ("Save and confirm this dated work (ready for Sync)" if day else "Save this draft (it needs a date)")
@@ -492,24 +576,49 @@ class Terminal:
                     return kind
             self.say("Choose one of the listed kinds: assignment, exam, other, group, meeting.")
 
-    def dates(self, item: WorkItem | None = None) -> tuple[str | None, str | None, str | None]:
-        def day_value(value: str) -> str:
-            return value if value == "-" else parse_day_text(value, "Date")
-        def time_value(label: str) -> Callable[[str], str]:
+    def title_step(self, label: str = "Work title", current: str | None = None) -> Step:
+        return lambda previous, _: self.value(label, clean_title, previous or current)
+
+    def kind_step(self, current: str = "assignment") -> Step:
+        return lambda previous, _: self.kind(previous or current)
+
+    def date_steps(self, item: WorkItem | None = None) -> list[Step]:
+        """Date, start and end as three chained questions; `-` leaves a field out (Needs date, all-day, point)."""
+        def clock_value(label: str) -> Callable[[str], str]:
             return lambda value: value if value == "-" else parse_clock(value, label)
-        day = self.value("Date YYYY-MM-DD (use - for Needs date)", day_value, item.day if item and item.day else "-")
+
+        def day(previous: Any, _: list[Any]) -> str:
+            return self.value("Date YYYY-MM-DD (use - for Needs date)",
+                              lambda value: value if value == "-" else parse_day_text(value, "Date"),
+                              previous or (item.day if item and item.day else "-"), blank="-")
+
+        def start(previous: Any, so_far: list[Any]) -> str | Quiet:
+            if so_far[-1] == "-":
+                return Quiet("-")
+            return self.value("Start HH:MM (use - for all-day)", clock_value("Start time"),
+                              previous or (item.start if item and item.start else "-"), blank="-")
+
+        def end(previous: Any, so_far: list[Any]) -> str | Quiet:
+            if "-" in so_far[-2:]:
+                return Quiet("-")
+
+            def parse(value: str) -> str:
+                value = clock_value("End time")(value)
+                if value != "-" and value <= so_far[-1]:
+                    raise ValueError("End must be later on the same day")
+                return value
+            return self.value("End HH:MM (use - for a point deadline)", parse,
+                              previous or (item.end if item and item.end else "-"), blank="-")
+        return [day, start, end]
+
+    @staticmethod
+    def as_dates(day: str, start: str, end: str) -> tuple[str | None, str | None, str | None]:
         if day == "-":
             return None, None, None
-        start = self.value("Start HH:MM (use - for all-day)", time_value("Start time"), item.start if item and item.start else "-")
-        if start == "-":
-            return day, None, None
-        def end_value(value: str) -> str:
-            value = time_value("End time")(value)
-            if value != "-" and value <= start:
-                raise ValueError("End must be later on the same day")
-            return value
-        end = self.value("End HH:MM (use - for a point deadline)", end_value, item.end if item and item.end else "-")
-        return day, start, None if end == "-" else end
+        return day, None if start == "-" else start, None if start == "-" or end == "-" else end
+
+    def dates(self, item: WorkItem | None = None) -> tuple[str | None, str | None, str | None]:
+        return self.as_dates(*self.sequence(self.date_steps(item)))
 
     def label(self, item: WorkItem) -> str:
         course = self.store.course(item.course_id)
@@ -547,10 +656,7 @@ class Terminal:
             f"Representation: {representation}\nReminder: {reminder_label}"
             + (" (disabled while done)" if item.done else "")
         )
-        for e in item.evidence:
-            source = self.store.source(e.source_id)
-            status = " [removed syllabus; check any merged details]" if self.store.source_removed(source.id) else ""
-            self.say(f"Source: {source.name}{status}{f' v{source.version}' if source.page_ocr else ''}, {f'page {e.page}' if e.page else 'typed in'}{', read by OCR' if e.ocr else ''}{f', SHA-256 {source.digest[:12]}' if details else ''}\n  {e.context}\n  {e.inference}")
+        self.show_evidence([item], details)
         for warning in item.warnings:
             self.say("Review note: " + warning)
         target = self.store.setting("target")
@@ -560,16 +666,35 @@ class Terminal:
             if mapping:
                 self.say("Selected-target sync: " + mapping["outcome"])
 
+    def show_evidence(self, items: Sequence[WorkItem], details: bool = True) -> None:
+        """What each item was read from: one plain sentence, or with `details` the whole source line, how the
+        date was inferred and the file fingerprint. The same evidence is printed once however many items share it."""
+        printed: set[tuple[str, int | None, str, str]] = set()
+        for item in items:
+            for e in item.evidence:
+                if (key := (e.source_id, e.page, e.context, e.inference)) in printed:
+                    continue
+                printed.add(key)
+                source = self.store.source(e.source_id)
+                removed = " [removed syllabus; check any merged details]" if self.store.source_removed(source.id) else ""
+                self.say(f"Source: {source.name}{removed}{f' v{source.version}' if source.page_ocr else ''}, "
+                         f"{f'page {e.page}' if e.page else 'typed in'}{', read by OCR' if e.ocr else ''}"
+                         f"{f', SHA-256 {source.digest[:12]}' if details else ''}\n  "
+                         + (f"{e.context}\n  {e.inference}" if details else evidence_line(e, item.title, source.name)
+                            + (f"\n  {e.inference}" if e.inference else "")))
+
     def review(self) -> None:
         course = self.course()
-        mode = self.choose("Review", ["Import proposals", "Saved work", "Needs dates", "Removed work", "Class meetings"])
-        if mode == 4:
-            review_meetings(self)
-            return
+        self.submenu("Review", [(name, lambda mode=mode: self.review_list(course, mode)) for mode, name in
+                                enumerate(["Import proposals", "Saved work", "Needs dates", "Removed work"])]
+                     + [("Class meetings", lambda: review_meetings(self))])
+
+    def review_list(self, course: Course, mode: int) -> None:
         if mode == 0:
             items = self.store.candidates(course.id)
         else:
-            items = [i for i in self.store.items(course.id) if (i.review_status == "removed") == (mode == 3) and (mode != 2 or not i.day or i.date_status == "needs_date")]
+            items = [i for i in self.store.items(course.id) if (i.review_status == "removed") == (mode == 3)
+                     and (mode != 2 or not i.day or i.date_status == "needs_date")]
         if not items:
             self.say("Nothing in this list. Add manually, paste an update, or import later.")
             return
@@ -626,9 +751,9 @@ class Terminal:
             self.say(f"Merged into {old.title} as a draft. Confirm it in {self.saved_work_menu} before Sync.")
 
     def correct_pending(self, candidate: WorkItem) -> None:
-        title = self.value("Proposed title", clean_title, candidate.title)
-        kind = self.kind(candidate.kind)
-        day, start, end = self.dates(candidate)
+        title, kind, *when = self.sequence([self.title_step("Proposed title", candidate.title), self.kind_step(candidate.kind),
+                                            *self.date_steps(candidate)])
+        day, start, end = self.as_dates(*when)
         corrected = replace(candidate, title=title, kind=kind, day=day, start=start, end=end,
                             all_day=start is None, date_status="needs_review" if day else "needs_date")
         self.show(corrected)
@@ -662,68 +787,88 @@ class Terminal:
         self.say(f"{result} No calendar write occurred. {note}")
 
     def edit_menu(self, item: WorkItem) -> None:
-        action = self.choose("Work actions", ["Edit title/date/time/kind", "Importance / tags / done / reminder", "Confirm date and representation", "Remove (preview calendar deletion later)", "Restore removed work as draft", "Review remote conflict", "Mark done / not done", "Back"])
-        course = self.store.course(item.course_id)
-        updated, result, ask, verb = None, "Saved.", "Save this change", "Save"
-        if action == 0:
-            if item.review_status == "removed":
-                raise ValueError("Restore removed work before editing")
-            title = self.value("Title", clean_title, item.title)
-            kind = self.kind(item.kind)
-            day, start, end = self.dates(item)
-            if (title, kind, day, start, end) == (item.title, item.kind, item.day, item.start, item.end):
-                self.say("No changes to save.")
-                return
-            if not self.confirm_not_duplicate(course, title, day, start, ignore=item.id):
-                return
-            updated = saved_form(self.store, item, course, title=title, kind=kind, day=day, start=start, end=end, all_day=start is None)
-            result = "Saved and confirmed." if day else "Saved as a draft that needs a date."
-            ask, verb = ("Save and confirm this change", "Save and confirm") if day else ("Save this change (it needs a date)", "Save draft")
-        elif action == 1:
-            if item.review_status == "removed":
-                raise ValueError("Restore removed work before organizing")
-            important = self.yes("Important", item.important)
-            tags = self.value("Comma-separated tags (- clears)", parse_tags, ", ".join(item.tags) or "-")
-            done = self.yes("Done", item.done)
-            reminder = self.value("Reminder minutes (default or -1 off)", parse_reminder, "default" if item.reminder_minutes is None else str(item.reminder_minutes))
-            if (important, tags, done, reminder) == (item.important, item.tags, item.done, item.reminder_minutes):
-                self.say("No changes to save.")
-                return
-            updated = keep_state(self.store, item, course, important=important, tags=tags, done=done, reminder_minutes=reminder)
-        elif action == 2:
-            if item.review_status == "confirmed":
-                self.say("Already confirmed; nothing to change.")
-                return
-            updated = confirm_item(self.store, item, course)
-            self.say("Confirm the shown source, course year, date, time zone, all-day/point-duration choice, and reminder plan.")
-            result, ask, verb = "Confirmed locally.", "Confirm this work", "Confirm"
-        elif action == 3:
-            updated = revise(item, review_status="removed")
-            result, ask, verb = "Marked for removal.", "Remove this work locally", "Remove work"
-        elif action == 4:
-            if item.review_status != "removed":
-                raise ValueError("This work is not removed")
-            if not self.confirm_restore(item):
-                return
-            updated = revise(item)
-            result, ask, verb = "Restored as a draft.", "Restore this work as a draft", "Restore"
-        elif action == 5:
-            self.remote_conflict(item)
-        elif action == 6:
-            updated = toggled_done(self.store, item, course)
-            result = "Marked done." if updated.done else "Marked not done."
-            ask = "Mark this work done" if updated.done else "Mark this work not done"
-            verb = "Mark done" if updated.done else "Mark not done"
-        else:
+        action = self.choose("Work actions", ["Edit title/date/time/kind", "Importance / tags / done / reminder",
+                                              "Confirm date and representation", "Remove (preview calendar deletion later)",
+                                              "Restore removed work as draft", "Review remote conflict",
+                                              "Mark done / not done", "Back"])
+        if action == 7:
             self.say("Back: nothing changed.")
-        if updated:
-            self.show(updated)
-            if self.proceed(ask, verb, cancel="Don't save", declined="Not saved — nothing was changed."):
-                if action == 0:
-                    save_correction(self.store, item, updated)
-                else:
-                    self.store.save_item(updated, item.revision)
-                self.finish_save(item, updated, result)
+            return
+        if action == 5:
+            self.remote_conflict(item)
+            return
+        course = self.store.course(item.course_id)
+        changes = {0: self.change_fields, 1: self.change_organization, 2: self.change_confirm, 3: self.change_removal,
+                   4: self.change_restore, 6: self.change_done}
+        change = changes[action](item, course)
+        if change is None:
+            return
+        updated, result, ask, verb = change
+        self.show(updated)
+        if self.proceed(ask, verb, cancel="Don't save", declined="Not saved — nothing was changed."):
+            if action == 0:
+                save_correction(self.store, item, updated)
+            else:
+                self.store.save_item(updated, item.revision)
+            self.finish_save(item, updated, result)
+
+    def change_fields(self, item: WorkItem, course: Course) -> tuple[WorkItem, str, str, str] | None:
+        if item.review_status == "removed":
+            raise ValueError("Restore removed work before editing")
+        title, kind, *when = self.sequence([self.title_step("Title", item.title), self.kind_step(item.kind),
+                                            *self.date_steps(item)])
+        day, start, end = self.as_dates(*when)
+        if (title, kind, day, start, end) == (item.title, item.kind, item.day, item.start, item.end):
+            self.say("No changes to save.")
+            return None
+        if not self.confirm_not_duplicate(course, title, day, start, ignore=item.id):
+            return None
+        updated = saved_form(self.store, item, course, title=title, kind=kind, day=day, start=start, end=end,
+                             all_day=start is None)
+        if day:
+            return updated, "Saved and confirmed.", "Save and confirm this change", "Save and confirm"
+        return updated, "Saved as a draft that needs a date.", "Save this change (it needs a date)", "Save draft"
+
+    def change_organization(self, item: WorkItem, course: Course) -> tuple[WorkItem, str, str, str] | None:
+        if item.review_status == "removed":
+            raise ValueError("Restore removed work before organizing")
+        important, tags, done, reminder = self.sequence([
+            held(item.important, lambda v: self.yes("Important", v)),
+            held(item.tags, lambda v: self.value("Comma-separated tags (- clears)", parse_tags, ", ".join(v) or "-")),
+            held(item.done, lambda v: self.yes("Done", v)),
+            held(item.reminder_minutes, lambda v: self.value("Reminder minutes (default or -1 off)", parse_reminder,
+                                                              "default" if v is None else str(v)))])
+        if (important, tags, done, reminder) == (item.important, item.tags, item.done, item.reminder_minutes):
+            self.say("No changes to save.")
+            return None
+        updated = keep_state(self.store, item, course, important=important, tags=tags, done=done,
+                             reminder_minutes=reminder)
+        return updated, "Saved.", "Save this change", "Save"
+
+    def change_confirm(self, item: WorkItem, course: Course) -> tuple[WorkItem, str, str, str] | None:
+        if item.review_status == "confirmed":
+            self.say("Already confirmed; nothing to change.")
+            return None
+        updated = confirm_item(self.store, item, course)
+        self.say("Confirm the shown source, course year, date, time zone, all-day/point-duration choice, and reminder plan.")
+        return updated, "Confirmed locally.", "Confirm this work", "Confirm"
+
+    @staticmethod
+    def change_removal(item: WorkItem, course: Course) -> tuple[WorkItem, str, str, str] | None:
+        return revise(item, review_status="removed"), "Marked for removal.", "Remove this work locally", "Remove work"
+
+    def change_restore(self, item: WorkItem, course: Course) -> tuple[WorkItem, str, str, str] | None:
+        if item.review_status != "removed":
+            raise ValueError("This work is not removed")
+        if not self.confirm_restore(item):
+            return None
+        return revise(item), "Restored as a draft.", "Restore this work as a draft", "Restore"
+
+    def change_done(self, item: WorkItem, course: Course) -> tuple[WorkItem, str, str, str] | None:
+        updated = toggled_done(self.store, item, course)
+        if updated.done:
+            return updated, "Marked done.", "Mark this work done", "Mark done"
+        return updated, "Marked not done.", "Mark this work not done", "Mark not done"
 
     def confirm_restore(self, item: WorkItem) -> bool:
         """Restoring a class onto a date that already has one needs an explicit yes."""
@@ -774,63 +919,82 @@ class Terminal:
         return view
 
     def connections(self) -> None:
-        if isinstance(self.provider, SimulatedProvider):
-            action = self.choose("Simulation connection (no Google account)", ["Select writable test calendar", "Disconnect (preserve mappings)", "Clear app events through date"])
-            if action == 2:
-                self.clear_calendar()
-                return
-            if action == 1:
-                self.store.set_setting("target", None)
-                self.say("Calendar disconnected; no calendar is selected now. Local work and sync mappings are kept.")
-                return
-        else:
-            action = self.choose("Google Calendar", ["Use saved login / choose calendar", "Sign in or reconnect", "Disconnect and remove saved authorization", "Reminder setup help", "Clear app events through date"])
-            if action == 4:
-                self.clear_calendar()
-                return
-            if action == 3:
-                self.say("Google delivers popup reminders after the terminal exits. Keep calendar.google.com open with Settings > Notification settings > Alerts, or enable Calendar notifications in your mobile app and OS. Browser desktop notifications also need site permission. Focus/Do Not Disturb can suppress delivery. Test on your device. See docs/google-calendar.md.")
-                return
-            if action == 2:
-                if self.proceed("Remove this app's saved Google login on this computer; keep events, local work and mappings",
-                                "Disconnect", cancel="Stay connected", declined="Still connected — nothing was changed."):
-                    connection = self.connection or GoogleConnection(Path(self.store.setting("google_client") or default_client_path()))
-                    result = connection.disconnect(self.store.setting("google_account"))
-                    self.provider = None
-                    self.store.set_setting("google_client", None)
-                    self.store.set_setting("google_account", None)
-                    self.store.set_setting("target", None)
-                    self.say(result.message)
-                return
-            path = self.file_path("Google Desktop credentials JSON file", str(self.connection.client_path if self.connection else default_client_path()))
-            connection = GoogleConnection(path)
-            while True:
-                try:
-                    provider = connection.open(login=action == 1, write=self.say)
-                    break
-                except SignInTimedOut:
-                    if not self.proceed("Sign-in timed out. Try again", "Try signing in again", cancel="Stop signing in",
-                                        declined="Sign-in stopped — Google was not connected."):
-                        connection.close()
-                        raise
-                except BaseException:
-                    connection.close()
-                    raise
-            if self.connection:
-                self.connection.close()
-            self.connection, self.provider = connection, provider
-            self.store.set_setting("google_client", str(path.resolve()))
-            self.store.set_setting("google_account", connection.account)
+        finished = (self.simulated_connections() if isinstance(self.provider, SimulatedProvider)
+                    else self.google_connections())
+        if finished:
+            return
         if self.provider is None:
             raise ValueError("Connect Google Calendar first")
-        targets = self.provider.calendars()
+        self.pick_calendar(self.provider)
+
+    def simulated_connections(self) -> bool:
+        """The simulated menu; True when its action was the whole job."""
+        action = self.choose("Simulation connection (no Google account)",
+                             ["Select writable test calendar", "Disconnect (preserve mappings)", "Clear app events through date"])
+        if action == 2:
+            self.clear_calendar()
+        elif action == 1:
+            self.store.set_setting("target", None)
+            self.say("Calendar disconnected; no calendar is selected now. Local work and sync mappings are kept.")
+        return action != 0
+
+    def google_connections(self) -> bool:
+        action = self.choose("Google Calendar", ["Use saved login / choose calendar", "Sign in or reconnect",
+                                                 "Disconnect and remove saved authorization", "Reminder setup help",
+                                                 "Clear app events through date"])
+        if action == 4:
+            self.clear_calendar()
+        elif action == 3:
+            self.say("Google delivers popup reminders after the terminal exits. Keep calendar.google.com open with Settings > Notification settings > Alerts, or enable Calendar notifications in your mobile app and OS. Browser desktop notifications also need site permission. Focus/Do Not Disturb can suppress delivery. Test on your device. See docs/google-calendar.md.")
+        elif action == 2:
+            self.disconnect_google()
+        else:
+            self.sign_in(login=action == 1)
+        return action >= 2
+
+    def disconnect_google(self) -> None:
+        if self.proceed("Remove this app's saved Google login on this computer; keep events, local work and mappings",
+                        "Disconnect", cancel="Stay connected", declined="Still connected — nothing was changed."):
+            connection = self.connection or GoogleConnection(Path(self.store.setting("google_client") or default_client_path()))
+            result = connection.disconnect(self.store.setting("google_account"))
+            self.provider = None
+            self.store.set_setting("google_client", None)
+            self.store.set_setting("google_account", None)
+            self.store.set_setting("target", None)
+            self.say(result.message)
+
+    def sign_in(self, *, login: bool) -> None:
+        path = self.file_path("Google Desktop credentials JSON file",
+                              str(self.connection.client_path if self.connection else default_client_path()))
+        connection = GoogleConnection(path)
+        while True:
+            try:
+                provider = connection.open(login=login, write=self.say)
+                break
+            except SignInTimedOut:
+                if not self.proceed("Sign-in timed out. Try again", "Try signing in again", cancel="Stop signing in",
+                                    declined="Sign-in stopped — Google was not connected."):
+                    connection.close()
+                    raise
+            except BaseException:
+                connection.close()
+                raise
+        if self.connection:
+            self.connection.close()
+        self.connection, self.provider = connection, provider
+        self.store.set_setting("google_client", str(path.resolve()))
+        self.store.set_setting("google_account", connection.account)
+
+    def pick_calendar(self, provider: Provider) -> None:
+        targets = provider.calendars()
         if not any(t.writable for t in targets):
             raise ValueError("This account has no writable calendars. Connect an account with permission to edit a calendar.")
-        target = targets[self.choose("Choose a calendar", [f"{t.name} — {t.account} — {'writable' if t.writable else 'read-only'}" for t in targets], disabled=frozenset(i for i, t in enumerate(targets) if not t.writable))]
+        target = targets[self.choose("Choose a calendar", [f"{t.name} — {t.account} — {'writable' if t.writable else 'read-only'}" for t in targets],
+                                     disabled=frozenset(i for i, t in enumerate(targets) if not t.writable))]
         if self.proceed("Select this target; previous mappings will be retained", f"Select {target.name}",
                         cancel="Don't select", declined="Calendar not changed — nothing was selected."):
-            chosen = select_target(self.store, self.provider, target.calendar_id)
-            if note := unrecorded_warning(self.store, self.provider, chosen):
+            chosen = select_target(self.store, provider, target.calendar_id)
+            if note := unrecorded_warning(self.store, provider, chosen):
                 self.say("Warning: " + note)
             self.say(f"Calendar selected: {chosen.name} ({chosen.account}). Nothing was sent; choose {self.sync_menu} when ready.")
 
@@ -839,40 +1003,19 @@ class Terminal:
             raise ValueError("Connect and select a calendar through Connections before clearing it")
         cutoff = cutoff or self.value("Clear through date (inclusive YYYY-MM-DD)", lambda text: parse_day(text, "Clear-through date"))
         plan = preview_clear(self.store, self.provider, cutoff)
-        target, job = plan.target, plan.job
-        self.say(f"{'SIMULATION' if target.service == 'simulation' else 'GOOGLE CALENDAR'} — {target.name}\nAccount: {target.account}\nCalendar ID: {target.calendar_id}\nThrough {job['cutoff']} inclusive; the cutoff day is decided in the calendar's time zone, {target.timezone or 'UTC'} "
-                 "(an evening deadline can fall on the next day there).")
-        self.say("Only app-created events are included. Local work remains; unchanged items will not be resent by Sync.")
-        if plan.previous:
-            self.say("Unfinished clear: resume its original cutoff or cancel remaining deletions.")
-            for entry in job["events"]:
-                if entry["status"] == "skipped":
-                    self.say(f"Previously skipped {entry['remote']['payload'].get('summary', entry['remote']['id'])}: {entry['message']}")
-        for warning in plan.warnings:
-            self.say(warning)
+        self.describe_clear(plan)
         if plan.blocker:
             self.say(plan.blocker)
             return 1
         if plan.orphans:
-            self.say(f"{len(plan.orphans)} more app event(s) are NOT selected because this workspace has no record of them:")
-            for orphan in plan.orphans:
-                self.say(f"  NOT SELECTED {orphan['title']} | {orphan['day']} | ID {orphan['id']} - {orphan['reason']}")
-            if self.proceed(f"Also delete these {len(plan.orphans)} event(s)", f"Also include {len(plan.orphans)} event(s)",
-                            cancel="Leave them", default=False,
-                            declined=f"Left out — the {len(plan.orphans)} NOT SELECTED event(s) will not be deleted."):
-                plan = preview_clear(self.store, self.provider, cutoff, frozenset(o["id"] for o in plan.orphans))
-                target, job = plan.target, plan.job
+            plan = self.include_orphans(plan, cutoff, self.provider)
+        target, job = plan.target, plan.job
         pending = [e for e in job["events"] if e["status"] in {"pending", "retry"}]
         if not pending:
             self.say("No eligible events to clear.")
             return int(bool(plan.warnings))
         for entry in pending:
-            remote = entry["remote"]
-            start = remote["payload"]["start"]
-            display_start = start.get("date")
-            if "dateTime" in start:
-                display_start = datetime.fromisoformat(start["dateTime"]).astimezone(zone(target.timezone or "UTC")).isoformat(timespec="minutes")
-            self.say(f"  DELETE {remote['payload'].get('summary', remote['id'])} | {display_start}{self.course_time(remote['payload'])} | ID {remote['id']}")
+            self.say(self.clear_line(entry["remote"], target))
         self.say(f"{len(pending)} event(s) in this preview. Deletion removes their reminders too.")
         if plan.previous and self.choose("Unfinished clear", ["Resume remaining deletions", "Cancel remaining deletions (verify earlier results only)"]) == 1:
             results = execute_clear(self.store, self.provider, plan, cancel=True)
@@ -888,6 +1031,37 @@ class Terminal:
             self.say("Clear unfinished. Run the command again or use Connections to resume/cancel before Sync.")
         return int(any(r.status in {"retry", "skipped"} for r in results) or bool(plan.warnings)
                    or any(e["status"] == "skipped" for e in job["events"]))
+
+    def describe_clear(self, plan: Any) -> None:
+        target, job = plan.target, plan.job
+        self.say(f"{'SIMULATION' if target.service == 'simulation' else 'GOOGLE CALENDAR'} — {target.name}\nAccount: {target.account}\nCalendar ID: {target.calendar_id}\nThrough {job['cutoff']} inclusive; the cutoff day is decided in the calendar's time zone, {target.timezone or 'UTC'} "
+                 "(an evening deadline can fall on the next day there).")
+        self.say("Only app-created events are included. Local work remains; unchanged items will not be resent by Sync.")
+        if plan.previous:
+            self.say("Unfinished clear: resume its original cutoff or cancel remaining deletions.")
+            for entry in job["events"]:
+                if entry["status"] == "skipped":
+                    self.say(f"Previously skipped {entry['remote']['payload'].get('summary', entry['remote']['id'])}: {entry['message']}")
+        for warning in plan.warnings:
+            self.say(warning)
+
+    def include_orphans(self, plan: Any, cutoff: date, provider: ClearProvider) -> Any:
+        """Events this workspace has no record of stay out of the clear unless the student adds them."""
+        self.say(f"{len(plan.orphans)} more app event(s) are NOT selected because this workspace has no record of them:")
+        for orphan in plan.orphans:
+            self.say(f"  NOT SELECTED {orphan['title']} | {orphan['day']} | ID {orphan['id']} - {orphan['reason']}")
+        if self.proceed(f"Also delete these {len(plan.orphans)} event(s)", f"Also include {len(plan.orphans)} event(s)",
+                        cancel="Leave them", default=False,
+                        declined=f"Left out — the {len(plan.orphans)} NOT SELECTED event(s) will not be deleted."):
+            return preview_clear(self.store, provider, cutoff, frozenset(o["id"] for o in plan.orphans))
+        return plan
+
+    def clear_line(self, remote: dict[str, Any], target: Any) -> str:
+        start = remote["payload"]["start"]
+        display_start = start.get("date")
+        if "dateTime" in start:
+            display_start = datetime.fromisoformat(start["dateTime"]).astimezone(zone(target.timezone or "UTC")).isoformat(timespec="minutes")
+        return f"  DELETE {remote['payload'].get('summary', remote['id'])} | {display_start}{self.course_time(remote['payload'])} | ID {remote['id']}"
 
     def course_time(self, payload: dict[str, Any]) -> str:
         """The student's own course-local date and time for an app-created event, when it is known."""
@@ -914,6 +1088,21 @@ class Terminal:
                 return
         self.verify_calendar()
         plan = preview(self.store, self.provider)
+        lines = self.sync_lines(plan)
+        counts = {kind: sum(op.kind == kind for op in plan.operations) for kind in ("create", "update", "delete", "reconcile")}
+        summary = ", ".join(f"{n} {kind}" for kind, n in counts.items() if n) or "no changes"
+        if not plan.operations:
+            for line in lines:
+                self.say(line)
+            self.say("No approved changes. Needs dates, drafts, and unchanged items are not sent.")
+            return
+        if self.approve_preview(f"TOTAL: {summary} for {plan.target.name} ({plan.target.account}).", lines,
+                                "Apply exactly this preview to the selected calendar, including listed deletions",
+                                "Send these changes", "Don't send", "Cancelled — nothing was sent to the calendar.",
+                                default=not counts["delete"]):
+            self.send_changes(plan)
+
+    def sync_lines(self, plan: Any) -> list[str]:
         service = "SIMULATION ONLY" if plan.target.service == "simulation" else "GOOGLE CALENDAR"
         lines = [f"{service} — target: {plan.target.name}, account {plan.target.account}, ID {plan.target.calendar_id}, time zone {plan.target.timezone or 'course default'}"]
         lines += ["Needs attention before sending: " + warning for warning in plan.warnings]
@@ -935,31 +1124,24 @@ class Terminal:
                 lines.append(f"    Previously authorized {pending['kind'].upper()}, revision {pending['revision']}.\n    Reconcile that operation; changed local drafts are not sent.")
                 if pending["payload"]:
                     lines += self.event_lines(pending["payload"])
-        counts = {kind: sum(op.kind == kind for op in plan.operations) for kind in ("create", "update", "delete", "reconcile")}
-        summary = ", ".join(f"{n} {kind}" for kind, n in counts.items() if n) or "no changes"
-        if not plan.operations:
-            for line in lines:
-                self.say(line)
-            self.say("No approved changes. Needs dates, drafts, and unchanged items are not sent.")
+        return lines
+
+    def send_changes(self, plan: Any) -> None:
+        if self.provider is None:
+            raise ValueError("Connect Google Calendar first")
+        try:
+            results = execute(self.store, self.provider, plan)
+        except KeyboardInterrupt:
+            self.say("Interrupted during Sync. Some changes may already have been written. Run Sync again to reconcile; "
+                     "it will show exactly what remains.")
             return
-        deleting = bool(counts["delete"])
-        if self.approve_preview(f"TOTAL: {summary} for {plan.target.name} ({plan.target.account}).", lines,
-                                "Apply exactly this preview to the selected calendar, including listed deletions",
-                                "Send these changes", "Don't send", "Cancelled — nothing was sent to the calendar.",
-                                default=not deleting):
-            try:
-                results = execute(self.store, self.provider, plan)
-            except KeyboardInterrupt:
-                self.say("Interrupted during Sync. Some changes may already have been written. Run Sync again to reconcile; "
-                         "it will show exactly what remains.")
-                return
-            for result in results:
-                self.say(f"{result.title}: {result.status} — {result.message}")
-                if result.link:
-                    self.say("  Open event: " + result.link)
-            done = sum(r.status == "success" for r in results)
-            self.say(f"Sync finished: {done} of {len(results)} changes succeeded"
-                     + (f"; {len(results) - done} need attention (run Sync again to retry)." if done < len(results) else "."))
+        for result in results:
+            self.say(f"{result.title}: {result.status} — {result.message}")
+            if result.link:
+                self.say("  Open event: " + result.link)
+        done = sum(r.status == "success" for r in results)
+        self.say(f"Sync finished: {done} of {len(results)} changes succeeded"
+                 + (f"; {len(results) - done} need attention (run Sync again to retry)." if done < len(results) else "."))
 
     def approve_preview(self, summary: str, lines: list[str], prompt: str, action: str, cancel: str,
                         declined: str, *, default: bool) -> bool:

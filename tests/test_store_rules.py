@@ -314,7 +314,7 @@ def test_meeting_review_adds_the_non_overlapping_section_and_retains_the_overlap
     save_sessions(store, course, LECTURE, "lecture.txt")
     import_text(store, course, SECTION, "section.txt")
     output = []
-    answers = iter(["1", "2026-09-03", "2026-09-03", "-", "15", "", "", "", "yes"])
+    answers = iter(["1", "2026-09-03", "2026-09-03", "-", "", "", "", "15", "yes"])
     review_meetings(Terminal(store, read=lambda _: next(answers), write=output.append))
     assert any("16:00" in line and "Class" in line for line in output)
     assert sorted((i.start, i.end) for i in store.items(course.id) if i.kind == "meeting") == [("13:30", "14:30"), ("16:00", "17:00")]

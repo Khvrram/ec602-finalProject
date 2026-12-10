@@ -131,26 +131,26 @@ def test_semester_range_limit_is_the_shared_constant(workspace) -> None:
         expand_meetings(proposal, course, (1,), "13:30", "15:15", first, last_allowed + timedelta(days=1), set())
 
 
-def run_review(store: Store, extra: list[str | Pick] | None = None) -> str:
-    return run_plain(store, [Pick("Review"), Pick("Class meetings"), "1", "2026-09-01", "2026-09-10", "2026-09-03", "15",
-                             "", "", "", *(extra or ["yes", Pick("Quit")])])
+def run_review(store: Store, extra: list[str] | None = None, source: str = "Pasted announcement") -> str:
+    return run_plain(store, [Pick("Review"), Pick("Class meetings"), Pick(source), "2026-09-01",
+                             "2026-09-10", "2026-09-03", "", "", "", "15", *(extra or ["yes"]), Pick("Quit")])
 
 
 def test_compact_preview_keeps_dates_and_optional_source_details(workspace) -> None:
     store, course = workspace
-    compact = run_review(store, ["no", Pick("Quit")])
+    compact = run_review(store, ["no"])
     for day in ("2026-09-01", "2026-09-08", "2026-09-10"):
         assert f"{day}  13:30–15:15" in compact
     assert compact.count("Reminder: 15 minutes before") == 1
     assert "SHA-256" not in compact and not store.items()
-    expanded = run_review(store, ["details", "no", Pick("Quit")])
+    expanded = run_review(store, ["details", "no"])
     assert "SHA-256" in expanded and "Lecture times: T TR" in expanded
     assert not store.items() and store.meeting_proposals(course.id)
 
 
 def test_review_cancel_restart_sync_and_ics(workspace, tmp_path: Path) -> None:
     store, course = workspace
-    run_review(store, ["no", Pick("Quit")])
+    run_review(store, ["no"])
     assert not store.items() and len(store.meeting_proposals(course.id)) == 1
     reopened = Store(tmp_path / "work.sqlite3")
     provider = SimulatedProvider(tmp_path / "calendar.sqlite3")
@@ -178,8 +178,8 @@ def test_changed_source_preserves_edits_and_removed_sessions(workspace) -> None:
     old = store.items()[0]
     store.save_item(revise(old, review_status="removed"), old.revision)
     import_text(store, course, "Lecture times: T R 14:30-16:15")
-    output = run_review(store)
-    assert "RETAIN existing class" in output and "Nothing new to save" in output and "0 new class sessions" not in output
+    output = run_review(store, source="version 2")
+    assert "RETAIN existing class" in output and "Nothing new to save" in output and "Save 0 new" not in output
     assert len(store.items()) == 3 and store.item(old.id).review_status == "removed"
 
 
@@ -248,7 +248,8 @@ def test_exclusion_typo_and_incomplete_class_time_cannot_be_confirmed(workspace)
 
 def test_discard_schedule_and_reimport_do_not_reopen_it(workspace) -> None:
     store, course = workspace
-    run_plain(store, [Pick("Review"), Pick("Class meetings"), Pick("Discard a class schedule"), "1", "yes", Pick("Quit")])
+    run_plain(store, [Pick("Review"), Pick("Class meetings"), Pick("Discard a class"), Pick("Pasted announcement"),
+                      "yes", Pick("Quit")])
     assert not store.meeting_proposals(course.id) and not store.items()
     import_text(store, course, "Lecture times: T TR 13:30-15:15\nOffice hours: Wed 09:00-10:00")
     assert not store.meeting_proposals(course.id)
@@ -259,7 +260,7 @@ def test_repeat_deadline_only_import_does_not_rerun_ocr(workspace, tmp_path: Pat
     path = tmp_path / "deadline.txt"
     path.write_text("Report due September 1, 2026", encoding="utf-8")
     original = import_file(store, course, path)
-    def unexpected(path):
+    def unexpected(path, progress=None):
         raise AssertionError("An already scanned source must not be decoded again")
     monkeypatch.setattr("syllabus_app.application.read_file", unexpected)
     assert import_file(store, course, path) == original
