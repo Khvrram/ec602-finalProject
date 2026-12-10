@@ -673,7 +673,7 @@ class InteractiveTerminal(Terminal):
             f"Default reminder: {reminder} for timed work; {'09:00 the previous day' if course.all_day_reminders else 'off'} "
             "for all-day work. Done disables its reminder after Sync."
         )
-        values = self.form_values(old)
+        values = original = self.form_values(old)
         error, error_field = "", ""
         while True:
             dated = str(values["day"]).strip() not in {"", "-"}
@@ -685,6 +685,7 @@ class InteractiveTerminal(Terminal):
                         fields=self.form_fields(values),
                         error=error,
                         error_field=error_field,
+                        edited=values != original,
                         hint=f"{course.name} · {course.timezone} · Blank date: Needs dates. Blank start: all-day. Tab moves fields; "
                         "Enter on the last field or Ctrl+S saves locally. Esc closes an open dropdown first, then asks before "
                         "discarding.",
@@ -930,6 +931,7 @@ class CalendarApp(App[int]):
                 "Your work is saved; nothing is lost while you resize."
             )
         for pane in self.query(PromptPane):
+            pane.hold(small)  # a prompt nobody can see must not answer keys (a blind Ctrl+S once sent events)
             pane.fit()
 
     @on(ActivityLog.Resized)
@@ -1004,6 +1006,8 @@ class CalendarApp(App[int]):
             PromptPane(request.prompt, lambda answer: self.reply(request, answer), lambda: self.reply(request, None))
         )
         self.set_class(request.prompt.kind == "review", "reviewing")
+        for pane in self.query(PromptPane):
+            pane.hold(self.has_class("toosmall"))
         busy = self.find("#busy")
         if busy:
             busy.display = False
@@ -1036,6 +1040,8 @@ class CalendarApp(App[int]):
             if isinstance(status, Static):
                 status.update("Cancelling after this page…")
             return
+        if self.has_class("toosmall"):
+            return
         focused = self.focused
         if isinstance(focused, Input) and focused.id == "filter" and focused.value:
             focused.value = ""  # The first Esc clears the search; it never cancels the question.
@@ -1045,19 +1051,21 @@ class CalendarApp(App[int]):
             panes[0].cancel()
 
     def action_submit(self) -> None:
-        if self.screen is self.screen_stack[0]:
+        if self.screen is self.screen_stack[0] and not self.has_class("toosmall"):
             panes = list(self.query(PromptPane))
             if panes:
                 panes[0].submit()
 
     def action_search(self) -> None:
-        fields = list(self.screen.query("#filter"))
+        fields = [] if self.has_class("toosmall") else list(self.screen.query("#filter"))
         if fields:
             fields[0].display = True
             cast(Input, fields[0]).focus()
 
     async def action_quit(self) -> None:
         self.stopping.set()
+        if self.cancellable.is_set():
+            self.cancel_read.set()  # quitting during an import stops the read at the next page and saves nothing
         cancel_authorization()  # a sign-in waiting for the browser would otherwise delay closing
         if self.active_request:
             self.reply(self.active_request, None)

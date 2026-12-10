@@ -10,6 +10,7 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Grid, Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
+from textual.widget import Widget
 from textual.widgets import Button, Checkbox, DirectoryTree, Input, OptionList, Select, Static, TextArea
 from textual.widgets.option_list import Option
 
@@ -44,6 +45,7 @@ class Prompt:
     cancel_label: str = "Back"
     error_field: str = ""
     body: str = ""
+    edited: bool = False  # the form already holds typed changes (it was redrawn after an error)
 
 
 FILE_TYPES = {".pdf", ".txt", ".md", ".markdown"}
@@ -186,6 +188,8 @@ class PromptPane(Vertical):
         self.prompt, self.submit_answer, self.cancel_answer = prompt, submit, cancel
         self.answered = False
         self.confirming = False
+        self.held = False
+        self.remembered: Widget | None = None
 
     def compose(self) -> ComposeResult:
         prompt = self.prompt
@@ -279,23 +283,40 @@ class PromptPane(Vertical):
         self.call_after_refresh(self.fit)
         prompt = self.prompt
         if prompt.kind == "choice":
-            choices = self.query_one(OptionList)
-            choices.highlighted = prompt.selected
-            choices.focus()
-        elif prompt.kind == "multiline":
-            self.query_one(TextArea).focus()
-        elif prompt.kind == "review":
-            self.query_one("#back" if prompt.selected else "#submit", Button).focus()
+            self.query_one(OptionList).highlighted = prompt.selected
         elif prompt.kind == "form":
-            target = (
-                self.query("#" + prompt.error_field)
-                if prompt.error_field
-                else self.query("#fields Input, #fields Select, #fields Checkbox")
-            )
-            (target.first() if target else self.query_one("#fields").query("Input, Select, Checkbox").first()).focus()
             self.call_after_refresh(self.query_one("#fields", VerticalScroll).scroll_home, animate=False)
-        else:
-            self.query_one("#answer", Input).focus()
+        self.default_focus().focus()
+
+    def default_focus(self) -> Widget:
+        """The widget that should have the keyboard when this prompt appears (or comes back)."""
+        prompt = self.prompt
+        if prompt.kind == "choice":
+            return self.query_one(OptionList)
+        if prompt.kind == "multiline":
+            return self.query_one(TextArea)
+        if prompt.kind == "review":
+            return self.query_one("#back" if prompt.selected else "#submit", Button)
+        if prompt.kind == "form":
+            if prompt.error_field and (hit := self.query("#" + prompt.error_field)):
+                return hit.first()
+            return self.query("#fields Input, #fields Select, #fields Checkbox").first()
+        return self.query_one("#answer", Input)
+
+    def hold(self, held: bool) -> None:
+        """Stop answering keys while the window is too small to see this prompt; give the keyboard back after."""
+        if self.answered or held == self.held:
+            return
+        self.held = held
+        if held:
+            focused = self.screen.focused
+            self.remembered = focused if focused is not None and self in focused.ancestors else None
+            self.disabled = True
+            return
+        self.disabled = False
+        target = self.remembered if self.remembered is not None and self.remembered.is_attached else None
+        self.remembered = None
+        self.call_after_refresh((target or self.default_focus()).focus)
 
     def send(self, answer: Answer) -> None:
         if self.answered:
@@ -309,7 +330,7 @@ class PromptPane(Vertical):
         if prompt.kind == "multiline":
             return bool(self.query_one(TextArea).text.strip())
         if prompt.kind == "form":
-            return any(self.field_value(f) != f.value for f in prompt.fields)
+            return prompt.edited or any(self.field_value(f) != f.value for f in prompt.fields)
         return False
 
     def field_value(self, field: Field) -> str | bool:
