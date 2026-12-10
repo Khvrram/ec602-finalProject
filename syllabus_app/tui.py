@@ -20,6 +20,7 @@ from textual.worker import Worker, WorkerState
 
 from syllabus_app.application import accept_corrected_proposal, add_manual, import_file, import_text, merge_candidate, save_correction, suggested_matches, suggested_merge
 from syllabus_app.domain import Kind, WorkItem, clean_text, confirm, new_id, revise
+from syllabus_app.google_auth import cancel_authorization
 from syllabus_app.meeting_review import review_meetings
 from syllabus_app.terminal import Back, Terminal, input_path, run_session
 from syllabus_app.tui_widgets import Answer, Field, Prompt, PromptPane
@@ -517,6 +518,7 @@ class CalendarApp(App[int]):
 
     async def action_quit(self) -> None:
         self.stopping.set()
+        cancel_authorization()  # a sign-in waiting for the browser would otherwise delay closing
         if self.active_request:
             self.reply(self.active_request, None)
         self.query_one("#status", Static).update("Finishing the current action before closing…")

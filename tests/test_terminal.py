@@ -141,8 +141,11 @@ def test_google_connection_reconnect_selection_and_disconnect_preserve_mappings(
         def open(self, login=False, *, write=print):
             calls.append(("open", login))
             return Provider()
-        def disconnect(self):
+        account = "synthetic-account"
+        def disconnect(self, saved_account=None):
             calls.append("disconnect")
+            from syllabus_app.google import DisconnectResult
+            return DisconnectResult(True, "Disconnected. Previously sent events and reminders remain in Google.")
     monkeypatch.setattr(module, "GoogleConnection", Connection)
     client = tmp_path / "synthetic.json"
     client.write_text("{}", encoding="utf-8")

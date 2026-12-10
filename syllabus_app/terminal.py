@@ -13,13 +13,16 @@ from syllabus_app.application import add_manual, correct_proposal, import_file, 
 from syllabus_app.calendar_clear import ClearProvider, execute_clear, preview_clear
 from syllabus_app.domain import COLORS, Course, Kind, Source, WorkItem, clean_text, confirm, revise, zone
 from syllabus_app.google import GoogleConnection
-from syllabus_app.google_auth import default_client_path
+from syllabus_app.google_auth import SignInTimedOut, default_client_path
+from syllabus_app.logs import configure_logging
+from syllabus_app.paths import data_directory, use_data_directory
 from syllabus_app.ics import export_calendar, save_calendar
 from syllabus_app.meeting_review import review_meetings
 from syllabus_app.meetings import DAY_NAMES
 from syllabus_app.simulation import SimulatedProvider
 from syllabus_app.store import Store
-from syllabus_app.sync import Provider, ProviderError, accept_remote_version, execute, inspect_conflict, preview, select_target
+from syllabus_app.sync import (Provider, ProviderError, accept_remote_version, check_calendar, execute, inspect_conflict,
+                               preview, select_target, unrecorded_warning)
 
 
 class Back(Exception):
@@ -470,31 +473,41 @@ class Terminal:
                 return
             if action == 2:
                 if self.yes("Remove this app's saved Google login on this computer; keep events, local work and mappings"):
-                    if self.connection:
-                        self.connection.disconnect()
+                    connection = self.connection or GoogleConnection(Path(self.store.setting("google_client") or default_client_path()))
+                    result = connection.disconnect(self.store.setting("google_account"))
                     self.provider = None
                     self.store.set_setting("google_client", None)
+                    self.store.set_setting("google_account", None)
                     self.store.set_setting("target", None)
-                    self.say("Disconnected. Previously sent events and reminders remain in Google. Reconnect to change them.")
+                    self.say(result.message)
                 return
             path = self.file_path("Google Desktop credentials JSON file", str(self.connection.client_path if self.connection else default_client_path()))
             connection = GoogleConnection(path)
-            try:
-                provider = connection.open(login=action == 1, write=self.say)
-            except BaseException:
-                connection.close()
-                raise
+            while True:
+                try:
+                    provider = connection.open(login=action == 1, write=self.say)
+                    break
+                except SignInTimedOut:
+                    if not self.yes("Sign-in timed out. Try again", True):
+                        connection.close()
+                        raise
+                except BaseException:
+                    connection.close()
+                    raise
             if self.connection:
                 self.connection.close()
             self.connection, self.provider = connection, provider
             self.store.set_setting("google_client", str(path.resolve()))
+            self.store.set_setting("google_account", connection.account)
         assert self.provider is not None
         targets = self.provider.calendars()
         if not any(t.writable for t in targets):
             raise ValueError("This account has no writable calendars. Connect an account with permission to edit a calendar.")
         target = targets[self.choose("Choose a calendar", [f"{t.name} — {t.account} — {'writable' if t.writable else 'read-only'}" for t in targets], disabled=frozenset(i for i, t in enumerate(targets) if not t.writable))]
         if self.yes("Select this target; previous mappings will be retained"):
-            select_target(self.store, self.provider, target.calendar_id)
+            chosen = select_target(self.store, self.provider, target.calendar_id)
+            if note := unrecorded_warning(self.store, self.provider, chosen):
+                self.say("Warning: " + note)
 
     def clear_calendar(self, cutoff: date | None = None) -> int:
         if not isinstance(self.provider, ClearProvider):
@@ -511,6 +524,16 @@ class Terminal:
                     self.say(f"Previously skipped {entry['remote']['payload'].get('summary', entry['remote']['id'])}: {entry['message']}")
         for warning in plan.warnings:
             self.say(warning)
+        if plan.blocker:
+            self.say(plan.blocker)
+            return 1
+        if plan.orphans:
+            self.say(f"{len(plan.orphans)} more app event(s) are NOT selected because this workspace has no record of them:")
+            for orphan in plan.orphans:
+                self.say(f"  NOT SELECTED {orphan['title']} | {orphan['day']} | ID {orphan['id']} - {orphan['reason']}")
+            if self.yes(f"Also delete these {len(plan.orphans)} event(s)"):
+                plan = preview_clear(self.store, self.provider, cutoff, frozenset(o["id"] for o in plan.orphans))
+                target, job = plan.target, plan.job
         pending = [e for e in job["events"] if e["status"] in {"pending", "retry"}]
         if not pending:
             self.say("No eligible events to clear.")
@@ -542,6 +565,7 @@ class Terminal:
         if not self.provider:
             self.connections()
             return
+        self.verify_calendar()
         plan = preview(self.store, self.provider)
         service = "SIMULATION ONLY" if plan.target.service == "simulation" else "GOOGLE CALENDAR"
         self.say(f"{service} — target: {plan.target.name}, account {plan.target.account}, ID {plan.target.calendar_id}, time zone {plan.target.timezone or 'course default'}")
@@ -567,6 +591,21 @@ class Terminal:
                 if result.link:
                     self.say("  Open event: " + result.link)
 
+    def verify_calendar(self) -> None:
+        """Explicit check of sent events against Google (one list request) as part of every Sync."""
+        assert self.provider is not None
+        if not hasattr(self.provider, "app_events"):
+            return  # a connection that cannot list events has nothing to compare
+        try:
+            report = check_calendar(self.store, self.provider)
+        except ProviderError as error:
+            self.say(f"Could not check the calendar for outside changes: {error}")
+            return
+        for finding in report.findings:
+            self.say(f"Changed outside the app: {finding.title} - {finding.detail}. Open it and choose Review remote conflict.")
+        for warning in report.warnings:
+            self.say("Note: " + warning)
+
     def export_ics(self) -> None:
         content, count = export_calendar(self.store, self.now())
         self.say(f"Export {count} confirmed dated events across all courses. This is a file snapshot; importing it does not establish Google sync mappings. Calendar importers may ignore alarms/colors and may duplicate repeated imports. Prefer direct Sync for managed updates and verified reminders.")
@@ -588,6 +627,8 @@ class Terminal:
             f"{r['minutes']} minutes before ({r['method']})" for r in reminders.get("overrides", [])
         ) or "off"
         self.say("    Reminders: " + reminder_text)
+        if "transparency" in payload:
+            self.say("    Visibility: Private; shown as " + ("Busy" if payload["transparency"] == "opaque" else "Free"))
         self.say("    " + payload.get("description", "No description"))
 
     def remote_conflict(self, item: WorkItem) -> None:
@@ -601,14 +642,6 @@ class Terminal:
             self.say("A later Sync would propose recreation.")
         if self.yes("Use this reviewed version for the next Sync preview (allow local overwrite/recreation)"):
             accept_remote_version(self.store, self.provider, item.id, remote)
-
-
-def data_directory() -> Path:
-    if sys.platform == "win32":
-        return Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local")) / "SyllabusCalendar"
-    if sys.platform == "darwin":
-        return Path.home() / "Library/Application Support/SyllabusCalendar"
-    raise ValueError("Supported platforms are Windows and macOS")
 
 
 def run_session(directory: Path, *, simulate: bool = False, setup: bool = False, clear_through: date | None = None,
@@ -663,6 +696,8 @@ def main() -> int:
     except ValueError as error:
         print(str(error), file=sys.stderr)
         return 1
+    use_data_directory(directory)
+    configure_logging(directory)
     if not args.plain and sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("TERM") != "dumb":
         from syllabus_app.tui import CalendarApp
         result = CalendarApp(directory, simulate=args.simulate, setup=args.setup, clear_through=args.clear_through).run()

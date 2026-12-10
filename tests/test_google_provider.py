@@ -2,9 +2,8 @@
 
 from copy import deepcopy
 from dataclasses import replace
-from datetime import UTC, date, datetime
-from typing import Any, cast
-from urllib.parse import unquote
+from datetime import date
+from typing import cast
 
 from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import AuthorizedSession
@@ -14,73 +13,10 @@ from requests import Timeout
 from syllabus_app.application import add_manual
 from syllabus_app.calendar_clear import execute_clear, preview_clear
 from syllabus_app.domain import Course, confirm, revise
-from syllabus_app.google import ApiError, GoogleApi, GoogleProvider, remote_event
+from fake_google import CalendarServer
+from syllabus_app.google import GoogleApi, GoogleProvider, remote_event
 from syllabus_app.store import Store
 from syllabus_app.sync import Conflict, ProviderError, accept_remote_version, execute, preview, select_target, same_payload
-
-
-class CalendarServer:
-    def __init__(self) -> None:
-        self.account = "student@example.invalid"
-        self.events: dict[str, dict[str, Any]] = {}
-        self.calls: list[tuple[str, str, Any, Any, Any]] = []
-        self.counter = 0
-        self.lose: str | None = None
-        self.deleted: set[str] = set()
-
-    def call(self, method, path, *, params=None, body=None, etag=None):
-        self.calls.append((method, path, deepcopy(params), deepcopy(body), etag))
-        params = params or {}
-        body = body or {}
-        if path == "/users/me/calendarList":
-            if not params.get("pageToken"):
-                return {"items": [{"id": "shared@example.invalid", "summary": "Shared", "accessRole": "writer", "timeZone": "America/Los_Angeles"}], "nextPageToken": "next"}
-            return {"items": [{"id": self.account, "primary": True, "summary": "Primary", "accessRole": "owner", "timeZone": "America/New_York"},
-                              {"id": "readonly", "summary": "Read only", "accessRole": "reader", "timeZone": "UTC"}]}
-        if method == "GET" and path.endswith("/events"):
-            assert params["privateExtendedProperty"] == "app=syllabus-calendar"
-            assert params["singleEvents"] == "false" and params["showDeleted"] == "false"
-            return {"items": deepcopy(list(self.events.values()))}
-        event_id = body["id"] if method == "POST" else unquote(path.rsplit("/", 1)[1])
-        old = self.events.get(event_id)
-        if method == "GET":
-            if not old:
-                raise ApiError(404)
-            return deepcopy(old)
-        if method == "POST":
-            if old or event_id in self.deleted:
-                raise Conflict("ID is reserved")
-            result = deepcopy(body)
-        else:
-            if not old:
-                raise ApiError(410)
-            if etag != old["etag"]:
-                raise Conflict("Changed version")
-            if method == "DELETE":
-                del self.events[event_id]
-                self.deleted.add(event_id)
-                return {}
-            result = deepcopy(old)
-            for key, value in body.items():
-                if isinstance(value, dict):
-                    result.setdefault(key, {}).update(value)
-                else:
-                    result[key] = value
-        for name in ("start", "end"):
-            part = {k: v for k, v in result[name].items() if v is not None}
-            assert not ("date" in part and "dateTime" in part), "PATCH must clear the previous date shape"
-            if "dateTime" in part:
-                part["dateTime"] = datetime.fromisoformat(part["dateTime"]).astimezone(UTC).isoformat().replace("+00:00", "Z")
-            result[name] = part
-        if not result["reminders"].get("overrides"):
-            result["reminders"].pop("overrides", None)
-        self.counter += 1
-        result.update(id=event_id, etag=str(self.counter), htmlLink=f"https://calendar.google.com/calendar/event?eid={event_id}", updated="2026-12-08T12:00:00Z")
-        self.events[event_id] = result
-        if method == self.lose:
-            self.lose = None
-            raise ProviderError("Lost response")
-        return deepcopy(result)
 
 
 @pytest.fixture

@@ -41,7 +41,8 @@ def respond(status: int, body: Any = None, *, unreadable: bool = False) -> Simpl
 
 def api(*outcomes: Any) -> tuple[GoogleApi, FakeSession]:
     session = FakeSession(*outcomes)
-    return GoogleApi(cast(AuthorizedSession, session)), session
+    # No real sleeping: retryable statuses back off before the next attempt.
+    return GoogleApi(cast(AuthorizedSession, session), sleep=lambda _: None, jitter=lambda: 0.0), session
 
 
 def test_request_shape_for_a_conditional_write() -> None:
@@ -76,13 +77,30 @@ def test_version_conflicts_are_reported_as_conflicts(status: int) -> None:
         client.call("PATCH", "/calendars/c/events/e1", etag='"old"')
 
 
-@pytest.mark.parametrize("status", [301, 302, 400, 401, 403, 404, 410, 429, 500, 502, 503])
+@pytest.mark.parametrize("status", [301, 302, 400, 401, 403, 404, 410])
 def test_other_statuses_raise_a_google_error_with_the_status(status: int) -> None:
-    client, _ = api(respond(status, {"error": {}}))
+    client, session = api(respond(status, {"error": {}}))
     with pytest.raises(ApiError) as caught:
         client.call("GET", "/users/me/calendarList")
     assert caught.value.status == status and f"HTTP {status}" in str(caught.value)
-    assert not isinstance(caught.value, Conflict)
+    assert not isinstance(caught.value, Conflict) and len(session.requests) == 1
+
+
+@pytest.mark.parametrize("status", [429, 500, 502, 503])
+def test_retryable_statuses_are_retried_then_raise_with_the_status(status: int) -> None:
+    client, session = api(*(respond(status, {"error": {}}) for _ in range(4)))
+    with pytest.raises(ApiError) as caught:
+        client.call("GET", "/users/me/calendarList")
+    assert caught.value.status == status and f"HTTP {status}" in str(caught.value)
+    assert not isinstance(caught.value, Conflict) and len(session.requests) == 4
+
+
+@pytest.mark.parametrize("status", [500, 502, 503])
+def test_server_errors_on_writes_are_not_repeated_blindly(status: int) -> None:
+    client, session = api(respond(status, {"error": {}}))
+    with pytest.raises(ApiError):
+        client.call("PATCH", "/calendars/c/events/e1", body={"summary": "x"}, etag='"v1"')
+    assert len(session.requests) == 1  # a 5xx may have been applied; Sync reconciles instead
 
 
 @pytest.mark.parametrize("body", [[], "text", None, 7])

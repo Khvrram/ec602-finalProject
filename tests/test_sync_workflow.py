@@ -3,47 +3,15 @@
 from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
 
 import pytest
 
+from faults import FaultProvider
 from syllabus_app.application import add_manual, import_text
 from syllabus_app.domain import Course, confirm, revise
 from syllabus_app.simulation import SimulatedProvider
 from syllabus_app.store import StaleState, Store
-from syllabus_app.sync import Conflict, ProviderError, Target, accept_remote_version, execute, inspect_conflict, preview, select_target
-
-
-class FaultProvider(SimulatedProvider):
-    """Fail a selected write either before or after it reaches the remote store."""
-    def __init__(self, path: Path) -> None:
-        super().__init__(path)
-        self.calls = {"create": 0, "update": 0, "delete": 0}
-        self.fail: tuple[str, int, str] | None = None
-
-    def boundary(self, kind: str, stage: str) -> None:
-        if stage == "before":
-            self.calls[kind] += 1
-        if self.fail == (kind, self.calls[kind], stage):
-            self.fail = None
-            raise TimeoutError("Simulated lost response")
-
-    def create(self, target: Target, event_id: str, payload: dict[str, Any]):
-        self.boundary("create", "before")
-        result = super().create(target, event_id, payload)
-        self.boundary("create", "after")
-        return result
-
-    def update(self, target: Target, event_id: str, payload: dict[str, Any], version: str):
-        self.boundary("update", "before")
-        result = super().update(target, event_id, payload, version)
-        self.boundary("update", "after")
-        return result
-
-    def delete(self, target: Target, event_id: str, version: str) -> None:
-        self.boundary("delete", "before")
-        super().delete(target, event_id, version)
-        self.boundary("delete", "after")
+from syllabus_app.sync import Conflict, NotFound, ProviderError, accept_remote_version, execute, inspect_conflict, preview, select_target
 
 
 @pytest.fixture
@@ -133,8 +101,10 @@ def test_pending_unperformed_write_cannot_send_a_stale_confirmation(sync_state) 
     draft = revise(item, day=None, date_status="needs_date")
     store.save_item(draft, item.revision)
     result = send(store, provider)[0]
-    assert "cancelled stale" in result.message and not preview(store, provider).operations
-    assert provider.get(target, old_id) is None
+    assert result.status == "cancelled" and "Nothing was sent" in result.message
+    assert not preview(store, provider).operations
+    with pytest.raises(NotFound):  # the create never reached the service
+        provider.get(target, old_id)
     dated = revise(draft, day="2026-12-11", date_status="needs_review")
     store.save_item(dated, draft.revision)
     final = confirm(dated, course)
@@ -158,7 +128,9 @@ def test_remove_import_with_uncertain_create_never_recreates_it(sync_state, stag
     assert store.mapping(item.id, target.key) == mapping
     # First reconcile the interrupted write; only a new preview authorizes deletion.
     assert preview(store, provider).operations[0].kind == "reconcile"
-    assert send(store, provider)[0].status == "success"
+    # The source removal changed the item, so the saved create is stale ("before": never sent) or already
+    # landed ("after"). Neither is reported as a plain success.
+    assert send(store, provider)[0].status == ("cancelled" if stage == "before" else "reconciled")
     next_plan = preview(store, provider)
     assert [op.kind for op in next_plan.operations] == (["delete"] if stage == "after" else [])
     assert all(result.status == "success" for result in execute(store, provider, next_plan))
@@ -173,7 +145,7 @@ def test_applied_uncertain_write_is_reconciled_but_new_draft_is_not_sent(sync_st
     send(store, provider)
     changed = revise(item, title="Unconfirmed change")
     store.save_item(changed, item.revision)
-    assert send(store, provider)[0].status == "success"
+    assert send(store, provider)[0].status == "reconciled"
     mapping = store.mapping(item.id, target.key)
     assert mapping["last_revision"] == item.revision and not preview(store, provider).operations
     assert "Unconfirmed" not in provider.get(target, mapping["remote_id"]).payload["summary"]
@@ -302,7 +274,7 @@ def test_unrelated_event_and_changed_ownership_are_never_deleted(sync_state) -> 
     remote = provider.get(target, mapping["remote_id"])
     unowned = deepcopy(remote.payload)
     unowned.pop("extendedProperties")
-    unrelated = provider.update(target, remote.id, unowned, remote.version)
+    unrelated = provider.external_edit(target, remote.id, unowned)
     store.save_item(revise(item, review_status="removed"), item.revision)
     assert preview(store, provider).operations[0].kind == "delete"
     assert send(store, provider)[0].status == "conflict"

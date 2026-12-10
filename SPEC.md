@@ -111,7 +111,13 @@ remote ID and representation after partial failures or lost replies. Do not repe
 successful creates. Read/compare remote versions before updates/deletions; external
 changes require explicit conflict review. Deliberate recreation after deletion uses
 a fresh remote ID; uncertain retries reuse their saved ID. Background/two-way sync
-is outside scope.
+is outside scope, but every Sync starts with an explicit check: one list request
+compares sent events with Google, and missing or edited events become conflicts to
+review (recreation uses a fresh ID). HTTP 404 is never treated as deletion; only 410 or
+a cancelled event is absence. Results report created/updated/deleted, or
+cancelled/reconciled when nothing new was sent. Throttling is retried with backoff and
+stops a batch after three consecutive throttled operations. Events carry a workspace
+ID; they are Private, class sessions and exams Busy, deadlines Free, and the preview says so.
 
 Clear-through lists app-owned events starting on or before an inclusive date in the
 selected calendar's zone. Require the exact typed target/date confirmation. Preserve
@@ -119,7 +125,14 @@ unrelated and future events; recheck ownership, protection and ETags before dele
 then verify absence. Journal progress for restart/resume/cancel; settle an unfinished
 clear before Sync on that target. Keep local work and suppress recreation of unchanged
 cleared revisions. An explicit edit/confirmation can restore them. No whole-calendar
-clear API or unattended bypass is allowed.
+clear API or unattended bypass is allowed: no option skips the typed phrase, which may be
+piped. Only events this workspace mapped are selected; copies and unrecorded events are
+listed separately and need explicit selection. Network I/O never runs inside a database
+write transaction. Disconnect deletes the saved login by its recorded account name and
+reports what it found.
+
+A rotating `app.log` in the data folder records error class, HTTP status and Google
+error code only; never tokens, bodies or event text.
 
 ## Time, reminders and planning
 

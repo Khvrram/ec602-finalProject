@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 import re
-from datetime import date, datetime
+from datetime import date
 
 MONTHS = "January February March April May June July August September October November December".split()
 MONTH_NAMES = "|".join(MONTHS + [month[:3] for month in MONTHS] + ["Sept"])
