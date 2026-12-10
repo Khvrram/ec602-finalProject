@@ -956,7 +956,7 @@ def expand_meetings(
             session.evidence.page,
             session.evidence.context,
             session.evidence.ocr,
-            f"{session.evidence.inference}; user reviewed semester {first} through {last}, weekdays {weekdays}, times {start}-{end}, exclusions {', '.join(sorted(omitted)) or 'none'}",
+            f"{session.evidence.inference}; user reviewed semester {first} through {last}, weekdays {'/'.join(DAY_NAMES[d][:3] for d in sorted(weekdays)) or 'dated rows'}, times {start}-{end}, exclusions {', '.join(sorted(omitted)) or 'none'}",
         )
         fallback = FALLBACK_TITLE_RE.fullmatch(session.title)
         title = (

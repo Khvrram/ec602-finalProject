@@ -312,7 +312,7 @@ duplicate repeated imports. Prefer direct Sync for managed updates.
 | Ctrl+Enter does nothing | Some terminals never send it. Use **Ctrl+S**, or Tab to the **Import text** button and press Enter. In `--plain` mode a line containing only `.` ends pasted text |
 | Esc did not go back, or asks to press it again | Esc steps back one question and keeps your answers. On a form or paste box with typed text, the first Esc only warns "Press Esc again"; an open dropdown or a search box closes first. In `--plain` mode type `/back` |
 | Enter does nothing at a numbered menu (`--plain`) | Numbered menus have no default: type the number (the app says "Choose a number from 1 to N"). Yes/no questions show their default in brackets, and Enter accepts it |
-| Sync says "No approved changes" | Nothing needs sending: drafts, Needs dates and unchanged work are never written. Check the work is confirmed, has a date and the selected target is the one you meant |
+| Sync says "No approved changes" | Nothing needs sending: drafts, Needs dates and unchanged work are never written. The next line, "Not sent until you review and confirm them: …", counts what is waiting and names the screen to review it in. Check the work is confirmed, has a date and the selected target is the one you meant |
 | Sync conflicts | Review the remote event before authorizing overwrite |
 | No notification | Check future alarm time, Sync result and client settings; retain the missed result |
 | Saved work missing | Reopen the same `--data-dir`; relative paths depend on the terminal's folder |

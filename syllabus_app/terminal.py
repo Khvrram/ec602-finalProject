@@ -1629,6 +1629,32 @@ class Terminal:
             return ""
         return f" (course time: {item.day} {item.start or 'all-day'} {course.timezone})"
 
+    def waiting_for_review(self) -> str:
+        """Say what Sync leaves out because it still needs review, and where to review it (all courses)."""
+        dated = undated = suggestions = schedules = 0
+        for course in self.store.courses():
+            for item in self.store.items(course.id):
+                if item.review_status == "draft":
+                    if item.day:
+                        dated += 1
+                    else:
+                        undated += 1
+            suggestions += len(self.store.candidates(course.id))
+            schedules += len(self.store.meeting_proposals(course.id))
+        parts = []
+        if dated or undated:
+            found = [
+                f"{n} {label}" for n, label in ((dated, "dated draft(s)"), (undated, "item(s) missing a date")) if n
+            ]
+            parts.append(f"{' and '.join(found)} in {self.saved_work_menu}")
+        if suggestions:
+            parts.append(f"{suggestions} import suggestion(s) in {self.inbox_menu}")
+        if schedules:
+            parts.append(f"{schedules} class schedule(s) in {self.meetings_menu}")
+        if not parts:
+            return ""
+        return "Not sent until you review and confirm them: " + "; ".join(parts) + "."
+
     def sync(self) -> None:
         if not self.provider:
             self.connections()
@@ -1652,11 +1678,16 @@ class Terminal:
             kind: sum(op.kind == kind for op in plan.operations) for kind in ("create", "update", "delete", "reconcile")
         }
         summary = ", ".join(f"{n} {kind}" for kind, n in counts.items() if n) or "no changes"
+        waiting = self.waiting_for_review()
         if not plan.operations:
             for line in lines:
                 self.say(line)
             self.say("No approved changes. Needs dates, drafts, and unchanged items are not sent.")
+            if waiting:
+                self.say(waiting)
             return
+        if waiting:
+            self.say(waiting)
         if self.approve_preview(
             f"TOTAL: {summary} for {plan.target.name} ({plan.target.account}).",
             lines,
