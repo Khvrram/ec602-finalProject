@@ -65,10 +65,12 @@ from syllabus_app.sync import (
     ProviderError,
     accept_remote_version,
     check_calendar,
+    cleared_items,
     execute,
     inspect_conflict,
     preview,
     select_target,
+    send_cleared_again,
     unrecorded_warning,
 )
 from syllabus_app.work_rules import duplicate_of, keep_state, saved_form, saved_note, synced_anywhere, toggled_done
@@ -1532,7 +1534,7 @@ class Terminal:
                 self.say("No calendar was selected, so nothing was sent. Choose Sync again after selecting one.")
                 return
         self.verify_calendar()
-        plan = preview(self.store, self.provider)
+        plan = self.offer_cleared(preview(self.store, self.provider))
         lines = self.sync_lines(plan)
         counts = {
             kind: sum(op.kind == kind for op in plan.operations) for kind in ("create", "update", "delete", "reconcile")
@@ -1553,6 +1555,28 @@ class Terminal:
             default=not counts["delete"],
         ):
             self.send_changes(plan)
+
+    def offer_cleared(self, plan: Any) -> Any:
+        """Confirmed work that a calendar Clear deleted is not re-sent by Sync; say so and offer to send it again."""
+        cleared = cleared_items(self.store, plan.target)
+        if not cleared:
+            return plan
+        self.say(f"{len(cleared)} confirmed item(s) were cleared from this calendar earlier and are not sent again:")
+        for item in cleared[:10]:
+            self.say("  " + self.label(item))
+        if len(cleared) > 10:
+            self.say(f"  ... and {len(cleared) - 10} more")
+        if not self.proceed(
+            "Send the cleared items again? Nothing is sent until you approve the preview that follows",
+            "Send cleared items again",
+            cancel="Leave them cleared",
+            declined="Left cleared: they stay confirmed on your list and are not sent.",
+            default=False,
+        ):
+            return plan
+        send_cleared_again(self.store, plan.target, cleared)
+        self.say(f"{len(cleared)} cleared item(s) will appear as new events in the preview below.")
+        return preview(self.store, self.provider)
 
     def sync_lines(self, plan: Any) -> list[str]:
         service = "SIMULATION ONLY" if plan.target.service == "simulation" else "GOOGLE CALENDAR"
