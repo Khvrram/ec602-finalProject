@@ -16,7 +16,7 @@ from syllabus_app.google import GoogleConnection
 from syllabus_app.google_auth import SignInTimedOut, default_client_path
 from syllabus_app.logs import configure_logging
 from syllabus_app.paths import data_directory, use_data_directory
-from syllabus_app.ics import build_calendar, save_calendar
+from syllabus_app.ics import build_calendar, course_counts, save_calendar
 from syllabus_app.meeting_review import review_meetings
 from syllabus_app.meetings import DAY_NAMES
 from syllabus_app.simulation import SimulatedProvider
@@ -728,11 +728,17 @@ class Terminal:
             self.say("Note: " + warning)
 
     def export_ics(self) -> None:
-        exported = build_calendar(self.store, self.now())
+        counts = course_counts(self.store)
+        chosen = None
+        if len(counts) > 1:
+            pick = self.choose("Courses to export", [f"All courses ({sum(n for _, n in counts)} events)",
+                                                     *(f"{c.name} — {c.term} {c.year} ({n} events)" for c, n in counts)])
+            chosen = {counts[pick - 1][0].id} if pick else None
+        exported = build_calendar(self.store, self.now(), chosen)
         content, count = exported.content, exported.count
         for message in exported.skipped:
             self.say("Skipped, could not be built: " + message)
-        self.say(f"Export {count} confirmed dated events across all courses. This is a file snapshot; importing it does not establish Google sync mappings. Calendar importers may ignore alarms/colors and may duplicate repeated imports. Prefer direct Sync for managed updates and verified reminders.")
+        self.say(f"Export {count} confirmed dated events{' from the selected course' if chosen else ' across all courses'}. This is a file snapshot; importing it does not establish Google sync mappings. Calendar importers may ignore alarms/colors and may duplicate repeated imports. Prefer direct Sync for managed updates and verified reminders.")
         path = self.file_path("Output .ics path", save=True)
         if path.suffix.lower() != ".ics":
             raise ValueError("Use an .ics filename")
