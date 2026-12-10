@@ -83,6 +83,25 @@ class CourseDeletion:
 
 
 @dataclass(frozen=True)
+class CourseEmptying:
+    """Everything one course holds, so all of it can be removed in one step. The course itself stays."""
+
+    course: Course
+    sources: tuple[Source, ...]  # Active imported syllabi; each is recorded so Restore a removed syllabus works.
+    items: tuple[WorkItem, ...]  # Every live item, including manual ones and ones shared between syllabi.
+    candidates: tuple[WorkItem, ...]  # Pending suggestions that will be dismissed.
+    schedules: tuple[tuple[str, int], ...]  # (source id, reviewed flag) for each class schedule in the course.
+
+    @property
+    def open_schedules(self) -> int:
+        return sum(not reviewed for _, reviewed in self.schedules)
+
+    @property
+    def empty(self) -> bool:
+        return not (self.sources or self.items or self.candidates or self.open_schedules)
+
+
+@dataclass(frozen=True)
 class CourseRestoration:
     course: Course
     items: tuple[WorkItem, ...]  # Work the deletion removed; returns as drafts.
@@ -509,6 +528,55 @@ class Store:
         return CourseDeletion(
             course, live, synced, tuple(self.candidates(course_id)), len(self.imported_sources(course_id))
         )
+
+    def preview_course_emptying(self, course_id: str) -> CourseEmptying:
+        """Exactly what removing everything from a course will change; reads only."""
+        course = self.course(course_id)
+        if course.deleted:
+            raise ValueError("This course is deleted; restore it first")
+        live = tuple(i for i in self.items(course_id) if i.review_status != "removed")
+        rows = self.db.execute(
+            "SELECT m.source_id, m.reviewed FROM meeting_proposals m JOIN sources s ON s.id=m.source_id "
+            "WHERE s.course_id=? AND NOT EXISTS (SELECT 1 FROM removed_sources r WHERE r.source_id=s.id) "
+            "ORDER BY s.version",
+            (course_id,),
+        )
+        schedules = tuple((row[0], int(row[1])) for row in rows)
+        return CourseEmptying(
+            course, tuple(self.imported_sources(course_id)), live, tuple(self.candidates(course_id)), schedules
+        )
+
+    def empty_course(self, plan: CourseEmptying) -> None:
+        """Remove every syllabus, item, suggestion and open class schedule of a course in one transaction.
+
+        Each syllabus is recorded the way `remove_source` records it, so it can be restored on its own. Items are
+        removed even when shared between syllabi or added by hand; mappings stay so Sync can propose the deletions."""
+        with self.db:
+            self._begin()
+            try:
+                current = self.preview_course_emptying(plan.course.id)
+            except ValueError as error:
+                raise StaleState("The course was deleted; nothing was removed") from error
+            if current != plan:
+                raise StaleState("The course or its work changed; preview removing everything again")
+            reviewed = dict(plan.schedules)
+            for source in plan.sources:
+                record = {
+                    "dismissed": [c.id for c in plan.candidates if any(e.source_id == source.id for e in c.evidence)],
+                    "meeting_reviewed": reviewed.get(source.id),
+                    "removed": [
+                        [i.id, i.revision + 1] for i in plan.items if any(e.source_id == source.id for e in i.evidence)
+                    ],
+                }
+                self.db.execute("INSERT INTO removed_sources VALUES (?, ?)", (source.id, json.dumps(record)))
+            for candidate in plan.candidates:
+                self.db.execute(
+                    "UPDATE candidates SET decision='discarded' WHERE id=? AND decision='pending'", (candidate.id,)
+                )
+            for source_id, _ in plan.schedules:
+                self.db.execute("UPDATE meeting_proposals SET reviewed=1 WHERE source_id=?", (source_id,))
+            for item in plan.items:
+                self._write_item(revise(item, review_status="removed"), item.revision)
 
     def _mappings_of(self, item_id: str) -> list[tuple[str, dict[str, Any]]]:
         return [(t, m) for i, t, m in self.mappings() if i == item_id]

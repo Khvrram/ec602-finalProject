@@ -70,6 +70,7 @@ final confirmation has the action first and highlighted, so **Enter performs it*
 other choice (**Keep**, **Don't save**, ...) or Esc leaves everything unchanged, and the
 log always says what happened or that nothing was changed. The exceptions are
 questions where the safe answer is no, so Enter does *not* do the risky thing: **Delete this course**,
+**Remove everything from this course**,
 saving a second copy of an existing item, restoring a class onto a day that already has one, including
 **NOT SELECTED** app events in a calendar clear, sending cleared items again, writing an empty export file,
 replacing an export file that already exists (**Keep existing file** is the default), and **Sync changes**
@@ -184,6 +185,17 @@ The identical file will not repopulate dismissed suggestions when imported again
 Removed the wrong file? Open **Courses / colors > More course actions > Restore a
 removed syllabus**, check the preview (suggestions and drafts that return, schedule
 reopened), and approve. Work you removed yourself stays removed. The same menu can
+**Remove everything from this course** (one step for a course that holds several
+syllabi, class sessions, exams and deadlines: the preview counts them by kind, say "2
+syllabi, 21 class sessions, 3 exams, ..." and how many are on your selected calendar. It
+removes every syllabus, every saved item, including work you added yourself and work
+shared between syllabi, your pending suggestions and open class schedules, whether or
+not they were sent to Google. Enter keeps everything; the course itself stays, empty. If
+any of it is on your calendar you are then offered **Delete their N events from the
+calendar now**: Enter opens the normal Sync preview, which still needs your approval
+before anything is deleted from Google, and **Not now** leaves them for the next Sync.
+Each syllabus can be brought back with **Restore a removed syllabus**; work you added
+yourself returns from **My work > Removed work**),
 **Delete this course** (preview first; Enter keeps the course, you must choose
 Delete; Google events are deleted only after you approve them in Sync changes),
 **Restore a deleted course** (Enter restores it: the work the deletion removed returns as

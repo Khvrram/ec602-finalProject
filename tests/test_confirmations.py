@@ -92,6 +92,7 @@ def test_every_proceed_prompt_names_its_refusal_and_defaults_to_the_action():
         "Restore this class anyway",
         "Also delete these",
         "Delete {course.name}",
+        "Remove everything from {course.name}",
     }
     calls = []
     for name in ("terminal.py", "tui.py", "meeting_review.py"):

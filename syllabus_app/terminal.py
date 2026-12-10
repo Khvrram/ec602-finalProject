@@ -62,7 +62,7 @@ from syllabus_app.meeting_review import review_meetings
 from syllabus_app.meetings import DAY_NAMES
 from syllabus_app.simulation import SimulatedProvider
 from syllabus_app.sources import ReadCancelled
-from syllabus_app.store import Store
+from syllabus_app.store import CourseEmptying, Store
 from syllabus_app.sync import (
     Provider,
     ProviderError,
@@ -73,10 +73,19 @@ from syllabus_app.sync import (
     inspect_conflict,
     preview,
     select_target,
+    Target,
     send_cleared_again,
     unrecorded_warning,
 )
-from syllabus_app.work_rules import duplicate_of, keep_state, saved_form, saved_note, synced_anywhere, toggled_done
+from syllabus_app.work_rules import (
+    duplicate_of,
+    keep_state,
+    saved_form,
+    saved_note,
+    synced_anywhere,
+    toggled_done,
+    with_events,
+)
 
 
 NOTHING_CHANGED = "Cancelled — nothing was changed."
@@ -544,6 +553,7 @@ class Terminal:
             [
                 ("Re-confirm work returned to review", self.reconfirm_work),
                 ("Restore a removed syllabus", self.restore_syllabus),
+                ("Remove everything from this course", self.empty_course),
                 ("Delete this course", self.delete_course),
                 ("Restore a deleted course", self.restore_course),
                 ("Repair a course whose time zone cannot be read", self.repair_zone),
@@ -578,6 +588,93 @@ class Terminal:
             self.say(f"The course could not be repaired: {error}. Nothing was changed.")
             return
         self.say(f"{course.name} can be read again with time zone {zone}. Check its class times before the next Sync.")
+
+    @staticmethod
+    def emptying_summary(plan: CourseEmptying) -> str:
+        """Exact counts by kind, e.g. `2 syllabi, 21 class sessions, 3 exams`; kinds with none are left out."""
+        kinds = [i.kind for i in plan.items]
+        parts = [
+            (len(plan.sources), "syllabus", "syllabi"),
+            (kinds.count("meeting"), "class session", "class sessions"),
+            (kinds.count("exam"), "exam", "exams"),
+            (kinds.count("assignment") + kinds.count("group"), "deadline or assignment", "deadlines and assignments"),
+            (kinds.count("other"), "other item", "other items"),
+            (len(plan.candidates), "pending suggestion", "pending suggestions"),
+            (plan.open_schedules, "open class schedule", "open class schedules"),
+        ]
+        return ", ".join(f"{n} {one if n == 1 else many}" for n, one, many in parts if n)
+
+    def selected_calendar(self) -> Any:
+        saved = self.store.setting("target")
+        return Target(**saved) if saved else None
+
+    def empty_course(self) -> None:
+        course = self.course()
+        plan = self.store.preview_course_emptying(course.id)
+        if plan.empty:
+            self.say(f"{course.name} has nothing to remove: no syllabi, work or suggestions. Nothing was changed.")
+            return
+        target = self.selected_calendar()
+        sent = with_events(self.store, plan.items)
+        here = with_events(self.store, plan.items, target.key) if target else []
+        where = f"on {target.name}" if target else "on Google Calendar"
+        events = f"{len(here) if target else len(sent)} of them are {where}"
+        self.say(
+            f"REMOVE EVERYTHING FROM {course.name} ({course.term} {course.year})\n"
+            f"This removes {self.emptying_summary(plan)}, even work that was sent to the calendar, work you added "
+            f"yourself and work shared between syllabi. {events}; those events stay until you approve their "
+            f"deletion in {self.sync_menu}.\n"
+            "The course stays, empty. Other courses are untouched."
+        )
+        for heading, items in [("Remove saved work", plan.items), ("Dismiss suggestion", plan.candidates)]:
+            for item in items:
+                self.say(f"{heading}: {self.label(item)}")
+        self.say(
+            "Nothing is removed unless you choose Remove everything. Afterwards you can bring a syllabus back with "
+            "More course actions > Restore a removed syllabus, and work you added yourself from "
+            f"{self.saved_work_menu} > Removed work."
+        )
+        if not self.proceed(
+            f"Remove everything from {course.name} and apply exactly this preview",
+            f"Remove everything from {course.name}",
+            cancel="Keep everything",
+            default=False,
+            declined="Kept — nothing was removed.",
+        ):
+            return
+        self.store.empty_course(plan)
+        self.say(
+            f"Removed from {course.name}: {self.emptying_summary(plan)}. {events}. The course is still here, empty. "
+            "Bring a syllabus back with More course actions > Restore a removed syllabus, or work you added "
+            f"yourself from {self.saved_work_menu} > Removed work."
+        )
+        self.offer_event_deletion(len(sent), len(here), target)
+
+    def offer_event_deletion(self, sent: int, events: int, target: Any) -> None:
+        """Follow-up to removing work that is on the calendar. Nothing is deleted from Google until the student
+        approves the Sync preview, whose own approval defaults to not sending when it deletes events."""
+        if not sent:
+            self.say("None of the removed work was sent to Google, so Sync has nothing to delete.")
+            return
+        if target is not None and not events:
+            self.say(
+                f"None of it is on {target.name}. Its {sent} Google events are on other calendars; "
+                f"{self.sync_menu} proposes deleting them when you sync to those calendars."
+            )
+            return
+        events = events if target is not None else sent
+        next_sync = f"The next Sync will propose deleting these {events} events."
+        if self.provider is None or target is None:
+            self.say(next_sync)
+            return
+        if self.proceed(
+            f"Delete their {events} events from {target.name} now? You see the exact Sync preview first and nothing "
+            "is deleted until you approve it",
+            f"Delete their {events} events from {target.name} now",
+            cancel="Not now",
+            declined=next_sync,
+        ):
+            self.sync()
 
     def delete_course(self) -> None:
         course = self.course()
@@ -1026,8 +1123,6 @@ class Terminal:
             self.say("Review note: " + warning)
         target = self.store.setting("target")
         if target:
-            from syllabus_app.sync import Target
-
             mapping = self.store.mapping(item.id, Target(**target).key)
             if mapping:
                 self.say("Selected-target sync: " + mapping["outcome"])
