@@ -6,13 +6,6 @@ import hashlib
 from pathlib import Path
 import re
 
-from pypdf.errors import PdfReadError
-from pypdfium2 import PdfiumError
-from rapidocr.ch_ppocr_det.utils import ResizeImgError as DetectionResizeError
-from rapidocr.inference_engine.onnxruntime.main import ONNXRuntimeError
-from rapidocr.utils.load_image import LoadImageError
-from rapidocr.utils.process_img import ResizeImgError
-
 from syllabus_app.sources import read_file
 from syllabus_app.domain import Course, Evidence, Kind, MeetingProposal, Page, Source, WorkItem, clean_text, confirm, local_instant, new_id, revise, zone
 from syllabus_app.extraction import extract
@@ -29,7 +22,9 @@ def import_pages(store: Store, course: Course, name: str, content: bytes, pages:
         return existing
     source_id = existing.id if existing else new_id()
     result = extract(pages, course.id, source_id, course.year, course.term, course.timezone)
-    source = Source(source_id, course.id, digest, clean_text(name), 1, tuple(p.ocr for p in pages), result.warnings)
+    page_notes = tuple(note for page in pages for note in page.notes)
+    source = Source(source_id, course.id, digest, clean_text(name), 1, tuple(p.ocr for p in pages),
+                    tuple(dict.fromkeys((*page_notes, *result.warnings))))
     meetings = extract_meetings(pages, course.id, source_id, course.year)
     # Persist a completed scan even when no meetings were found; repeat imports avoid OCR.
     meetings = meetings or MeetingProposal(source_id, course.id, (), (), (), False)
@@ -52,8 +47,9 @@ def import_file(store: Store, course: Course, path: Path) -> Source:
         # Refuse a file changed while OCR/read was running; evidence must match its hash.
         if path.read_bytes() != content:
             raise ValueError("The source changed while reading it; import again")
-    except (OSError, PdfReadError, PdfiumError, UnicodeError, RuntimeError,
-            ONNXRuntimeError, LoadImageError, ResizeImgError, DetectionResizeError) as error:
+    except ValueError:
+        raise  # read_file explains its own failures; keep that specific message
+    except Exception as error:  # A reader fault must never end the session.
         raise ValueError("Could not read the source or run OCR. Choose a readable PDF/UTF-8 file or paste/add work manually.") from error
     return import_pages(store, course, path.name, content, pages)
 

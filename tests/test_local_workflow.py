@@ -220,7 +220,7 @@ def test_source_scope_and_bad_file_do_not_change_saved_state(local, tmp_path: Pa
         merge_candidate(store, store.candidates(course.id)[0], item, True)
     invalid = tmp_path / "bad.pdf"
     invalid.write_bytes(b"%PDF-1.7\nnot a valid PDF body\n")
-    with pytest.raises(ValueError, match="Could not read"):
+    with pytest.raises(ValueError, match="damaged or truncated"):
         import_file(store, course, invalid)
     empty = tmp_path / "empty.txt"
     empty.write_text("")
