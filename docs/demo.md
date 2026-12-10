@@ -95,8 +95,8 @@ the final acceptance trials or recording already occurred.
 Use actual menu labels when they include extra wording; item numbers depend on
 the workspace. On this synthetic example, unrecognized wording can produce no
 proposal: add or edit it manually rather than treating it as no coursework.
-The final take can briefly show the reference-input table in the README; do not
-claim the synthetic text demonstration itself ran all three original PDFs.
+Keep source-validation details in the [report](../REPORT.md#validation-and-evidence);
+do not claim the synthetic text demonstration itself ran all three original PDFs.
 
 ## Finish and explain the code
 

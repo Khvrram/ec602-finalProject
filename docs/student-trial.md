@@ -5,7 +5,7 @@ This is a ready-to-run protocol for
 study**. Recruit a student who did not implement the app. Allow about an hour,
 plus any extra installation time. Start with the platform-specific
 [Mac instructions](trial-macos.md) or [Windows instructions](trial-windows.md).
-Use the [user manual](user-manual.md) for help while performing the tasks.
+Use the [user manual](../USER_MANUAL.md) for help while performing the tasks.
 
 At the user's request, one outside student on a Mac may supply both #7's native
 acceptance and #8's usability evidence in the same session. Complete the Mac

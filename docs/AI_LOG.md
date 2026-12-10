@@ -1,5 +1,14 @@
 # AI-use log
 
+## README and manual access, December 9, 2026
+
+At the user's request, Codex shortened the README to setup, basic use, checks
+and documentation links. The full user manual moved to root `USER_MANUAL.md`
+and is linked prominently from the README. Links in the manual and trial
+guides were updated; the former manual path points to its new location.
+PDF test details remain in the validation/report documents. The original
+manual's instructions were preserved; no application behavior changed.
+
 ## Course requirements audit, December 9, 2026
 
 Codex checked the authenticated course project page, assignments list and
