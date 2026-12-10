@@ -13,10 +13,10 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from syllabus_app import textclean
 from syllabus_app.dates import (
-    DateMention, MONTH_NAMES, TimeMention, WEEKDAY_PATTERN, clock, date_options, find_dates, find_times,
-    parse_date, times,
+    DateMention, MONTH_NAMES, MONTHS, TimeMention, WEEKDAY_PATTERN, clock, date_options, find_dates, find_times,
+    parse_date, slash_month_day, slash_reading, times,
 )
-from syllabus_app.domain import Evidence, Kind, Page, WorkItem, new_id
+from syllabus_app.domain import Evidence, Kind, Page, WorkItem, new_id, required
 
 __all__ = ["Extraction", "clock", "extract", "times"]
 
@@ -315,6 +315,9 @@ class Context:
     window: tuple[int, int] | None = None
     last_month: int | None = None
     skipped: int = 0
+    #: Document-level reading of ambiguous slash dates ("md"/"dm") and the date that showed it.
+    slash_order: str = ""
+    slash_proof: str = ""
 
     def __post_init__(self) -> None:
         if self.year is not None:
@@ -364,13 +367,13 @@ def pick_date(text: str, dates: list[DateMention]) -> Picked:
 
 
 def propose_year(month: int, ctx: Context) -> tuple[int, str]:
-    assert ctx.year is not None
+    year = required(ctx.year, "course year")
     if ctx.fall and month <= 5:
-        return ctx.year + 1, (f"Year {ctx.year + 1} proposed: a January-May date in a Fall term belongs to the "
-                              "next year; confirm it")
+        return year + 1, (f"Year {year + 1} proposed: a January-May date in a Fall term belongs to the "
+                          "next year; confirm it")
     if ctx.last_month is not None and ctx.last_month >= 10 and month <= 3:
-        return ctx.year + 1, f"Year {ctx.year + 1} proposed because the date follows an autumn date; confirm it"
-    return ctx.year, f"Year {ctx.year} proposed from the selected course; confirm it"
+        return year + 1, f"Year {year + 1} proposed because the date follows an autumn date; confirm it"
+    return year, f"Year {year} proposed from the selected course; confirm it"
 
 
 @dataclass
@@ -378,6 +381,22 @@ class Resolved:
     day: str | None
     notes: list[str] = field(default_factory=list)
     inference: str = ""
+
+
+def _infer_slash_order(text: str, ctx: Context, weekday: int | None) -> tuple[str | None, list[str], str]:
+    """Read an ambiguous slash date in the document's own order. Returns day, notes and year provenance."""
+    parts = slash_month_day(text, ctx.slash_order)
+    if parts is None or ctx.year is None:
+        return None, [], ""
+    month, day, given = parts
+    year, inference = (given, "") if given is not None else propose_year(month, ctx)
+    written = f"{MONTHS[month - 1]} {day}" + (f", {year}" if given is not None else "")
+    iso, note = parse_date(written, year, weekday, ctx.window)
+    if iso is None:
+        return None, [], ""
+    label = "Month/day" if ctx.slash_order == "md" else "Day/month"
+    notes = [f"{label} order inferred from {ctx.slash_proof}; confirm it"] + ([note] if note else [])
+    return iso, notes, inference
 
 
 def resolve_date(mention: DateMention, ctx: Context, hint: str | None = None, hint_text: str = "") -> Resolved:
@@ -393,6 +412,10 @@ def resolve_date(mention: DateMention, ctx: Context, hint: str | None = None, hi
     day, note = parse_date(text, year, mention.weekday, ctx.window)
     if day is None and note == "Ambiguous month/day order" and hint in {d.isoformat() for d in options}:
         day, note = hint, f"Month/day order read from the date row above ({hint_text or hint}); confirm it"
+    elif day is None and note == "Ambiguous month/day order" and ctx.slash_order:
+        inferred_day, inferred_notes, inference = _infer_slash_order(text, ctx, mention.weekday)
+        if inferred_day:
+            day, note, result.inference = inferred_day, "; ".join(inferred_notes), inference
     if day is None:
         result.inference = ""
         result.notes.append(note)
@@ -872,6 +895,24 @@ def looks_like_website_capture(pages: list[Page]) -> bool:
     return False
 
 
+def detect_slash_order(pages: list[Page]) -> tuple[str, str]:
+    """The month/day order the whole document uses, from slash dates that can only be read one way.
+
+    Returns ("md" or "dm", "9/25 on page 2"); ("", "") when the document shows no evidence or both orders.
+    """
+    proofs: dict[str, str] = {}
+    for number, page in enumerate(pages, 1):
+        uncertain = [" ".join(box.split()) for box in page.uncertain]
+        for mention in find_dates(page.text):
+            order = slash_reading(mention.text)
+            if order and not any(mention.text in box for box in uncertain):
+                proofs.setdefault(order, f"{mention.text} on page {number}")
+    if len(proofs) != 1:
+        return "", ""
+    order, proof = next(iter(proofs.items()))
+    return order, proof
+
+
 def extract(pages: list[Page], course_id: str, source_id: str, year: int | None, term: str = "",
             tz: str | None = None) -> Extraction:
     if year is not None and not 1 <= year <= 9998:
@@ -885,6 +926,7 @@ def extract(pages: list[Page], course_id: str, source_id: str, year: int | None,
         except (ZoneInfoNotFoundError, ValueError):
             zone = None
     ctx = Context(year, term or detect_term(pages, year), zone)
+    ctx.slash_order, ctx.slash_proof = detect_slash_order(pages)
     warnings: list[str] = []
     if looks_like_website_capture(pages):
         warnings.append("Snapshot only: linked pages and later announcements are not included. "

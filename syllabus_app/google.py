@@ -49,6 +49,7 @@ STATUS_ADVICE = {
     429: "Google rate-limited this request. Wait, then preview and retry Sync.",
 }
 MAX_RETRY_AFTER = 120.0
+EVENTS_PAGE_SIZE = 2500  # Calendar API maximum for events.list
 
 
 class ApiError(ProviderError):
@@ -304,7 +305,7 @@ class GoogleProvider:
         token, seen = "", set()
         while True:
             params = {"privateExtendedProperty": "app=syllabus-calendar", "showDeleted": "false",
-                      "singleEvents": "false", "maxResults": "2500", "eventLabelVersion": "0"}
+                      "singleEvents": "false", "maxResults": str(EVENTS_PAGE_SIZE), "eventLabelVersion": "0"}
             if token:
                 params["pageToken"] = token
             result = self.api.call("GET", event_path(target), params=params)

@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 
+from plain import Pick, run_plain
 from syllabus_app.application import add_manual, confirm_item, import_text, save_correction, weekly_view
 from syllabus_app.domain import Course, DatedSession, Evidence, Source, WorkItem, canonical_zone, confirm, day_start, event_payload, new_id, revise
 from syllabus_app.ics import build_calendar, export_calendar
@@ -168,15 +169,9 @@ def test_a_stored_course_with_a_legacy_zone_is_not_trusted_on_load(workspace):
 def test_create_course_prompt_reprompts_a_legacy_zone_and_enter_keeps_the_default(tmp_path):
     with closing(Store(tmp_path / "work.sqlite3")) as store:
         # Courses > Create; name, term (Enter), year, bad zone, then Enter for the default zone; save.
-        transcript = run_plain(store, ["1", "1", "PHYS 101", "", "2026", "est", "", "yes", "8"])
+        transcript = run_plain(store, [Pick("Courses"), Pick("Create course"), "PHYS 101", "", "2026", "est", "", "yes", Pick("Quit")])
         assert "Area/City" in transcript
         assert [c.timezone for c in store.courses()] == ["America/New_York"]
-
-
-def run_plain(store, answers):
-    output, entries = [], iter(answers)
-    Terminal(store, None, read=lambda prompt: (output.append(prompt), next(entries))[1], write=output.append).run()
-    return "\n".join(output)
 
 
 def corrected_many_times(store, course, count=6):

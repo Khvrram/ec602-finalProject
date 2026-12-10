@@ -25,6 +25,8 @@ ABBREVIATIONS = {
     "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec", "dr", "prof", "mr", "mrs", "ms", "no", "fig",
     "vs", "etc", "st", "ch", "sec", "pp", "approx", "ex", "eg", "ie", "al",
 }
+URL_FRAGMENT = re.compile(
+    r"[^\s,;]*(?:://|\bwww\.|\.(?:aspx?|html?|php|jsp|pdf|edu|com|org|net|gov)\b)[^\s,;]*", re.IGNORECASE)
 SENTENCE_END = re.compile(r"([A-Za-z]*)([.!?])(\s+)(?=[A-Z\"'(\[])")
 
 
@@ -83,3 +85,41 @@ def clean_lines(text: str) -> list[str]:
         if line:
             lines.append(line)
     return lines
+
+
+def _collapse(text: str) -> str:
+    text = re.sub(r"\s+([,;:.)])", r"\1", " ".join(text.split()))
+    text = re.sub(r"([,;:])(?:\s*[,;:])+", r"\1", text)
+    return text.strip(" ;,:-–—|·")
+
+
+def drop_unbalanced_brackets(text: str) -> str:
+    """Remove the torn half of a bracket pair: text up to a stray closer, or from a never-closed opener."""
+    opened: list[int] = []
+    for index, char in enumerate(text):
+        if char in "([":
+            opened.append(index)
+        elif char in ")]":
+            if not opened:
+                return drop_unbalanced_brackets(text[index + 1:])
+            opened.pop()
+    return text[:opened[0]] if opened else text
+
+
+def clean_ocr_title(text: str, uncertain: tuple[str, ...] | list[str] = ()) -> str:
+    """Drop what OCR got wrong from a title: low-confidence boxes, URL fragments and torn brackets."""
+    for box in sorted(uncertain, key=len, reverse=True):
+        words = box.split()
+        if len(re.findall(r"[A-Za-z]", box)) >= 3:  # one or two letters could be a real word or numeral
+            text = re.sub(r"(?<!\w)" + r"\s*".join(map(re.escape, words)) + r"(?!\w)", " ", text, flags=re.IGNORECASE)
+    text = URL_FRAGMENT.sub(" ", text)
+    return _collapse(drop_unbalanced_brackets(_collapse(text)))
+
+
+def is_noise_title(title: str) -> bool:
+    """True when too little readable text is left: under three letters, or mostly junk tokens."""
+    if len(re.findall(r"[A-Za-z]", title)) < 3:
+        return True
+    tokens = title.split()
+    junk = [t for t in tokens if not re.search(r"[A-Za-z0-9]", t) or re.fullmatch(r"[A-Za-z]", t)]
+    return len(junk) * 2 > len(tokens)

@@ -6,6 +6,7 @@ from typing import cast
 import pytest
 from keyring.backend import KeyringBackend
 
+from plain import Pick, Script
 import syllabus_app.terminal as module
 from syllabus_app import google_auth as auth
 from syllabus_app.domain import Course
@@ -37,17 +38,9 @@ def store(tmp_path: Path):
     store.close()
 
 
-def menu(store, answers: list[str], prompts: list[str] | None = None):
-    queue = iter(answers)
-    output: list[str] = []
-
-    def read(prompt: str) -> str:
-        output.append(prompt)
-        if prompts is not None:
-            prompts.append(prompt)
-        return next(queue)
-
-    return Terminal(store, None, read=read, write=output.append), output, queue
+def menu(store, answers: list[str | Pick]):
+    script = Script(answers)
+    return Terminal(store, None, read=script.read, write=script.write), script.transcript, script.entries
 
 
 def test_timed_out_sign_in_offers_try_again_and_enter_accepts(store, monkeypatch, tmp_path: Path) -> None:
@@ -79,8 +72,8 @@ def test_timed_out_sign_in_offers_try_again_and_enter_accepts(store, monkeypatch
     monkeypatch.setattr(module, "GoogleConnection", Connection)
     client = tmp_path / "client.json"
     client.write_text("{}", encoding="utf-8")
-    # 1) Connections > "Sign in or reconnect"; 2) credentials path; 3) Enter at "Try again"; 4) calendar; 5) confirm.
-    terminal, output, remaining = menu(store, ["2", str(client), "", "1", "yes"])
+    # 1) Connections > Sign in or reconnect; 2) credentials path; 3) Enter at "Try again"; 4) calendar; 5) confirm.
+    terminal, output, remaining = menu(store, [Pick("Sign in or reconnect"), str(client), "", "1", "yes"])
     terminal.connections()
     assert attempts == [True, True] and next(remaining, None) is None
     assert any("timed out" in line.lower() and "Try again" in line for line in output)
@@ -104,7 +97,7 @@ def test_declining_the_retry_returns_without_saving_a_connection(store, monkeypa
     monkeypatch.setattr(module, "GoogleConnection", Connection)
     client = tmp_path / "client.json"
     client.write_text("{}", encoding="utf-8")
-    terminal, output, _ = menu(store, ["2", str(client), "no"])
+    terminal, output, _ = menu(store, [Pick("Sign in or reconnect"), str(client), "no"])
     with pytest.raises(auth.SignInTimedOut):
         terminal.connections()
     assert Connection.closed and store.setting("google_client") is None and store.setting("target") is None
@@ -123,7 +116,7 @@ def test_disconnect_after_restart_without_the_json_removes_the_token_and_says_so
     store.set_setting("google_client", str(tmp_path / "moved-away.json"))
     store.set_setting("google_account", "saved-account")
     monkeypatch.setattr(module, "GoogleConnection", fake_connection_class(keyring))
-    terminal, output, _ = menu(store, ["3", "yes"])
+    terminal, output, _ = menu(store, [Pick("Disconnect and remove"), "yes"])
     terminal.connections()
     assert keyring.items == {} and store.setting("google_client") is None and store.setting("google_account") is None
     assert any(line.startswith("Disconnected. The saved Google login was removed") for line in output)
@@ -134,7 +127,7 @@ def test_disconnect_with_no_record_reports_what_may_still_be_stored(store, monke
     keyring.set_password(auth.SERVICE, "unknown-account", "synthetic-refresh")
     monkeypatch.setattr(module, "GoogleConnection", fake_connection_class(keyring))
     monkeypatch.setattr(module, "default_client_path", lambda: tmp_path / "absent.json")
-    terminal, output, _ = menu(store, ["3", "yes"])
+    terminal, output, _ = menu(store, [Pick("Disconnect and remove"), "yes"])
     terminal.connections()
     text = "\n".join(output)
     assert "Nothing was removed" in text and "SyllabusCalendar.GoogleProof" in text and "Disconnected." not in text

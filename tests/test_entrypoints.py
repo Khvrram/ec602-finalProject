@@ -30,3 +30,11 @@ def test_setup_script_help_runs_without_installing() -> None:
     result = subprocess.run([sys.executable, str(ROOT / "setup_app.py"), "--help"], text=True, encoding="utf-8",
                             capture_output=True, timeout=60)
     assert result.returncode == 0 and "--install-only" in result.stdout and "--launch" in result.stdout
+
+
+def test_acceptance_scripts_start_from_their_own_directory() -> None:
+    """`verify_local_workflow` imports its sibling module by name, so it must work as a plain script."""
+    for name in ("verify_local_workflow.py", "verify_samples.py"):
+        result = subprocess.run([sys.executable, str(ROOT / "scripts" / name), "--help"], text=True, encoding="utf-8",
+                                capture_output=True, timeout=60, cwd=ROOT / "scripts")
+        assert result.returncode == 0 and "files" in result.stdout, (name, result.stderr)

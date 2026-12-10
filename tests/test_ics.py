@@ -6,11 +6,11 @@ import random
 
 import pytest
 
+from plain import Pick, run_plain
 from syllabus_app.application import add_manual
 from syllabus_app.domain import Course
 from syllabus_app.ics import build_calendar, course_counts, escape
 from syllabus_app.store import Store
-from syllabus_app.terminal import Terminal
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
 
@@ -80,29 +80,23 @@ def test_course_selection_filters_events_and_names_a_single_course_calendar(work
     assert build_calendar(store, NOW).count == 3
 
 
-def run_plain(store, answers):
-    output, entries = [], iter(answers)
-    Terminal(store, None, read=lambda prompt: (output.append(prompt), next(entries))[1], write=output.append).run()
-    return "\n".join(output)
-
-
 def test_plain_export_shows_per_course_counts_and_exports_the_chosen_course(workspace, tmp_path):
     store, course = workspace
     other, *_ = two_course_workspace(store, course)
     target = tmp_path / "other.ics"
     # Export ICS > pick the second course > path > confirm the write.
-    transcript = run_plain(store, ["7", "3", str(target), "yes", "8"])
+    transcript = run_plain(store, [Pick("Export ICS"), "3", str(target), "yes", Pick("Quit")])
     assert "All courses (3 events)" in transcript and "DEMO — Fall 2026 (2 events)" in transcript
     assert "OTHER — Fall 2026 (1 events)" in transcript
     text = target.read_text(encoding="utf-8")
     assert "X-WR-CALNAME:OTHER" in text and text.count("BEGIN:VEVENT") == 1
     everything = tmp_path / "all.ics"
-    run_plain(store, ["7", "1", str(everything), "yes", "8"])
+    run_plain(store, [Pick("Export ICS"), "1", str(everything), "yes", Pick("Quit")])
     assert everything.read_text(encoding="utf-8").count("BEGIN:VEVENT") == 3
     skipped = tmp_path / "skipped.ics"
-    run_plain(store, ["7", "1", str(skipped), "no", "8"])
+    run_plain(store, [Pick("Export ICS"), "1", str(skipped), "no", Pick("Quit")])
     assert not skipped.exists()
-    run_plain(store, ["7", "1", str(skipped), "", "8"])  # Enter at "Write file" performs the chosen export.
+    run_plain(store, [Pick("Export ICS"), "1", str(skipped), "", Pick("Quit")])  # Enter at "Write file" performs the chosen export.
     assert skipped.exists()
 
 
@@ -110,7 +104,7 @@ def test_single_course_export_does_not_ask_which_course(workspace, tmp_path):
     store, course = workspace
     add_manual(store, course, "Exam", "2026-06-15", "10:00", "11:00", "exam", reviewed=True)
     target = tmp_path / "one.ics"
-    transcript = run_plain(store, ["7", str(target), "yes", "8"])
+    transcript = run_plain(store, [Pick("Export ICS"), str(target), "yes", Pick("Quit")])
     assert "Courses to export" not in transcript and target.exists()
 
 

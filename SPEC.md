@@ -37,7 +37,11 @@ keep the interface responsive; quitting waits for an active operation to finish.
 - Support UTF-8 text/Markdown and pasted announcements. A website PDF contains
   captured pages only; its links do not supply content or authorize network access.
 - Recognize English coursework and month-name, ISO and slash dates. Keep ambiguous,
-  invalid, ranged, relative or uncertain OCR dates unresolved. A course year may be
+  invalid, ranged, relative or uncertain OCR dates unresolved. A slash date such as
+  `10/7` is ambiguous unless a weekday, a date row above or the document settles it:
+  when the source holds an unambiguous slash date (`9/25`) and none of the other order,
+  ambiguous ones are read in that order, stay `needs_review` and warn "Month/day order
+  inferred from 9/25 on page N"; evidence of both orders, or none, changes nothing. A course year may be
   proposed with visible provenance, never silently accepted. A number before a month
   name is the item number ("Quiz 1 Oct 5" is Quiz 1 on Oct 5). One line may yield
   several items; each takes its own clause's date and time. Times in another zone
@@ -60,8 +64,10 @@ Missing or unclear times require correction, never all-day classes. Weekday rang
 several day/time blocks each become their own proposed pattern; alternating-week
 wording is flagged. Dated schedule rows may use slash dates (month/day order settled
 by the schedule, a weekday or the class days), wrapped titles and notes columns;
-date ranges, week-of rows and ambiguous dates stay unresolved with a warning, and
-deadline or registrar lists, holidays and exams are not class sessions. Dates from
+date ranges, week-of rows and ambiguous dates stay unresolved with a warning. On OCR
+pages, session titles drop low-confidence boxes, URL fragments, torn brackets and numbered
+work phrases ("Essay 3"); a title that is mostly noise becomes `Class (Tue)` and the raw
+row stays in the evidence. Deadline or registrar lists, holidays and exams are not class sessions. Dates from
 uncertain OCR are not accepted unless the weekday agrees.
 
 Require inclusive semester dates (at most 371 days), reviewed weekdays/times and
