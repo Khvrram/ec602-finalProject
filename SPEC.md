@@ -185,7 +185,9 @@ error code only; never tokens, bodies or event text.
 
 Timed events use the confirmed IANA zone. Reject daylight-saving gaps/folds and
 unclear overnight ranges. An all-day event has an exclusive next-day end. A single-time
-deadline has a disclosed display duration (default 15 minutes), not an invented deadline.
+deadline has a disclosed display duration (default 15 minutes, never past local midnight), not an
+invented deadline. Course zones saved by older builds in a non-canonical spelling (`US/Eastern`, `EST`)
+are upgraded to the canonical IANA name (with a backup); a fixed-offset one keeps its offset and warns.
 
 Default alarms differ for timed work, all-day work and classes; the [manual's reminder table](USER_MANUAL.md#reminders)
 states each default and the allowed override range once. Allow off and per-item overrides within Google's

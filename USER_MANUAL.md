@@ -101,7 +101,7 @@ Dates use `YYYY-MM-DD` (month-first `12/18/2026` also works); times use 24-hour 
 Dates in the past are accepted: unfinished confirmed work shows as overdue, and the Sync preview notes that its
 reminder cannot fire.
 A blank start means all-day; a blank end displays a point deadline for 15 minutes
-by default. An end time must be later on the same day. All times use the shown course zone.
+by default (never past midnight: a 23:59 deadline displays for one minute). An end time must be later on the same day. All times use the shown course zone.
 
 Import sends nothing. PDFs use text or local OCR, which can take time: each scanned page is announced
 (`Reading page 3 of 15 with OCR`; numbered mode prints `(scanned page, using OCR)`), the status line shows the
@@ -218,7 +218,10 @@ should produce no writes.
 Each Sync first checks the calendar with one request for events you deleted or edited
 in Google. They are listed and appear under sync failures; open **Review remote conflict**
 to recreate a deleted event (with a new ID) or to accept Google's version. Nothing is
-overwritten without that review. The preview also states each event's visibility:
+overwritten without that review; details this app does not manage (a location you add in Google)
+do not count as an edit, and an edit you undo clears at the next check. The preview does not
+list a change to an event with an open conflict. If another window is saving while Sync runs,
+Sync stops and says how many changes were already sent; run Sync again to finish. The preview also states each event's visibility:
 events are always **Private**; class sessions and exams show as **Busy**, deadlines as **Free**.
 Results say what happened: created, updated or deleted. "Cancelled" or "reconciled"
 means nothing new was sent; run Sync again.

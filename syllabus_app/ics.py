@@ -59,6 +59,15 @@ def offset_text(offset: timedelta) -> str:
     return f"{sign}{abs(minutes) // 60:02d}{abs(minutes) % 60:02d}"
 
 
+ZONE_MARGIN = timedelta(days=400)  # vtimezone() describes the zone from a year before the first day to a year after
+
+
+def check_zone_span(day: date) -> None:
+    """A timed event needs zone rules around its day; dates at the very ends of the calendar have none."""
+    if day - date.min < ZONE_MARGIN or date.max - day < ZONE_MARGIN:
+        raise ValueError("this date is too close to the calendar's first or last year to export with a time zone")
+
+
 def vtimezone(name: str, first: date, last: date) -> list[str]:
     """A VTIMEZONE whose observances cover the exported dates, built from the IANA rules."""
     tz = ZoneInfo(name)
@@ -160,10 +169,12 @@ def build_calendar(store: Store, now: datetime, course_ids: set[str] | None = No
         if course_ids is not None and course.id not in course_ids:
             continue
         try:
+            if not item.all_day and item.day:
+                check_zone_span(date.fromisoformat(item.day))
             events.append((course, event_lines(item, course, stamp, store.source_names(item))))
             if not item.all_day and item.day:
                 days.append((course.timezone, date.fromisoformat(item.day)))
-        except ValueError as error:
+        except (ValueError, OverflowError) as error:
             skipped.append(f"{item.title} ({item.day}): {error}")
     names = {c.name for c, _ in events}
     title = next(iter(names)) if len(names) == 1 else "Syllabus Calendar"

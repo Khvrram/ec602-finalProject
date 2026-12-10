@@ -291,6 +291,8 @@ class Terminal:
             self.say("SIMULATION: Sync changes a local test calendar only. No Google events or notifications are sent.")
         else:
             self.say("Google Calendar: writes require an approved preview. Local work is saved between sessions.")
+        for note in self.store.upgrade_notes:  # Only the run that upgraded the saved work has any.
+            self.say("Check: " + note)
 
     def main_loop(self) -> None:
         failures, reported = 0, None

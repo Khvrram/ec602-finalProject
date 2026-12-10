@@ -9,7 +9,7 @@ from typing import Any, Protocol
 
 from syllabus_app import logs
 from syllabus_app.domain import WorkItem, eligible, event_payload, new_id
-from syllabus_app.store import StaleState, Store
+from syllabus_app.store import BUSY, StaleState, Store, StoreBusy
 
 
 class ProviderError(Exception):
@@ -162,6 +162,8 @@ def selected_target(store: Store, provider: Provider) -> Target:
         raise ProviderError("Connected account changed. Select its calendar explicitly before syncing")
     if not target.writable:
         raise ProviderError("The selected calendar is read-only")
+    if asdict(target) != saved:
+        store.set_setting("target", asdict(target))  # Its time zone or name changed since it was selected.
     return target
 
 
@@ -230,6 +232,12 @@ def stale_event_message(item: WorkItem, mapping: dict[str, Any] | None) -> str |
     )
 
 
+def flagged_conflict(mapping: dict[str, Any] | None) -> str | None:
+    """What the last calendar check found wrong with this event, when it left a conflict flag."""
+    outcome = str((mapping or {}).get("outcome", ""))
+    return (outcome.partition(": ")[2] or outcome) if outcome.startswith("conflict") else None
+
+
 def preview(store: Store, provider: Provider) -> Preview:
     target = selected_target(store, provider)
     if store.clear_job(target.key):
@@ -255,11 +263,14 @@ def preview(store: Store, provider: Provider) -> Preview:
         elif payload is not None and mapping and not same_payload(payload, mapping.get("last_payload")):
             kind = "update"
         else:
-            if mapping and str(mapping.get("outcome", "")).startswith("conflict"):
-                detail = str(mapping["outcome"]).partition(": ")[2] or mapping["outcome"]
+            if detail := flagged_conflict(mapping):
                 warnings.append(f"{item.title}: {detail} (use Review remote conflict)")
             elif message := stale_event_message(item, mapping):
                 warnings.append(message)
+            continue
+        if kind in ("update", "delete") and (detail := flagged_conflict(mapping)) and not detail.startswith("deleted"):
+            # Sync would refuse it: the event was edited in Google after the last check.
+            warnings.append(f"{item.title}: {detail}; this change is not sent until you use Review remote conflict")
             continue
         operations.append(Operation(item.id, item.title, item.revision, kind, payload, mapping))
     if not any(key == target.key for _, key, _ in store.mappings()):
@@ -359,7 +370,9 @@ def _perform(
         return provider.create(target, mapping["remote_id"], payload)
     if remote is None:
         raise Conflict("The remote event was deleted; review before recreating it")
-    if remote.version != pending["expected_version"]:
+    if remote.version != pending["expected_version"] and not same_payload(remote.payload, mapping["last_payload"]):
+        # A new version with every field this app manages unchanged (a reverted edit, a location added in
+        # Google) is safe: the request below sends only managed fields, guarded by the version just read.
         raise Conflict("The event was edited outside this app; review the remote change")
     if kind == "update":
         return provider.update(target, remote.id, payload, remote.version)
@@ -433,6 +446,8 @@ def _outcome(store: Store, op: Operation, before: dict[str, Any], completed: dic
             "changes were not sent; run Sync again.",
             completed.get("link", ""),
         )
+    if kind == "delete" and how == "confirmed":
+        return Outcome(op.item_id, op.title, "success", "Already gone from Google; nothing was left to delete.")
     note = "" if how == "sent" else " (it was already in Google after an interrupted attempt)"
     return Outcome(
         op.item_id, op.title, "success", VERBS[kind][1] + " in Google" + note + ".", completed.get("link", "")
@@ -445,7 +460,7 @@ def execute(store: Store, provider: Provider, plan: Preview) -> list[Outcome]:
         raise StaleState("Calendar selection changed; preview again")
     outcomes = []
     throttled = 0
-    for op in plan.operations:
+    for index, op in enumerate(plan.operations):
         if throttled >= MAX_CONSECUTIVE_THROTTLES:
             outcomes.append(
                 Outcome(
@@ -474,10 +489,39 @@ def execute(store: Store, provider: Provider, plan: Preview) -> list[Outcome]:
                 failed["outcome"] = status + ": " + str(error)
                 try:
                     store.save_mapping(op.item_id, plan.target.key, failed, mapping)
-                except StaleState:
+                except (StaleState, StoreBusy):
                     pass
             outcomes.append(Outcome(op.item_id, op.title, status, str(error)))
+        except StoreBusy as error:
+            logs.record("sync_busy", error, item=op.item_id)
+            outcomes += _busy_outcomes(plan.operations[index:], outcomes, may_have_landed=mapping is not None)
+            break
     return outcomes
+
+
+def _busy_outcomes(rest: tuple[Operation, ...], done: list[Outcome], may_have_landed: bool) -> list[Outcome]:
+    """Another window took the database mid-run: say what was sent and what was not, and stop."""
+    sent = sum(o.status in ("success", "reconciled") for o in done)
+    plural = " was" if sent == 1 else "s were"
+    if sent and may_have_landed:
+        ahead = f"{sent} change{plural} already sent, and 1 more may already be in Google"
+    elif sent:
+        ahead = f"{sent} change{plural} already sent"
+    elif may_have_landed:
+        ahead = "1 change may already be in Google"
+    else:
+        ahead = "Nothing was sent"
+    tail = f"{ahead}; run Sync again to finish."
+    started = (
+        "The record of this change could not be saved, so it may already be in Google."
+        if may_have_landed
+        else "This change was not sent."
+    )
+    first, others = rest[0], rest[1:]
+    return [
+        Outcome(first.item_id, first.title, "retry", f"{BUSY} {started} {tail}"),
+        *(Outcome(o.item_id, o.title, "retry", f"Not attempted: another window was saving. {tail}") for o in others),
+    ]
 
 
 def inspect_conflict(store: Store, provider: Provider, item_id: str) -> RemoteEvent | None:
@@ -541,11 +585,7 @@ def _differences(remote: RemoteEvent, mapping: dict[str, Any], item_id: str) -> 
         for name in ("summary", "description", "start", "end", "colorId", "reminders")
         if not same_payload({name: remote.payload.get(name)}, {name: last.get(name)})
     ]
-    if fields:
-        return "edited in Google (" + ", ".join(fields) + ")"
-    if remote.version != mapping.get("version"):
-        return "changed in Google (details this app does not manage)"
-    return None
+    return "edited in Google (" + ", ".join(fields) + ")" if fields else None
 
 
 def check_calendar(store: Store, provider: Provider) -> CalendarCheck:
@@ -587,10 +627,24 @@ def check_calendar(store: Store, provider: Provider) -> CalendarCheck:
         if detail:
             findings.append(Finding(item_id, item.title, kind, detail))
             _flag(store, target, item_id, mapping, detail)
+        elif remote is not None:
+            _settle(store, target, item_id, mapping, remote)
     extra = sum(1 for event in listing.values() if event.id not in known)
     warnings = (f"{extra} app event(s) on this calendar are not recorded by this workspace.",) if extra else ()
     logs.record("calendar_check", count=len(findings))
     return CalendarCheck(target, tuple(findings), checked, warnings)
+
+
+def _settle(store: Store, target: Target, item_id: str, mapping: dict[str, Any], remote: RemoteEvent) -> None:
+    """Every field this app manages matches: follow Google's current version and drop an old conflict flag."""
+    settled = {**mapping, "version": remote.version}
+    if str(mapping.get("outcome", "")).startswith("conflict"):
+        settled["outcome"] = "checked: matches Google"
+    if settled != mapping:
+        try:
+            store.save_mapping(item_id, target.key, settled, mapping)
+        except StaleState:
+            pass  # another process changed it; the next check reports the current state
 
 
 def _flag(store: Store, target: Target, item_id: str, mapping: dict[str, Any], detail: str) -> None:

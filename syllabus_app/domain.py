@@ -12,6 +12,8 @@ from typing import Any, Literal, Mapping
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
+from syllabus_app.legacy_zones import modern_zone
+
 Kind = Literal["assignment", "exam", "other", "group", "meeting"]
 DateStatus = Literal["needs_date", "needs_review", "resolved"]
 ReviewStatus = Literal["draft", "confirmed", "removed"]
@@ -185,8 +187,10 @@ class Course:
 
     @classmethod
     def from_data(cls, data: dict[str, Any]) -> Course:
-        data = dict(data)
-        return cls(**known_fields(cls, data))  # Older records stored an unused color_override flag.
+        data = known_fields(cls, dict(data))  # Older records stored an unused color_override flag.
+        if isinstance(data.get("timezone"), str) and (modern := modern_zone(data["timezone"])):
+            data["timezone"] = modern[0]  # Older spellings (US/Eastern, EST) mean the same zone.
+        return cls(**data)
 
 
 @dataclass(frozen=True)
@@ -462,6 +466,15 @@ def evidence_line(evidence: Evidence, names: Mapping[str, str]) -> str:
     return f"{where} p.{evidence.page}: {context}" if evidence.page else f"{where}: {context}"
 
 
+def point_finish(instant: datetime, course: Course) -> tuple[datetime, int]:
+    """End of a point deadline's display event and its minutes: the display length, never past midnight."""
+    tz = zone(course.timezone)
+    wanted = instant.astimezone(UTC) + timedelta(minutes=course.point_minutes)  # UTC: no wall-clock surprises
+    midnight = day_start((instant.date() + timedelta(days=1)).isoformat(), course.timezone).astimezone(UTC)
+    finish = min(wanted, midnight)
+    return finish.astimezone(tz), round((finish - instant.astimezone(UTC)).total_seconds() / 60)
+
+
 def event_payload(
     item: WorkItem, course: Course, calendar_timezone: str | None = None, source_names: Mapping[str, str] | None = None
 ) -> dict[str, Any]:
@@ -481,15 +494,17 @@ def event_payload(
         end = {"date": (date.fromisoformat(day) + timedelta(days=1)).isoformat()}
     else:
         instant = local_instant(day, required(item.start, "start time"), course.timezone)
-        finish = (
-            local_instant(day, item.end, course.timezone)
-            if item.end
-            else (instant.astimezone(UTC) + timedelta(minutes=course.point_minutes)).astimezone(zone(course.timezone))
+        finish, shown = (
+            (local_instant(day, item.end, course.timezone), 0) if item.end else point_finish(instant, course)
         )
         start = {"dateTime": instant.isoformat(), "timeZone": course.timezone}
         end = {"dateTime": finish.isoformat(), "timeZone": course.timezone}
         if not item.end:
-            description.append(f"Point deadline; calendar display duration: {course.point_minutes} minutes")
+            description.append(
+                f"Point deadline; calendar display duration: {course.point_minutes} minutes"
+                if shown == course.point_minutes
+                else f"Point deadline; calendar display ends at midnight ({shown} min)"
+            )
     return {
         "summary": labels + item.title,
         # Google renders descriptions as HTML; imported text must display, never act as markup.
