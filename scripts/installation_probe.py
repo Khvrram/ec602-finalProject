@@ -97,7 +97,8 @@ def main() -> int:
         assert count == 1 and "BEGIN:VEVENT" in exported
         print("PASS image-only PDF, expected deadline, review, storage, simulated sync, week and ICS")
         import_text(store, course, "Class times: T TR 13:30-15:15\nOffice hours: Wednesday 09:00-10:00")
-        answers = iter(["1", "2026-09-01", "2026-09-03", "-", "15", "", "", "", "yes"])
+        # source, semester start/end, holidays, weekdays, class start/end, reminder, save
+        answers = iter(["1", "2026-09-01", "2026-09-03", "-", "", "", "", "15", "yes"])
         review_meetings(Terminal(store, read=lambda _: next(answers), write=lambda _: None))
         assert len([i for i in store.items() if i.kind == "meeting"]) == 2
         results = execute(store, provider, preview(store, provider))
