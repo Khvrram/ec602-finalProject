@@ -283,7 +283,9 @@ def test_check_reports_an_externally_edited_event_as_a_conflict_not_an_overwrite
     assert finding.kind == "changed" and "summary" in finding.detail
     assert provider.get(target, remote_id).payload["summary"] == "Moved by someone else"  # nothing was written
     edit(store, course, item, important=True)
-    assert send(store, provider)[0].status == "conflict"  # no overwrite without review
+    plan = preview(store, provider)  # the flagged edit blocks the change before anything is sent
+    assert plan.operations == () and any("edited in Google" in w for w in plan.warnings)
+    assert send(store, provider) == []  # no overwrite without review
     assert provider.get(target, remote_id).payload["summary"] == "Moved by someone else"
 
 

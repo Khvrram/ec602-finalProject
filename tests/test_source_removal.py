@@ -163,7 +163,7 @@ def test_schema_two_migration_preserves_saved_imports(workspace, tmp_path):
     store.db.execute("PRAGMA user_version=2")
     store.db.commit()
     with closing(Store(tmp_path / "work.sqlite3")) as reopened:
-        assert reopened.db.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert reopened.db.execute("PRAGMA user_version").fetchone()[0] == 5
         assert reopened.imported_sources(course.id) == [source]
         assert len(reopened.candidates(course.id)) == 2
         reopened.remove_source(reopened.preview_source_removal(source.id))

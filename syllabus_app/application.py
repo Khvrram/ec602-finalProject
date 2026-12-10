@@ -388,7 +388,7 @@ def _display_day(
         due = due_instant(item, course)
         if not item.all_day:
             display_day = local_instant(day, item.start or "00:00", course.timezone).astimezone(zone(timezone)).date()
-    except ValueError as error:
+    except (ValueError, OverflowError) as error:  # OverflowError: a date at the very edge of the calendar
         # Keep the item visible in its own week instead of hiding it as undated.
         warnings.append(f"{item.title} ({day}): {error}")
     return display_day, due
@@ -448,6 +448,7 @@ def weekly_view(
     failures = _sync_failures(store)
     if note := store.unreadable_note():
         warnings.append(note)
+    warnings.extend(store.upgrade_notes)
     return WeekView(
         start,
         end,

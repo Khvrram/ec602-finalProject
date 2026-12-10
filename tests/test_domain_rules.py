@@ -207,10 +207,10 @@ def test_the_error_suggests_the_right_spelling():
         canonical_zone("europe/london")
 
 
-def test_a_stored_course_with_a_legacy_zone_is_not_trusted_on_load(workspace):
+def test_a_stored_course_with_an_unknown_zone_is_not_trusted_on_load(workspace):
     store, course = workspace
     data = json.loads(store.db.execute("SELECT data FROM courses WHERE id=?", (course.id,)).fetchone()[0])
-    data["timezone"] = "est"
+    data["timezone"] = "Mars/Olympus"
     with store.db:
         store.db.execute("UPDATE courses SET data=? WHERE id=?", (json.dumps(data), course.id))
     assert store.courses() == [] and len(store.unreadable) == 1

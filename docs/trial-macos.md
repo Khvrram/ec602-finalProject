@@ -48,8 +48,8 @@ is **not run**, not a pass.
 <details>
 <summary>Reference: original-source commands</summary>
 
-Adjust paths; keep the registered filenames. Expected: two merged EC602 exams and
-three undated EC719 items.
+Adjust paths; keep the registered filenames. Expected: two merged EC602 exams, the
+undated EC602 final project, and three undated EC719 items.
 
 ```sh
 ./.setup-venv/bin/uv run --locked --no-sync python scripts/verify_samples.py "$HOME/Downloads/ec602_syl.pdf" "$HOME/Downloads/course2.pdf" "$HOME/Downloads/course-information-f26(1).pdf"

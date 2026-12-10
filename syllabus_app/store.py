@@ -13,11 +13,13 @@ from syllabus_app.domain import (
     Source,
     WorkItem,
     approval_view,
+    canonical_zone,
     clean_text,
     eligible,
     encode,
     revise,
 )
+from syllabus_app.legacy_zones import modern_zone
 
 
 class StaleState(ValueError):
@@ -37,7 +39,7 @@ class SourceRemoval:
     keep: tuple[WorkItem, ...]
 
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 MANUAL_VERSION_BASE = 1_000_000
 TABLES = """
     CREATE TABLE IF NOT EXISTS courses (id TEXT PRIMARY KEY, data TEXT NOT NULL);
@@ -124,6 +126,7 @@ class Store:
         self.db = sqlite3.connect(path, timeout=5, factory=BusyAwareConnection)
         self.db.row_factory = sqlite3.Row
         self.unreadable: dict[tuple[str, str], str] = {}
+        self.upgrade_notes: list[str] = []  # What the schema upgrade changed that the student should know.
         try:
             self.db.execute("PRAGMA foreign_keys = ON")
             self._migrate(path)
@@ -158,7 +161,38 @@ class Store:
                 self.db.execute("ALTER TABLE removed_sources ADD COLUMN record TEXT")
             self.db.execute("CREATE INDEX IF NOT EXISTS items_by_course ON items(course_id)")
             self.db.execute("CREATE INDEX IF NOT EXISTS candidates_by_source ON candidates(source_id)")
+            self.upgrade_notes = self._modernise_zones()  # v5: older zone spellings read as canonical IANA names.
+            self._close_legacy_deletions()  # v5: courses deleted by flag only still have live work.
             self.db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+    def _modernise_zones(self) -> list[str]:
+        """Rewrite older time-zone spellings (US/Eastern, EST, ...) in saved courses; returns warnings."""
+        notes = []
+        for course_id, data in self.db.execute("SELECT id, data FROM courses").fetchall():
+            try:
+                record = json.loads(data)
+                modern = modern_zone(record["timezone"])
+            except (ValueError, TypeError, KeyError, AttributeError):
+                continue  # Unreadable for another reason; it stays and is reported when read.
+            if modern is None:
+                continue
+            record["timezone"] = modern[0]
+            self.db.execute(
+                "UPDATE courses SET data=? WHERE id=?",
+                (json.dumps(record, ensure_ascii=False, sort_keys=True), course_id),
+            )
+            if modern[1]:
+                notes.append(f"{record.get('name', 'A course')}: {modern[1]}")
+        return notes
+
+    def _close_legacy_deletions(self) -> None:
+        """A course hidden by its flag alone keeps live work whose events Sync would never delete."""
+        for course in self.courses(include_deleted=True):
+            if not course.deleted or self.setting(f"deleted_course:{course.id}"):
+                continue
+            items = tuple(i for i in self.items(course.id) if i.review_status != "removed")
+            if items:
+                self._record_course_deletion(course.id, items, tuple(self.candidates(course.id)))
 
     def backup(self, destination: Path) -> None:
         """Consistent copy of the whole database; an existing file is replaced."""
@@ -188,7 +222,9 @@ class Store:
             return None
         return (
             f"{count} saved record{' was' if count == 1 else 's were'} skipped because "
-            f"{'it' if count == 1 else 'they'} could not be read; the rest of your work is unaffected"
+            f"{'it' if count == 1 else 'they'} could not be read. Work saved in "
+            f"{'it' if count == 1 else 'them'} is hidden and is not exported or synced; "
+            "events already sent stay in Google (Connections > Clear app events can remove them)"
         )
 
     def courses(self, *, include_deleted: bool = False) -> list[Course]:
@@ -228,6 +264,21 @@ class Store:
         course = self._read("course", course_id, row[0], Course.from_data)
         if course is None:
             raise ValueError("This course could not be read; select another course")
+        return course
+
+    def repair_course_zone(self, course_id: str, name: str) -> Course:
+        """Give a course whose saved time zone cannot be read a valid one; everything else is kept."""
+        zone_name = canonical_zone(name).key
+        with self.db:
+            self._begin()
+            row = self.db.execute("SELECT data FROM courses WHERE id=?", (course_id,)).fetchone()
+            if row is None:
+                raise ValueError("Course not found")
+            record = json.loads(row[0])
+            record["timezone"] = zone_name
+            course = Course.from_data(record)  # Still raises if something besides the zone is wrong.
+            self.db.execute("UPDATE courses SET data=? WHERE id=?", (encode(course), course_id))
+        self.unreadable.pop(("course", course_id), None)
         return course
 
     def add_course(self, course: Course) -> None:
@@ -472,33 +523,7 @@ class Store:
                 raise StaleState("The course was already deleted; preview again") from error
             if current != plan:
                 raise StaleState("The course or its work changed; preview the deletion again")
-            open_schedules = [
-                row[0]
-                for row in self.db.execute(
-                    "SELECT source_id FROM meeting_proposals WHERE reviewed=0 AND source_id IN (SELECT id FROM sources WHERE course_id=?)",
-                    (plan.course.id,),
-                )
-            ]
-            record = {
-                "items": [[i.id, i.revision + 1] for i in plan.items],
-                "dismissed": [c.id for c in plan.candidates],
-                "schedules": open_schedules,
-            }
-            self.db.execute(
-                "INSERT INTO settings VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET data=excluded.data",
-                (f"deleted_course:{plan.course.id}", json.dumps(record)),
-            )
-            for item in plan.items:
-                self._write_item(revise(item, review_status="removed"), item.revision)
-            self.db.execute(
-                "UPDATE candidates SET decision='discarded' WHERE decision='pending' AND source_id IN "
-                "(SELECT id FROM sources WHERE course_id=?)",
-                (plan.course.id,),
-            )
-            self.db.execute(
-                "UPDATE meeting_proposals SET reviewed=1 WHERE source_id IN (SELECT id FROM sources WHERE course_id=?)",
-                (plan.course.id,),
-            )
+            self._record_course_deletion(plan.course.id, plan.items, plan.candidates)
             self.db.execute(
                 "UPDATE courses SET data=? WHERE id=?", (encode(replace(plan.course, deleted=True)), plan.course.id)
             )
@@ -506,6 +531,39 @@ class Store:
                 self.db.execute(
                     "INSERT INTO settings VALUES ('course', 'null') ON CONFLICT(key) DO UPDATE SET data='null'"
                 )
+
+    def _record_course_deletion(
+        self, course_id: str, items: tuple[WorkItem, ...], candidates: tuple[WorkItem, ...]
+    ) -> None:
+        """Remove a deleted course's work locally and record what changed so Restore can undo it."""
+        open_schedules = [
+            row[0]
+            for row in self.db.execute(
+                "SELECT source_id FROM meeting_proposals WHERE reviewed=0 AND source_id IN "
+                "(SELECT id FROM sources WHERE course_id=?)",
+                (course_id,),
+            )
+        ]
+        record = {
+            "items": [[i.id, i.revision + 1] for i in items],
+            "dismissed": [c.id for c in candidates],
+            "schedules": open_schedules,
+        }
+        self.db.execute(
+            "INSERT INTO settings VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET data=excluded.data",
+            (f"deleted_course:{course_id}", json.dumps(record)),
+        )
+        for item in items:
+            self._write_item(revise(item, review_status="removed"), item.revision)
+        self.db.execute(
+            "UPDATE candidates SET decision='discarded' WHERE decision='pending' AND source_id IN "
+            "(SELECT id FROM sources WHERE course_id=?)",
+            (course_id,),
+        )
+        self.db.execute(
+            "UPDATE meeting_proposals SET reviewed=1 WHERE source_id IN (SELECT id FROM sources WHERE course_id=?)",
+            (course_id,),
+        )
 
     def deleted_courses(self) -> list[Course]:
         return [c for c in self.courses(include_deleted=True) if c.deleted]

@@ -1,5 +1,6 @@
 """Public local actions: no-syllabus work, provenance, atomicity and review gates."""
 
+from contextlib import closing
 from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -178,7 +179,7 @@ def test_all_day_end_point_duration_and_reminders(local) -> None:
     assert payload["reminders"]["overrides"] == [{"method": "popup", "minutes": 900}]
     timed = confirm(add_manual(store, course, "Quiz", "2026-12-08", "23:55"), course)
     payload = event_payload(timed, course)
-    assert payload["end"]["dateTime"] == "2026-12-09T00:10:00-05:00"
+    assert payload["end"]["dateTime"] == "2026-12-09T00:00:00-05:00"  # 15 minutes would cross midnight
     assert payload["reminders"]["overrides"][0]["minutes"] == 1440
     assert "Point deadline" in payload["description"]
     assert local_instant("2026-12-08", "18:00", course.timezone).utcoffset() == timedelta(hours=-5)
@@ -246,7 +247,7 @@ def test_source_scope_and_bad_file_do_not_change_saved_state(local, tmp_path: Pa
 
 def test_newer_database_schema_is_not_overwritten(tmp_path: Path) -> None:
     path = tmp_path / "newer.sqlite3"
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:  # a bare `with` commits but never closes
         db.execute("PRAGMA user_version = 99")
     with pytest.raises(ValueError, match="newer"):
         Store(path)
