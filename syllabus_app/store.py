@@ -28,6 +28,7 @@ class SourceRemoval:
 
 
 SCHEMA_VERSION = 4
+MANUAL_VERSION_BASE = 1_000_000
 TABLES = """
     CREATE TABLE IF NOT EXISTS courses (id TEXT PRIMARY KEY, data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS sources (
@@ -295,7 +296,11 @@ class Store:
 
     def _insert_source(self, source: Source) -> Source:
         """Called inside the caller's transaction so evidence and state stay atomic."""
-        version = self.db.execute("SELECT COALESCE(MAX(version),0)+1 FROM sources WHERE course_id=?", (source.course_id,)).fetchone()[0]
+        # Imported files count 1, 2, 3...; manual entries and corrections use a separate range so they never
+        # consume the numbers students see ("syllabus.pdf - version 2").
+        low, high = (1, MANUAL_VERSION_BASE) if source.page_ocr else (MANUAL_VERSION_BASE, 1 << 62)
+        version = self.db.execute("SELECT COALESCE(MAX(version),?)+1 FROM sources WHERE course_id=? AND version>=? AND version<?",
+                                  (low - 1, source.course_id, low, high)).fetchone()[0]
         source = replace(source, version=version)
         self.db.execute("INSERT INTO sources VALUES (?, ?, ?, ?, ?)", (source.id, source.course_id, source.digest, version, encode(source)))
         return source

@@ -23,6 +23,15 @@ COLORS = {
 
 
 CLASS_REMINDER_MINUTES = 15  # Class default; independent of the course's deadline reminder.
+MAX_REMINDER_MINUTES = 40320  # Google's limit: four weeks.
+MAX_SEMESTER_DAYS = 371
+
+
+def required[T](value: T | None, what: str) -> T:
+    """Runtime invariant that survives `python -O` (unlike assert)."""
+    if value is None:
+        raise ValueError(f"Missing {what}")
+    return value
 
 
 def new_id() -> str:
@@ -31,9 +40,11 @@ def new_id() -> str:
 
 def check_id(value: str) -> None:
     try:
-        UUID(value)
+        canonical = UUID(value).hex == value
     except (ValueError, AttributeError) as error:
         raise ValueError("Invalid local identity") from error
+    if not canonical:
+        raise ValueError("Invalid local identity")
 
 
 # ANSI/VT escape sequences (CSI, OSC, and two-character escapes) found in pasted or OCR text.
@@ -141,8 +152,8 @@ class Course:
             raise ValueError("Select a course color from 1 through 11")
         if not 1 <= self.point_minutes <= 1440:
             raise ValueError("Point-deadline display must be 1–1440 minutes")
-        if not -1 <= self.timed_reminder_minutes <= 40320:
-            raise ValueError("Reminder must be off (-1) or 0–40320 minutes")
+        if not -1 <= self.timed_reminder_minutes <= MAX_REMINDER_MINUTES:
+            raise ValueError(f"Reminder must be off (-1) or 0–{MAX_REMINDER_MINUTES} minutes")
 
     @classmethod
     def create(cls, name: str, term: str, year: int, timezone: str) -> Course:
@@ -306,8 +317,8 @@ class WorkItem:
         if len(self.tags) > 20:
             raise ValueError("Use at most 20 tags")
         object.__setattr__(self, "tags", tuple(clean_text(tag, 50) for tag in self.tags))
-        if self.reminder_minutes is not None and not -1 <= self.reminder_minutes <= 40320:
-            raise ValueError("Reminder must be default, off (-1), or 0–40320 minutes")
+        if self.reminder_minutes is not None and not -1 <= self.reminder_minutes <= MAX_REMINDER_MINUTES:
+            raise ValueError(f"Reminder must be default, off (-1), or 0–{MAX_REMINDER_MINUTES} minutes")
 
     @classmethod
     def from_data(cls, data: dict[str, Any]) -> WorkItem:
@@ -367,12 +378,11 @@ def reminders(item: WorkItem, course: Course, calendar_timezone: str | None = No
         if item.all_day:
             if not course.all_day_reminders:
                 return []
-            assert item.day is not None
             try:
-                previous = date.fromisoformat(item.day) - timedelta(days=1)
+                previous = date.fromisoformat(required(item.day, "date")) - timedelta(days=1)
             except OverflowError as error:
                 raise ValueError("A previous-day reminder is outside the supported date range") from error
-            midnight = day_start(item.day, course.timezone)
+            midnight = day_start(required(item.day, "date"), course.timezone)
             before = local_instant(previous.isoformat(), "09:00", course.timezone)
             minutes = int((midnight.astimezone(UTC) - before.astimezone(UTC)).total_seconds() / 60)
         else:
@@ -380,12 +390,12 @@ def reminders(item: WorkItem, course: Course, calendar_timezone: str | None = No
     if minutes == -1:
         return []
     if item.all_day and calendar_timezone and calendar_timezone != course.timezone:
-        assert item.day is not None
-        course_midnight = day_start(item.day, course.timezone).astimezone(UTC)
-        calendar_midnight = day_start(item.day, calendar_timezone).astimezone(UTC)
+        item_day = required(item.day, "date")
+        course_midnight = day_start(item_day, course.timezone).astimezone(UTC)
+        calendar_midnight = day_start(item_day, calendar_timezone).astimezone(UTC)
         minutes += int((calendar_midnight - course_midnight).total_seconds() / 60)
-        if not 0 <= minutes <= 40320:
-            raise ValueError("This all-day reminder falls outside Google's 0–40320 minute range in the selected calendar's time zone. Adjust the reminder or choose a matching calendar time zone.")
+        if not 0 <= minutes <= MAX_REMINDER_MINUTES:
+            raise ValueError(f"This all-day reminder falls outside Google's 0–{MAX_REMINDER_MINUTES} minute range in the selected calendar's time zone. Adjust the reminder or choose a matching calendar time zone.")
     return [{"method": "popup", "minutes": minutes}]
 
 
@@ -418,7 +428,7 @@ def event_payload(item: WorkItem, course: Course, calendar_timezone: str | None 
     """Reviewed event representation; all-day alarms account for the target zone."""
     if not eligible(item) or item.course_id != course.id:
         raise ValueError("Only confirmed, resolved work can be sent")
-    assert item.day is not None
+    day = required(item.day, "date")
     labels = f"[{course.name}] " + ("[Important] " if item.important else "") + ("[Done] " if item.done else "")
     description = [
         "Importance: " + ("Important" if item.important else "Not important"),
@@ -427,12 +437,11 @@ def event_payload(item: WorkItem, course: Course, calendar_timezone: str | None 
     ]
     description += [evidence_line(e, source_names or {}) for e in description_evidence(item)]
     if item.all_day:
-        start = {"date": item.day}
-        end = {"date": (date.fromisoformat(item.day) + timedelta(days=1)).isoformat()}
+        start = {"date": day}
+        end = {"date": (date.fromisoformat(day) + timedelta(days=1)).isoformat()}
     else:
-        assert item.start is not None
-        instant = local_instant(item.day, item.start, course.timezone)
-        finish = local_instant(item.day, item.end, course.timezone) if item.end else (
+        instant = local_instant(day, required(item.start, "start time"), course.timezone)
+        finish = local_instant(day, item.end, course.timezone) if item.end else (
             instant.astimezone(UTC) + timedelta(minutes=course.point_minutes)
         ).astimezone(zone(course.timezone))
         start = {"dateTime": instant.isoformat(), "timeZone": course.timezone}

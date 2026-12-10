@@ -11,7 +11,7 @@ from typing import Any, Callable
 
 from syllabus_app.application import add_manual, confirm_item, correct_proposal, import_file, import_text, merge_candidate, reconfirm_work, reconfirmable, save_correction, suggested_matches, weekly_view
 from syllabus_app.calendar_clear import ClearProvider, execute_clear, preview_clear
-from syllabus_app.domain import CLASS_REMINDER_MINUTES, COLORS, canonical_zone, Course, Kind, Source, WorkItem, clean_text, confirm, revise, zone
+from syllabus_app.domain import CLASS_REMINDER_MINUTES, COLORS, MAX_REMINDER_MINUTES, canonical_zone, Course, Kind, Source, WorkItem, clean_text, confirm, revise, zone
 from syllabus_app.google import GoogleConnection
 from syllabus_app.google_auth import SignInTimedOut, default_client_path
 from syllabus_app.logs import configure_logging
@@ -217,7 +217,7 @@ class Terminal:
             self.say("Course colors: " + ", ".join(f"{k}={v}" for k, v in COLORS.items()))
             color = str(self.number("Color number", 1, 11, old.color))
             point = self.number("Point-deadline display minutes", 1, 1440, str(old.point_minutes))
-            timed = self.number("Timed reminder minutes before (-1 off)", -1, 40320, str(old.timed_reminder_minutes))
+            timed = self.number("Timed reminder minutes before (-1 off)", -1, MAX_REMINDER_MINUTES, str(old.timed_reminder_minutes))
             all_day = self.yes("All-day reminders at 09:00 on the previous day", old.all_day_reminders)
             updated = replace(old, name=clean_text(name, 100), term=clean_text(term, 100), year=year, timezone=timezone, color=color, point_minutes=point, timed_reminder_minutes=timed, all_day_reminders=all_day)
             if updated == old:
@@ -416,7 +416,7 @@ class Terminal:
         for e in item.evidence:
             source = self.store.source(e.source_id)
             status = " [removed syllabus; check any merged details]" if self.store.source_removed(source.id) else ""
-            self.say(f"Source: {source.name}{status} v{source.version}, SHA-256 {source.digest[:12]}, page {e.page or '-'}, {'OCR' if e.ocr else 'text/manual'}\n  {e.context}\n  {e.inference}")
+            self.say(f"Source: {source.name}{status}{f' v{source.version}' if source.page_ocr else ''}, SHA-256 {source.digest[:12]}, page {e.page or '-'}, {'OCR' if e.ocr else 'text/manual'}\n  {e.context}\n  {e.inference}")
         for warning in item.warnings:
             self.say("Review note: " + warning)
         target = self.store.setting("target")
@@ -506,11 +506,11 @@ class Terminal:
                     return None
                 try:
                     value = int(text)
-                    if -1 <= value <= 40320:
+                    if -1 <= value <= MAX_REMINDER_MINUTES:
                         return value
                 except ValueError:
                     pass
-                raise ValueError("Use default, -1 (off), or 0–40320 minutes")
+                raise ValueError(f"Use default, -1 (off), or 0–{MAX_REMINDER_MINUTES} minutes")
             reminder = self.value("Reminder minutes (default or -1 off)", parse_reminder, "default" if item.reminder_minutes is None else str(item.reminder_minutes))
             updated = revise(item, important=important, tags=tags, done=done, reminder_minutes=reminder)
         elif action == 2:
@@ -620,7 +620,8 @@ class Terminal:
             self.connection, self.provider = connection, provider
             self.store.set_setting("google_client", str(path.resolve()))
             self.store.set_setting("google_account", connection.account)
-        assert self.provider is not None
+        if self.provider is None:
+            raise ValueError("Connect Google Calendar first")
         targets = self.provider.calendars()
         if not any(t.writable for t in targets):
             raise ValueError("This account has no writable calendars. Connect an account with permission to edit a calendar.")
@@ -699,8 +700,7 @@ class Terminal:
             elif op.kind == "delete" and op.before and op.before.get("last_payload"):
                 self.show_event(op.before["last_payload"])
             if op.kind == "reconcile":
-                assert op.before is not None
-                pending = op.before["pending"]
+                pending = (op.before or {})["pending"]
                 self.say(f"    Previously authorized {pending['kind'].upper()}, revision {pending['revision']}.\n    Reconcile that operation; changed local drafts are not sent.")
                 if pending["payload"]:
                     self.show_event(pending["payload"])

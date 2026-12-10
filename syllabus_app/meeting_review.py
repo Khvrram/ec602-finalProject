@@ -6,7 +6,7 @@ from dataclasses import replace
 from datetime import date, time
 from typing import TYPE_CHECKING
 
-from syllabus_app.domain import COLORS, WorkItem, confirm
+from syllabus_app.domain import COLORS, MAX_REMINDER_MINUTES, WorkItem, confirm
 from syllabus_app.meetings import DAY_NAMES, expand_meetings, parse_weekdays
 
 if TYPE_CHECKING:
@@ -46,7 +46,7 @@ def review_meetings(ui: Terminal) -> None:
         return set() if text == "-" else {date.fromisoformat(t.strip()).isoformat() for t in text.split(",")}
 
     exclusions = ui.value("Confirm extra holidays/cancellations: comma-separated YYYY-MM-DD, or - for none", parse_exclusions)
-    reminder = ui.number("Class reminder minutes (-1 off)", -1, 40320, "15")
+    reminder = ui.number("Class reminder minutes (-1 off)", -1, MAX_REMINDER_MINUTES, "15")
     selected = list(proposal.patterns)
     if proposal.dated and len(selected) > 1:
         selected = [selected[ui.choose("Choose the default class time for dated rows without their own time", [f"{p.label}: {', '.join(DAY_NAMES[d] for d in p.weekdays)} {p.start or '?'}–{p.end or '?'}" for p in selected])]]
