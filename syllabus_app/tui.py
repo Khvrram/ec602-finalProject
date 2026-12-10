@@ -173,16 +173,17 @@ class InteractiveTerminal(Terminal):
                 ("Review suggested work", self.inbox), ("My work / edit dates", self.saved_work),
                 ("Class meetings", lambda: review_meetings(self)), ("Paste an announcement", self.announcement),
                 ("Weekly review", self.week), ("Google Calendar / connections", self.connections),
-                ("Sync changes", self.sync), ("Courses / colors", self.courses), ("Export calendar file", self.export_ics)]
+                ("Sync changes", self.sync), ("Courses / colors", self.courses),
+                ("Syllabi / remove imports", self.syllabi), ("Export calendar file", self.export_ics)]
 
     def import_syllabus(self) -> None:
         course = self.course()
         source = import_file(self.store, course, self.file_path("Choose a syllabus PDF or text file"))
-        self.say(f"Imported {source.name}. Open Review suggested work for deadlines or Class meetings for sessions. Nothing was sent.\n" + "\n".join(source.warnings))
+        self.show_import(source)
 
     def announcement(self) -> None:
         source = import_text(self.store, self.course(), self.paste())
-        self.say(f"Imported {source.name}. Open Review suggested work or Class meetings. Nothing was sent.")
+        self.show_import(source)
 
     def inbox(self) -> None:
         course = self.course()
@@ -195,11 +196,20 @@ class InteractiveTerminal(Terminal):
         self.review_proposal(item)
 
     def saved_work(self) -> None:
-        items = self.store.items(self.course().id)
-        if not items:
+        saved = self.store.items(self.course().id)
+        items = [item for item in saved if item.review_status != "removed"]
+        removed = [item for item in saved if item.review_status == "removed"]
+        if not saved:
             self.say("No saved work yet. Choose Add exam or special date, or import a syllabus.")
             return
-        item = items[self.choose("Choose work to view or edit", [self.label(item) for item in items])]
+        options = [self.label(item) for item in items]
+        if removed:
+            options.append(f"Removed work ({len(removed)}) — view or restore")
+        selected = self.choose("Choose work to view or edit", options)
+        if selected == len(items):
+            item = removed[self.choose("Removed work — restore only if wanted", [self.label(item) for item in removed])]
+        else:
+            item = items[selected]
         self.show(item)
         self.edit_menu(item)
 

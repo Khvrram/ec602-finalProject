@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from syllabus_app.application import add_manual
+from syllabus_app.application import add_manual, import_text
 from syllabus_app.domain import Course, confirm, revise
 from syllabus_app.simulation import SimulatedProvider
 from syllabus_app.store import StaleState, Store
@@ -141,6 +141,29 @@ def test_pending_unperformed_write_cannot_send_a_stale_confirmation(sync_state) 
     store.save_item(final, dated.revision)
     assert send(store, provider)[0].status == "success"
     assert store.mapping(item.id, target.key)["remote_id"] == old_id
+
+
+@pytest.mark.parametrize("stage", ["before", "after"])
+def test_remove_import_with_uncertain_create_never_recreates_it(sync_state, stage):
+    store, provider, course, target = sync_state
+    source = import_text(store, course, "Final exam December 15, 2026")
+    candidate = store.candidates(course.id)[0]
+    item = replace(confirm(candidate, course), revision=1)
+    store.decide_candidate(candidate, item)
+    provider.fail = ("create", 1, stage)
+    assert send(store, provider)[0].status == "retry"
+    mapping = store.mapping(item.id, target.key)
+    assert mapping["pending"]
+    store.remove_source(store.preview_source_removal(source.id))
+    assert store.mapping(item.id, target.key) == mapping
+    # First reconcile the interrupted write; only a new preview authorizes deletion.
+    assert preview(store, provider).operations[0].kind == "reconcile"
+    assert send(store, provider)[0].status == "success"
+    next_plan = preview(store, provider)
+    assert [op.kind for op in next_plan.operations] == (["delete"] if stage == "after" else [])
+    assert all(result.status == "success" for result in execute(store, provider, next_plan))
+    assert not provider.app_events(target) and not preview(store, provider).operations
+    assert provider.calls["create"] == 1
 
 
 def test_applied_uncertain_write_is_reconciled_but_new_draft_is_not_sent(sync_state) -> None:

@@ -15,24 +15,29 @@ if TYPE_CHECKING:
 
 def review_meetings(ui: Terminal) -> None:
     course = ui.course()
-    proposals = ui.store.meeting_proposals(course.id)
+    pending = ui.store.meeting_proposals(course.id)
+    reviewed = [p for p in ui.store.meeting_proposals(course.id, include_reviewed=True) if p not in pending]
+    proposals = pending + reviewed
     if not proposals:
-        ui.say("No pending class schedule. Import a syllabus again to detect meetings from an older workspace, or add a meeting manually.")
+        ui.say("No class times found in active syllabi. Import the correct syllabus, paste labeled lecture times, or add a meeting manually.")
         return
-    labels = [f"{ui.store.source(p.source_id).name}, version {ui.store.source(p.source_id).version}: {'dated sessions' if p.dated else 'weekly fallback'}" for p in proposals]
-    selected_source = ui.choose("Class schedule source", [*labels, "Discard a class schedule proposal"])
+    labels = [f"{ui.store.source(p.source_id).name}, version {ui.store.source(p.source_id).version}: {'dated sessions' if p.dated else 'weekly fallback'}" + (" — previously reviewed; review again" if p in reviewed else "") for p in proposals]
+    selected_source = ui.choose("Class schedule source", [*labels, *(["Discard a class schedule proposal"] if pending else [])])
     if selected_source == len(proposals):
-        unwanted = proposals[ui.choose("Choose the proposal to discard", labels)]
+        unwanted = pending[ui.choose("Choose the proposal to discard", labels[:len(pending)])]
         if ui.yes("Discard this proposal without changing saved classes or Google events"):
             ui.store.save_meetings(unwanted, (), ui.store.items(course.id), course)
         return
     proposal = proposals[selected_source]
+    previously_reviewed = proposal in reviewed
+    if previously_reviewed:
+        ui.say("This schedule was reviewed or discarded before. Review it again below; existing class dates will not be duplicated.")
     for warning in proposal.warnings:
         ui.say("Check: " + warning)
     for pattern in proposal.patterns:
         ui.say(f"Class times: {', '.join(DAY_NAMES[d] for d in pattern.weekdays)} {pattern.start or '?'}–{pattern.end or '?'}; page {pattern.evidence.page}, OCR {pattern.evidence.ocr}\n  {pattern.evidence.context}")
     ui.say("Using dated sessions; weekly dates will not be added." if proposal.dated else "No dated class schedule found; weekly meetings are proposed.")
-    ui.say("Check office hours were excluded. Holidays are not assumed from a university calendar. Existing sessions, including removed ones, are retained; use Saved work to edit/remove them.")
+    ui.say("Check office hours were excluded. Holidays are not assumed from a university calendar. Existing sessions are retained; classes from a removed syllabus can be replaced.")
     first = ui.value("Confirm semester start (inclusive YYYY-MM-DD)", date.fromisoformat)
     last = ui.value("Confirm semester end (inclusive YYYY-MM-DD)", date.fromisoformat)
     ui.say("Source exclusions (canceled classes / exam sessions): " + (", ".join(proposal.excluded) or "none"))
@@ -69,7 +74,7 @@ def review_meetings(ui: Terminal) -> None:
         if key in seen:
             continue
         seen.add(key)
-        old = [i for i in existing if i.kind == "meeting" and i.day == item.day]
+        old = [i for i in existing if i.kind == "meeting" and i.day == item.day and ui.store.blocks_meeting(i)]
         if old:
             ui.say(f"RETAIN existing class on {item.day}; proposed {item.start}–{item.end} was not added. Review saved work for corrections/cancellations.")
             for saved in old:
@@ -89,7 +94,7 @@ def review_meetings(ui: Terminal) -> None:
     while True:
         answer = ui.class_decision(len(new))
         if answer in {"y", "yes"}:
-            ui.store.save_meetings(proposal, tuple(new), existing, course)
+            ui.store.save_meetings(proposal, tuple(new), existing, course, previously_reviewed=previously_reviewed)
             ui.say("Class sessions saved. Sync is still required to send them to Google Calendar.")
             return
         if answer in {"n", "no"}:

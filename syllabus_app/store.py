@@ -1,7 +1,7 @@
 """SQLite state, optimistic revisions, and atomic import/reconciliation boundaries."""
 
 from contextlib import contextmanager
-from dataclasses import replace
+from dataclasses import dataclass, replace
 import json
 from pathlib import Path
 import sqlite3
@@ -14,6 +14,15 @@ class StaleState(ValueError):
     """The saved state changed after a preview; read and review it again."""
 
 
+@dataclass(frozen=True)
+class SourceRemoval:
+    source: Source
+    candidates: tuple[WorkItem, ...]
+    meeting_state: tuple[str, int] | None
+    remove: tuple[WorkItem, ...]
+    keep: tuple[WorkItem, ...]
+
+
 class Store:
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -21,7 +30,7 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys = ON")
         version = self.db.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (0, 1, 2):
+        if version not in (0, 1, 2, 3):
             self.db.close()
             raise ValueError(f"Database schema {version} is newer than this application supports")
         self.db.executescript("""
@@ -50,7 +59,10 @@ class Store:
                 source_id TEXT PRIMARY KEY REFERENCES sources(id), data TEXT NOT NULL,
                 reviewed INTEGER NOT NULL DEFAULT 0
             );
-            PRAGMA user_version = 2;
+            CREATE TABLE IF NOT EXISTS removed_sources (
+                source_id TEXT PRIMARY KEY REFERENCES sources(id)
+            );
+            PRAGMA user_version = 3;
             COMMIT;
         """)
 
@@ -141,12 +153,65 @@ class Store:
         row = self.db.execute("SELECT id FROM sources WHERE course_id=? AND digest=?", (course_id, digest)).fetchone()
         return self.source(row[0]) if row else None
 
+    def imported_sources(self, course_id: str) -> list[Source]:
+        rows = self.db.execute("SELECT data FROM sources WHERE course_id=? ORDER BY version", (course_id,))
+        return [source for row in rows if (source := Source.from_data(json.loads(row[0]))).page_ocr
+                and not self.source_removed(source.id)]
+
+    def source_removed(self, source_id: str) -> bool:
+        return self.db.execute("SELECT 1 FROM removed_sources WHERE source_id=?", (source_id,)).fetchone() is not None
+
+    def require_active_source(self, source_id: str) -> None:
+        if self.source_removed(source_id):
+            raise StaleState("This syllabus was removed from this course. Its suggestions stay dismissed. Restore saved items through Removed work, or import into the correct course.")
+
+    @staticmethod
+    def original_sources(item: WorkItem) -> set[str]:
+        # Corrections have no page. The first evidence also covers manual entries.
+        return {e.source_id for index, e in enumerate(item.evidence) if index == 0 or e.page is not None}
+
+    def blocks_meeting(self, item: WorkItem) -> bool:
+        roots = self.original_sources(item)
+        return item.review_status != "removed" or not roots or any(not self.source_removed(s) for s in roots)
+
+    def preview_source_removal(self, source_id: str) -> SourceRemoval:
+        self.require_active_source(source_id)
+        source = self.source(source_id)
+        if not source.page_ocr:
+            raise ValueError("Choose an imported syllabus or announcement")
+        candidates = tuple(item for item in self.candidates(source.course_id)
+                           if any(e.source_id == source.id for e in item.evidence))
+        row = self.db.execute("SELECT data,reviewed FROM meeting_proposals WHERE source_id=?", (source_id,)).fetchone()
+        remove, keep = [], []
+        for item in self.items(source.course_id):
+            if item.review_status == "removed" or not any(e.source_id == source_id for e in item.evidence):
+                continue
+            other_sources = self.original_sources(item) - {source_id}
+            shared = any(not self.source_removed(s) for s in other_sources)
+            (keep if shared else remove).append(item)
+        return SourceRemoval(source, candidates, (row[0], row[1]) if row else None, tuple(remove), tuple(keep))
+
+    def remove_source(self, plan: SourceRemoval) -> None:
+        """Dismiss one import atomically; keep identities/mappings for approved Sync."""
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            if self.preview_source_removal(plan.source.id) != plan:
+                raise StaleState("Syllabus or work changed; preview removal again")
+            self.db.execute("INSERT INTO removed_sources VALUES (?)", (plan.source.id,))
+            self.db.execute("UPDATE candidates SET decision='discarded' WHERE source_id=? AND decision='pending'", (plan.source.id,))
+            self.db.execute("UPDATE meeting_proposals SET reviewed=1 WHERE source_id=?", (plan.source.id,))
+            for item in plan.remove:
+                self._write_item(revise(item, review_status="removed"), item.revision)
+            for item in plan.keep:
+                self._write_item(revise(item), item.revision)
+
     def import_candidates(self, source: Source, items: tuple[WorkItem, ...], meetings: MeetingProposal | None = None) -> Source:
         """Source and inbox are one transaction, including duplicate detection."""
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             existing = self.find_source(source.course_id, source.digest)
             if existing:
+                self.require_active_source(existing.id)
                 if meetings and existing.id == meetings.source_id:
                     self._insert_meetings(meetings)
                 return existing
@@ -166,26 +231,27 @@ class Store:
         self.db.execute("INSERT OR IGNORE INTO meeting_proposals(source_id,data,reviewed) VALUES (?,?,?)",
                         (proposal.source_id, encode(proposal), int(not proposal.patterns and not proposal.dated)))
 
-    def meeting_proposals(self, course_id: str) -> list[MeetingProposal]:
-        rows = self.db.execute("SELECT m.data FROM meeting_proposals m JOIN sources s ON s.id=m.source_id WHERE s.course_id=? AND m.reviewed=0 ORDER BY s.version", (course_id,))
-        return [MeetingProposal.from_data(json.loads(row[0])) for row in rows]
+    def meeting_proposals(self, course_id: str, *, include_reviewed: bool = False) -> list[MeetingProposal]:
+        rows = self.db.execute("SELECT m.data FROM meeting_proposals m JOIN sources s ON s.id=m.source_id WHERE s.course_id=? AND (m.reviewed=0 OR ?) AND NOT EXISTS (SELECT 1 FROM removed_sources r WHERE r.source_id=s.id) ORDER BY s.version", (course_id, include_reviewed))
+        return [p for row in rows if (p := MeetingProposal.from_data(json.loads(row[0]))).patterns or p.dated]
 
     def meeting_scan_complete(self, source_id: str) -> bool:
         return self.db.execute("SELECT 1 FROM meeting_proposals WHERE source_id=?", (source_id,)).fetchone() is not None
 
-    def save_meetings(self, proposal: MeetingProposal, items: tuple[WorkItem, ...], expected_items: list[WorkItem], course: Course) -> None:
+    def save_meetings(self, proposal: MeetingProposal, items: tuple[WorkItem, ...], expected_items: list[WorkItem], course: Course, *, previously_reviewed: bool = False) -> None:
         """Save exactly the reviewed new sessions, or roll back the entire batch."""
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
+            self.require_active_source(proposal.source_id)
             row = self.db.execute("SELECT data,reviewed FROM meeting_proposals WHERE source_id=?", (proposal.source_id,)).fetchone()
-            if row is None or row[1] or row[0] != encode(proposal):
+            if row is None or bool(row[1]) != previously_reviewed or row[0] != encode(proposal):
                 raise StaleState("Meeting proposal already reviewed or changed")
             if self.items(proposal.course_id) != expected_items or self.course(course.id) != course:
                 raise StaleState("Course or work changed; preview meetings again")
             for item in items:
                 if item.course_id != course.id or item.kind != "meeting" or item.review_status != "confirmed":
                     raise ValueError("Save only confirmed class sessions for this course")
-                if any(old.kind == "meeting" and old.day == item.day for old in expected_items):
+                if any(old.kind == "meeting" and old.day == item.day and self.blocks_meeting(old) for old in expected_items):
                     raise StaleState("A class session already exists on this date; review it instead")
                 self._write_item(item, None)
             self.db.execute("UPDATE meeting_proposals SET reviewed=1 WHERE source_id=?", (proposal.source_id,))

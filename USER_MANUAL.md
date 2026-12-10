@@ -4,7 +4,7 @@ Import coursework, review it, then send approved deadlines and classes to Google
 Calendar. A course can start without a syllabus or known dates.
 
 [Install](#install-and-open) · [Run](#run-after-installation) · [Add work](#create-a-course-and-add-work) ·
-[Classes](#review-class-meetings) · [Google](#connect-google-calendar) ·
+[Classes](#review-class-meetings) · [Remove syllabus](#remove-a-wrong-syllabus) · [Google](#connect-google-calendar) ·
 [Sync](#send-update-and-remove-events) · [Help](#troubleshooting)
 
 ## Install and open
@@ -86,7 +86,8 @@ missing work manually. Zero proposals does not mean zero coursework.
 
 ## Review class meetings
 
-Open **Class meetings** and select the source. Dated class schedules
+Open **Class meetings** and select the source. Previously reviewed or discarded
+schedules remain available as **previously reviewed; review again**. Dated class schedules
 take priority; labeled weekly class times are the fallback. Check that office
 hours were excluded. **R = Thursday; TR or T TR = Tuesday/Thursday.**
 
@@ -103,6 +104,18 @@ Use **Discard a class schedule proposal** for a false detection. Correct or remo
 saved sessions individually. Alternate-week and weekday-range wording needs
 manual correction; exclude skipped dates or add sessions manually. Past classes
 are not overdue deadlines.
+
+## Remove a wrong syllabus
+
+1. Check the selected course, then open **Syllabi / remove imports**.
+2. Select the wrong file and **Remove this syllabus and its work**.
+3. Review the suggestions and saved items listed, then approve. Work shared with
+   another source stays as a draft for you to check; other courses are unaffected.
+4. If you sent those items to Google, approve their deletion in **Sync changes**.
+   Repeat for each calendar you used. Then review the correct syllabus in **Class meetings**.
+
+Removed work leaves the active list; its history remains under **My work > Removed work**.
+The identical file will not repopulate dismissed suggestions when imported again.
 
 ## Organize and confirm
 
@@ -146,7 +159,7 @@ should produce no writes.
 
 - **Update:** edit the saved item, **Save and confirm**, then Sync.
 - **Delete:** in My work, choose **Remove this item**, approve locally, then approve deletion in Sync.
-- **Restore:** select the removed item in My work, approve restoring it as a draft, then confirm and Sync.
+- **Restore:** open **My work > Removed work**, select the item, restore as a draft, then confirm and Sync.
 - **Retry:** run Sync again. For a remote conflict, inspect **Review remote conflict**
   before allowing a local overwrite; it does not import Google's edits.
 
@@ -209,6 +222,8 @@ duplicate repeated imports. Prefer direct Sync for managed updates.
 | Credentials path rejected | Include the `.json` filename or use Browse; a folder alone is not a client file |
 | PDF unreadable / OCR fails | Try another copy or text/manual entry; distinguish failure from zero proposals |
 | Missing or wrong proposals | Compare with the source; correct, add manually or paste later information |
+| Class times disappeared after review/discard | Open Class meetings and select the previously reviewed source |
+| Wrong syllabus still suggests exams | Use Syllabi / remove imports; deleting saved items alone does not discard pending suggestions |
 | Google denies access | Check the Desktop JSON, invited account, both permissions and school/admin restrictions |
 | Sync does nothing | Check resolved dates, confirmation and selected target; unchanged work needs no write |
 | Sync conflicts | Review the remote event before authorizing overwrite |
@@ -247,6 +262,7 @@ approve, or `/back` to cancel. Pasted text ends with `.` on a line by itself.
 Plain menu equivalents: **Import / Add work** imports/pastes/adds manually;
 **Review / Organize / Needs dates** reviews proposals, edits and confirms work;
 **Connections**, **Sync** and **Export ICS** perform the corresponding home actions.
+Use **Courses > Syllabi / remove imports** to remove a wrong source.
 Plain manual entry stays a draft: reopen it under **Review > Saved work** and
 **Confirm date and representation** before Sync.
 
@@ -269,7 +285,8 @@ Identical imports preserve edits without new proposals. Changed sources need
 review and never delete missing work. Class dates with existing sessions,
 including removed ones, are marked **RETAIN**. Correct these in My work;
 add a legitimate second same-day session manually with kind `meeting` and both
-start/end times. Reimport an older source once after upgrading from a version
+start/end times. Classes belonging only to a removed syllabus do not block its
+replacement. Reimport an older source once after upgrading from a version
 without class extraction.
 
 </details>
