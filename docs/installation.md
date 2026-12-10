@@ -1,13 +1,21 @@
 # Install on Windows or macOS
 
-Targets: Windows 11 x64 and macOS 15+ on native Apple Silicon/Intel.
-Python 3.9+ starts setup; the installer supplies the app's Python 3.13.
+## Prerequisites
+
+This is the one place that states what you need before setup; other pages link here.
+
+- **Computer:** Windows 11 x64, or macOS 15+ on native Apple Silicon or Intel.
+- **Python 3.9 or newer** to start setup. The installer then supplies the app's own
+  Python 3.13, so you do not install that yourself. Check with `py --version`
+  (Windows) or `python3 --version` (Mac); if it is missing, install
+  [Python](https://www.python.org/downloads/).
+- **Internet access, a few minutes and about 2 GB of free disk space** while setup runs.
+- **Intel Macs only:** the [extra build tools](#additional-intel-mac-prerequisites) below.
 
 ## Automatic setup (recommended)
 
 1. Download/extract the [repository ZIP](https://github.com/Khvrram/ec602-finalProject/archive/refs/heads/main.zip) or clone it.
-2. Install [Python](https://www.python.org/downloads/) if `py --version` (Windows)
-   or `python3 --version` (Mac) is unavailable. Intel Macs also need the tools below.
+2. Meet the [prerequisites](#prerequisites) above.
 3. From the project folder, run:
 
    ```text
@@ -60,10 +68,10 @@ Setup stops with a message naming the failed step and likely causes. Common fixe
 | Windows: "Python was not found; run without arguments to install from the Microsoft Store" | That is a Store shortcut, not Python. Install Python from [python.org](https://www.python.org/downloads/), then use `py setup_app.py`. Optionally turn off **python.exe** under Settings > Apps > Advanced app settings > App execution aliases. |
 | `py` is not recognized | `py` is the Python launcher that python.org's installer adds. Reinstall Python with "py launcher" ticked, or use `python setup_app.py` if `python --version` works. |
 | macOS: `python3` asks to install developer tools | Accept the prompt (Apple's Command Line Tools), wait for it to finish, then rerun. |
-| Download fails or times out, or a proxy/campus network blocks `pypi.org` or `github.com` | Setup downloads packages and, if Python 3.13 is missing, Python itself. Try another network, set `HTTPS_PROXY` for your proxy, or install [Python 3.13](https://www.python.org/downloads/) first so nothing large is fetched from GitHub. |
+| Download fails or times out, or a proxy/campus network blocks `pypi.org`, `files.pythonhosted.org` or `github.com` | Setup downloads packages and, if Python 3.13 is missing, Python itself (from GitHub). The failure is printed as "Setup stopped: ... failed (exit code N)" followed by a list of common causes. Try another network or VPN setting, set `HTTPS_PROXY` for your proxy, or install [Python 3.13](https://www.python.org/downloads/) first so nothing large is fetched from GitHub. |
 | Windows SmartScreen or antivirus blocks `python.exe` or `uv.exe` | Choose **More info > Run anyway** or allow the project folder in your antivirus, then rerun. |
 | Failure at "preparing the setup environment", or a very long folder path | Windows installs fail past roughly 130 characters of folder path. Move the project to a short folder such as `C:\syllabus` and rerun. |
-| Disk full | The app needs about 2 GB free (OCR models and libraries are large). |
+| Disk full | Free about 2 GB (OCR models and libraries are large). |
 | Half-finished setup | Rerun the same command; an incomplete `.setup-venv` folder is rebuilt automatically. |
 
 Rerunning setup is safe and keeps saved coursework. Report anything else with the

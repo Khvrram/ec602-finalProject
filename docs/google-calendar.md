@@ -58,8 +58,9 @@ restrictions may need owner support.
 
 While the app is in **Testing**, Google shows a warning that is expected:
 
-1. The browser opens Google's sign-in. Choose your account (it must be a listed test
-   user; otherwise Google says the app is "not verified" or "access blocked").
+1. The browser opens Google's sign-in. Choose your account. It must be a listed test
+   user; otherwise Google stops with "Access blocked: ... has not completed the Google
+   verification process" and "Error 403: access_denied". Ask the owner to add you.
 2. **Google hasn't verified this app.** Choose **Continue** (some versions say
    **Advanced**, then **Go to _app name_ (unsafe)**). The app is your own project,
    so this is normal.
@@ -93,18 +94,15 @@ Google handles delivery with Python closed; the test must observe an actual noti
 
 ## Reference
 
-<details>
-<summary>Authorization and disconnect behavior</summary>
+### Where your login is stored
 
-Refresh tokens stay in Windows Credential Manager or macOS Keychain. Workspaces
-sharing a client share its saved login. Disconnect removes that authorization,
-not coursework, sync history or Google events/reminders. Revoke the Google-wide
-grant separately in your account's third-party connections if desired.
+Refresh tokens stay in Windows Credential Manager or macOS Keychain, never in the
+workspace folder. Workspaces sharing a client share its saved login. Disconnect removes
+that authorization, not coursework, sync history or Google events/reminders. Revoke the
+Google-wide grant separately in your account's third-party connections if desired.
 
 Switching accounts requires calendar selection again. Earlier targets retain their
-mappings and events.
-
-</details>
+mappings and events. To delete a stored login by hand, see [Uninstall](installation.md#uninstall).
 
 ### API references
 

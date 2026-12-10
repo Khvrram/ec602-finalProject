@@ -1,7 +1,9 @@
 # User manual
 
 Import coursework, review it, then send approved deadlines and classes to Google
-Calendar. A course can start without a syllabus or known dates.
+Calendar. A course can start without a syllabus or known dates. New to the app? Try the
+[first ten minutes](docs/first-session.md); it also has a [glossary](docs/first-session.md#glossary)
+for terms such as draft, Needs review, target calendar and Sync preview.
 
 [Install](#install-and-open) · [Run](#run-after-installation) · [Add work](#create-a-course-and-add-work) ·
 [Classes](#review-class-meetings) · [Remove syllabus](#remove-a-wrong-syllabus) · [Google](#connect-google-calendar) ·
@@ -11,8 +13,7 @@ Calendar. A course can start without a syllabus or known dates.
 
 1. Download the [project ZIP](https://github.com/Khvrram/ec602-finalProject/archive/refs/heads/main.zip)
    and extract it.
-2. Check the [installation prerequisites](docs/installation.md#automatic-setup-recommended):
-   Windows 11 x64 or macOS 15+, a recent Python, and extra build tools on Intel Macs.
+2. Meet the [prerequisites](docs/installation.md#prerequisites) (computer, Python, internet).
 3. Open PowerShell (Windows) or Terminal (macOS), then `cd "path to extracted folder"`.
    Use the folder containing `setup_app.py`.
 4. With internet access, run your platform's command:
@@ -68,8 +69,10 @@ After you choose an action (Remove, Save, Discard, Mark done, Select calendar...
 final confirmation has the action first and highlighted, so **Enter performs it**; the
 other choice (**Keep**, **Don't save**, ...) or Esc leaves everything unchanged, and the
 log always says what happened or that nothing was changed. The exceptions are
-questions where the safe answer is no: saving a second copy of an existing item, and
-**Sync changes** whenever the preview contains deletions (Enter then does *not* send).
+questions where the safe answer is no, so Enter does *not* do the risky thing: **Delete this course**,
+saving a second copy of an existing item, restoring a class onto a day that already has one, including
+**NOT SELECTED** app events in a calendar clear, writing an empty export file, and **Sync changes**
+whenever the preview contains deletions. Clear's typed phrase is separate (see below).
 Sync's preview is a full-height scrollable screen (↑/↓/PgUp/PgDn); the target, account and totals
 stay pinned. Google writes always require a separate Sync approval. For older terminals or
 numbered prompts, add `--plain` to your launch command.
@@ -95,17 +98,32 @@ numbered prompts, add `--plain` to your launch command.
    classes separately under **Class meetings**.
 
 Dates use `YYYY-MM-DD` (month-first `12/18/2026` also works); times use 24-hour `HH:MM`. A blank date saves undated work.
+Dates in the past are accepted: unfinished confirmed work shows as overdue, and the Sync preview notes that its
+reminder cannot fire.
 A blank start means all-day; a blank end displays a point deadline for 15 minutes
 by default. An end time must be later on the same day. All times use the shown course zone.
 
 Import sends nothing. PDFs use text or local OCR, which can take time: each scanned page is announced
-("Reading page 3 of 15 ... using OCR"), the status line shows the page, and **Esc** (Ctrl+C in plain mode)
-cancels between pages; a cancelled import saves nothing. The summary says how many pages were read (and
+(`Reading page 3 of 15 with OCR`; numbered mode prints `(scanned page, using OCR)`), the status line shows the
+page, and **Esc** (Ctrl+C in plain mode) cancels between pages; a cancelled import saves nothing. The summary says how many pages were read (and
 how many by OCR), how many suggestions have or lack a date, how many lines were skipped, and notes when
 the text does not look like English. Each suggestion shows one sentence of evidence
 (`Found "Homework 4 due Oct 7" on page 2`); hashes and the full source text are under details. Website
-PDFs contain captured pages only. Extraction can miss wrapped/relative deadlines
-or misread time zones and misleading prose; compare against the source and add
+PDFs contain captured pages only.
+
+How the app reads dates and times, so you know what to check:
+
+- A slash date such as `10/7` is ambiguous. If the source has an unambiguous one (`9/25`) and nothing contradicts it,
+  the others are read in that order, stay in Needs review, and carry the note `Month/day order inferred from 9/25 on
+  page 1`. If the source shows both orders, or neither, nothing is inferred and you must settle it.
+- A time followed by a zone (`2:00 PM PT`, `CET`, `UTC+02:00`, an IANA name) is converted to the course time zone
+  with the note `Time converted from 14:00 PT to the course time zone`. An ambiguous abbreviation (`IST`, `BST`) or
+  unknown zone keeps the time as written and warns; a zone on a class meeting line warns unless it is the course zone.
+- A missing year is proposed from the course year, with a note, and never accepted silently.
+- Lines that only illustrate (`Example:`, `e.g.`, `for instance`, `such as`) make no draft; the import summary counts
+  them as skipped lines.
+
+Extraction can still miss wrapped/relative deadlines or misread misleading prose; compare against the source and add
 missing work manually. Zero proposals does not mean zero coursework.
 [Known limits](https://github.com/Khvrram/ec602-finalProject/issues/40).
 
@@ -224,12 +242,12 @@ time zone. This can include app events from older workspaces.
 
 Check the account, calendar and event list. Type the exact
 `DELETE <calendar ID> THROUGH <date>` phrase to enable **Delete events**. Choose
-**Back / Esc** to cancel; blank Enter cannot delete anything.
+**Back** or Esc to cancel; blank Enter cannot delete anything.
 Unrelated/future events are excluded. Protected or changed events are skipped and
 reported. Deletions are verified and have no automatic undo.
 Only events this workspace sent are selected. Copies, events from another computer or
-workspace, and events with no local record are listed as **NOT SELECTED**; you must
-choose to include them. Pending Sync operations are reported before you type anything.
+workspace, and events with no local record are listed as **NOT SELECTED**; including
+them is a separate question that defaults to No. Pending Sync operations are reported before you type anything.
 No option skips the typed phrase, though the exact phrase may be piped in.
 
 Local work remains; unchanged cleared items are not resent by this workspace.
@@ -244,7 +262,7 @@ resume or cancel remaining deletions before using Sync on that target.
 | All-day work | 09:00 on the preceding day in the course time zone |
 | Class session | 15 minutes before |
 
-Use `default`, `-1` for off, or `0`–`40320` minutes. **Done cancels reminders only
+Use `default`, `-1` for off, or `0`–`40320` minutes (Google's limit). **Done cancels reminders only
 after confirmation and Sync**; until then the previous Google alarm remains active.
 
 To test delivery, set a timed item at least ten minutes ahead with reminder `1`.
@@ -261,7 +279,7 @@ optional. Overdue lists unfinished confirmed assignments, group work and exams o
 Edit from this view, then confirm and Sync changes intended for Google.
 
 **Export calendar file:** enter an output path ending in `.ics` and approve saving.
-For example, `calendar.ics` saves in the project folder. With more than one course you choose all courses or one, with event counts shown.
+For example, `calendar.ics` saves in the project folder. When more than one course has confirmed dated work you choose all courses or one, with event counts shown.
 It includes confirmed dated work with its time zone as a snapshot; importers may ignore colors/alarms or
 duplicate repeated imports. Prefer direct Sync for managed updates.
 
@@ -269,10 +287,8 @@ duplicate repeated imports. Prefer direct Sync for managed updates.
 
 | Problem | Next step |
 | --- | --- |
-| `py` / `python3` unavailable, or setup file not found | Check [prerequisites](docs/installation.md) and open the extracted folder containing `setup_app.py`. `py` is Windows' Python launcher; if only `python` works, use `python setup_app.py` |
-| Windows says "Python was not found; run without arguments to install from the Microsoft Store" | That is a Store shortcut. Install Python from python.org, then use `py`; see [installation problems](docs/installation.md#installation-problems) |
-| "Setup stopped: ... failed (exit code 1)" with a list of causes | Follow the cause that fits: network or proxy, antivirus/SmartScreen, disk space or a folder path longer than about 130 characters ([details](docs/installation.md#installation-problems)); then rerun |
-| Installation or Intel Mac build fails | Check [Intel prerequisites](docs/installation.md#additional-intel-mac-prerequisites) (Rust through rustup, not `brew install rust`), retain the error, then rerun setup |
+| `py` is not recognized, "Python was not found; run without arguments to install from the Microsoft Store", or `setup_app.py` not found | Python is missing, or only Windows' Store shortcut is installed. Fixes (including using `python` instead of `py`) are in [installation problems](docs/installation.md#installation-problems). For "not found", open the extracted folder that contains `setup_app.py` |
+| "Setup stopped: ... failed (exit code N)" followed by a list of common causes | Network, proxy or campus firewall, antivirus/SmartScreen, disk space, a long folder path or (Intel Mac) missing [build tools](docs/installation.md#additional-intel-mac-prerequisites). Match your cause in [installation problems](docs/installation.md#installation-problems), then rerun the same command; saved work is kept |
 | Interface unavailable or missing dependencies after updating | Rerun setup once; use `--launch --plain` for numbered prompts |
 | Credentials path rejected | Include the `.json` filename or use Browse; a folder alone is not a client file |
 | PDF unreadable / OCR fails | Try another copy or text/manual entry; distinguish failure from zero proposals |
@@ -281,10 +297,14 @@ duplicate repeated imports. Prefer direct Sync for managed updates.
 | Wrong syllabus still suggests exams | Use Syllabi / remove imports; deleting saved items alone does not discard pending suggestions |
 | Google denies access | Check the Desktop JSON, invited account, both permissions and school/admin restrictions |
 | Google shows "Google hasn't verified this app" | Expected while the project is in Testing: choose **Continue** (or **Advanced**, then go to the app); see [what you will see](docs/google-calendar.md#what-you-will-see) |
+| Google says "Access blocked: ... has not completed the Google verification process" (Error 403: access_denied) | Your account is not a listed test user. Ask the owner to add it ([setup](docs/google-calendar.md#what-you-will-see)) |
+| Sign-in page never opens, or "timed out" after two and a half minutes | The app prints the web address; paste it into a browser, finish consent, then return. After the timeout choose **Try again** |
 | Reconnect message about once a week | Testing-mode login tokens expire after about 7 days; sign in again ([why and how](docs/google-calendar.md#when-sign-in-stops-working)) |
-| Interface cramped or options cut off | Maximize the terminal window, or reopen with `--plain` for numbered prompts |
-| Ctrl+Enter does nothing | Some terminals never send it. Reopen with `--plain`, where a line containing only `.` ends pasted text and numbered prompts replace forms |
-| Sync does nothing | Check resolved dates, confirmation and selected target; unchanged work needs no write |
+| "Please enlarge the window: this screen needs at least 60 columns by 16 rows" | The terminal is too small. Enlarge or maximize it; nothing is lost while you resize. Or reopen with `--plain` for numbered prompts |
+| Ctrl+Enter does nothing | Some terminals never send it. Use **Ctrl+S**, or Tab to the **Import text** button and press Enter. In `--plain` mode a line containing only `.` ends pasted text |
+| Esc did not go back, or asks to press it again | Esc steps back one question and keeps your answers. On a form or paste box with typed text, the first Esc only warns "Press Esc again"; an open dropdown or a search box closes first. In `--plain` mode type `/back` |
+| Enter does nothing at a numbered menu (`--plain`) | Numbered menus have no default: type the number (the app says "Choose a number from 1 to N"). Yes/no questions show their default in brackets, and Enter accepts it |
+| Sync says "No approved changes" | Nothing needs sending: drafts, Needs dates and unchanged work are never written. Check the work is confirmed, has a date and the selected target is the one you meant |
 | Sync conflicts | Review the remote event before authorizing overwrite |
 | No notification | Check future alarm time, Sync result and client settings; retain the missed result |
 | Saved work missing | Reopen the same `--data-dir`; relative paths depend on the terminal's folder |
@@ -320,8 +340,7 @@ Add `--plain` to setup or launch. Piped input/output automatically uses this mod
 Type a menu number, then Enter; Enter accepts bracketed defaults. `/back` steps back one question in a chain
 (and from the first question to the menu that opened it); type `-` where a prompt says it leaves a field out. Confirmations after an
 action you chose default to performing it (`[yes]`); answer `y`/`yes` or `n`/`no` in any case, or
-`/back` to cancel. Sync with deletions, restoring a second class onto a day that already has one, and
-including unrecorded app events in a calendar clear default to `[no]`. Pasted text ends with `.` on a
+`/back` to cancel. The no-by-default questions listed above show `[no]`. Pasted text ends with `.` on a
 line by itself (type `..` for a pasted line that is just a dot); leading spaces are kept.
 Piped output is UTF-8, so titles with symbols print instead of crashing.
 
@@ -388,10 +407,9 @@ Quit before copying a workspace; it contains private coursework, evidence and sy
 mappings. Deleting it does not delete Google events.
 
 The diagnostic log `app.log` (with two older rotated copies) is in the same folder.
-Authorization stays in Windows Credential Manager or macOS Keychain. Workspaces
-using the same client share that login; disconnecting affects them too, but does
-not sign your browser out. A backup moved to another computer may need sign-in.
-To remove the app, its saved login (credential service `SyllabusCalendar.GoogleProof`)
-and its folders, follow [Uninstall](docs/installation.md#uninstall).
+Your Google login is kept outside the workspace, in the operating system's credential store
+([where, and what disconnecting does](docs/google-calendar.md#where-your-login-is-stored)). A backup
+moved to another computer may need sign-in. To remove the app, its saved login and its folders, follow
+[Uninstall](docs/installation.md#uninstall).
 
 </details>

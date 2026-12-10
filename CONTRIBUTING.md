@@ -13,12 +13,17 @@ uv sync --locked
 uv run --locked --no-sync python scripts/check.py
 ```
 
-The gate runs pytest (300 s limit per test), `ruff check`, `ty check`, `uv lock --check`
-and Git whitespace checks; Git steps are skipped in a ZIP download. It also works
-with a plain virtual environment: `python scripts/check.py`. After automatic setup
-the `uv` command is `.setup-venv/Scripts/uv.exe` (Windows) or `./.setup-venv/bin/uv`
-(Mac); see the [development install](docs/installation.md#development-install).
-Lint covers real defects only (unused or undefined names, syntax problems,
+**If `uv` is "not recognized"**, automatic setup installed its own copy inside the project: write
+`.setup-venv/Scripts/uv.exe` (Windows) or `./.setup-venv/bin/uv` (Mac) wherever these commands say `uv`
+(see the [development install](docs/installation.md#development-install)). After the one-time
+`sync`, the project's Python runs the gate without `uv` on `PATH`:
+`.venv/Scripts/python.exe scripts/check.py` (Windows) or `./.venv/bin/python scripts/check.py` (Mac).
+A plain virtual environment with the development tools works the same way: `python scripts/check.py`.
+
+The gate runs pytest (300 s limit per test, which includes the documentation link and anchor
+check in `tests/test_docs.py`), `ruff check`, `ty check`, `uv lock --check` (when `uv` is found) and Git
+whitespace checks; Git steps are skipped in a ZIP download. The suite takes a few minutes because it
+runs real OCR. Lint covers real defects only (unused or undefined names, syntax problems,
 bug-prone patterns); `ruff format` is not enforced yet.
 
 1. Test changed behavior and failure cases. For docs, check links, examples and accuracy.
@@ -33,7 +38,18 @@ Lead with the purpose and required steps. Use short, direct sentences. Keep
 necessary constraints beside the action; put optional background in a final
 **Reference** section or collapsed details. Explain each topic in one place and
 link to it. Keep execution history in issues/PRs. Avoid repeated feature lists,
-test-input catalogs and claims unsupported by observed results.
+test-input catalogs and claims unsupported by observed results. Do not write counts
+(tests, issues, specimens) that the repository cannot regenerate; link to the board or CI instead.
+
+Where shared facts live (link to them, do not copy them):
+
+| Fact | Home |
+| --- | --- |
+| Supported computers, Python version, internet/disk needs, Intel Mac tools | [installation prerequisites](docs/installation.md#prerequisites) |
+| Reminder defaults and limits, class semester-length limit, which prompts default to No | [manual](USER_MANUAL.md) |
+| Where the Google login is stored, token expiry, the unverified-app screen | [Google setup](docs/google-calendar.md) |
+| Terms (draft, Needs review, target calendar, Sync preview...) | [glossary](docs/first-session.md#glossary) |
+| Delivery status and what only the owner can do | [delivery checklist](docs/delivery.md) |
 
 ## Reference: packaging checks
 

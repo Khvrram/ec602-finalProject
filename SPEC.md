@@ -21,7 +21,7 @@ multiline paste and visible course/calendar status. Direct exam/special-date ent
 editing share one form. Suggested review is highlighted first; Custom / fix is second.
 After the student chooses an action, its confirmation highlights that action (Enter performs it),
 and every decline, Esc or success prints what did or did not change; only questions whose safe
-answer is no (duplicates, Sync previews that delete, a second class on the same day, unrecorded events in Clear, Clear itself) default to no. Sync approval uses a
+answer is no (deleting a course, duplicates, Sync previews that delete, a second class on the same day, unrecorded events in Clear, an empty export file, Clear itself) default to no. Sync approval uses a
 scrollable full-height preview with the target and totals pinned.
 Use numbered prompts with `--plain` or when input/output is piped. Slow operations
 keep the interface responsive; quitting waits for an active operation to finish.
@@ -80,7 +80,8 @@ work phrases ("Essay 3"); a title that is mostly noise becomes `Class (Tue)` and
 row stays in the evidence. Deadline or registrar lists, holidays and exams are not class sessions. Dates from
 uncertain OCR are not accepted unless the weekday agrees.
 
-Require inclusive semester dates (at most 371 days, suggested from dated rows), reviewed weekdays
+Require inclusive semester dates (within the length limit in the [manual](USER_MANUAL.md#review-class-meetings),
+suggested from dated rows), reviewed weekdays
 (weekly schedules only) and times, and explicit holiday/cancellation exclusions; the reminder is asked last.
 Dated rows outside the range or excluded are counted, and a class time that does not exist on one date
 (daylight-saving gap) names that date and offers to skip it without losing the other answers. Show every proposed date/time and shared
@@ -138,8 +139,8 @@ unknown. Ambiguous matches require a manual choice; they cannot be merged by def
 
 ## Calendar sync and clearing
 
-Use the app's own Desktop OAuth authorization, with refresh tokens in Windows
-Credential Manager or macOS Keychain. Support the primary or another writable calendar.
+Use the app's own Desktop OAuth authorization, with refresh tokens in the operating system's
+credential store ([details](docs/google-calendar.md#where-your-login-is-stored)). Support the primary or another writable calendar.
 Show the account and canonical calendar ID before approving changes across courses.
 Changing targets preserves earlier mappings/events; disconnect removes local
 credentials without deleting events. Expired access and read-only targets must be recoverable.
@@ -180,13 +181,9 @@ Timed events use the confirmed IANA zone. Reject daylight-saving gaps/folds and
 unclear overnight ranges. An all-day event has an exclusive next-day end. A single-time
 deadline has a disclosed display duration (default 15 minutes), not an invented deadline.
 
-| Item | Default alarm |
-| --- | --- |
-| Timed work | 24 hours before |
-| All-day work | 09:00 on the preceding course-local day |
-| Class | 15 minutes before |
-
-Allow off and per-item overrides within Google's 0–40320 minute range. Preserve
+Default alarms differ for timed work, all-day work and classes; the [manual's reminder table](USER_MANUAL.md#reminders)
+states each default and the allowed override range once. Allow off and per-item overrides within Google's
+limits. Preserve
 all-day reminder instants across target zones; reject unrepresentable offsets. Done
 suppresses managed alarms on the next approved Sync. Google must deliver notifications
 with Python closed; saved settings alone do not prove delivery.
