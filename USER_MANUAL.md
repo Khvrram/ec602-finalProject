@@ -12,7 +12,7 @@ Calendar. A course can start without a syllabus or known dates.
 1. Download the [project ZIP](https://github.com/Khvrram/ec602-finalProject/archive/refs/heads/main.zip)
    and extract it.
 2. Check the [installation prerequisites](docs/installation.md#automatic-setup-recommended):
-   Windows 11 x64 or macOS 15+, Python 3.9+, and additional build tools for Intel Macs.
+   Windows 11 x64 or macOS 15+, a recent Python, and extra build tools on Intel Macs.
 3. Open PowerShell (Windows) or Terminal (macOS), then `cd "path to extracted folder"`.
    Use the folder containing `setup_app.py`.
 4. With internet access, run your platform's command:
@@ -216,8 +216,10 @@ duplicate repeated imports. Prefer direct Sync for managed updates.
 
 | Problem | Next step |
 | --- | --- |
-| `py` / `python3` unavailable, or setup file not found | Check [prerequisites](docs/installation.md) and open the extracted folder containing `setup_app.py` |
-| Installation or Intel Mac build fails | Check [prerequisites](docs/installation.md), retain the error, then rerun setup |
+| `py` / `python3` unavailable, or setup file not found | Check [prerequisites](docs/installation.md) and open the extracted folder containing `setup_app.py`. `py` is Windows' Python launcher; if only `python` works, use `python setup_app.py` |
+| Windows says "Python was not found; run without arguments to install from the Microsoft Store" | That is a Store shortcut. Install Python from python.org, then use `py`; see [installation problems](docs/installation.md#installation-problems) |
+| "Setup stopped: ... failed (exit code 1)" with a list of causes | Follow the cause that fits: network or proxy, antivirus/SmartScreen, disk space or a folder path longer than about 130 characters ([details](docs/installation.md#installation-problems)); then rerun |
+| Installation or Intel Mac build fails | Check [Intel prerequisites](docs/installation.md#additional-intel-mac-prerequisites) (Rust through rustup, not `brew install rust`), retain the error, then rerun setup |
 | Interface unavailable or missing dependencies after updating | Rerun setup once; use `--launch --plain` for numbered prompts |
 | Credentials path rejected | Include the `.json` filename or use Browse; a folder alone is not a client file |
 | PDF unreadable / OCR fails | Try another copy or text/manual entry; distinguish failure from zero proposals |
@@ -225,6 +227,10 @@ duplicate repeated imports. Prefer direct Sync for managed updates.
 | Class times disappeared after review/discard | Open Class meetings and select the previously reviewed source |
 | Wrong syllabus still suggests exams | Use Syllabi / remove imports; deleting saved items alone does not discard pending suggestions |
 | Google denies access | Check the Desktop JSON, invited account, both permissions and school/admin restrictions |
+| Google shows "Google hasn't verified this app" | Expected while the project is in Testing: choose **Continue** (or **Advanced**, then go to the app); see [what you will see](docs/google-calendar.md#what-you-will-see) |
+| Reconnect message about once a week | Testing-mode login tokens expire after about 7 days; sign in again ([why and how](docs/google-calendar.md#when-sign-in-stops-working)) |
+| Interface cramped or options cut off | Maximize the terminal window, or reopen with `--plain` for numbered prompts |
+| Ctrl+Enter does nothing | Some terminals never send it. Reopen with `--plain`, where a line containing only `.` ends pasted text and numbered prompts replace forms |
 | Sync does nothing | Check resolved dates, confirmation and selected target; unchanged work needs no write |
 | Sync conflicts | Review the remote event before authorizing overwrite |
 | No notification | Check future alarm time, Sync result and client settings; retain the missed result |
@@ -321,5 +327,7 @@ mappings. Deleting it does not delete Google events.
 Authorization stays in Windows Credential Manager or macOS Keychain. Workspaces
 using the same client share that login; disconnecting affects them too, but does
 not sign your browser out. A backup moved to another computer may need sign-in.
+To remove the app, its saved login (credential service `SyllabusCalendar.GoogleProof`)
+and its folders, follow [Uninstall](docs/installation.md#uninstall).
 
 </details>

@@ -24,3 +24,6 @@ token*.json
 .credentials/
 *.sqlite3
 *.sqlite3-*
+*.ics
+.coverage
+htmlcov/

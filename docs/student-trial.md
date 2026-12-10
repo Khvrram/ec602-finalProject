@@ -13,6 +13,7 @@ Start with the [Mac](trial-macos.md) or [Windows](trial-windows.md) guide. Retur
 1. **Setup:** create `TRIAL 101` with the intended year and your IANA time zone.
    If the wizard created it, select it rather than making another.
 2. **Import/review:** import `examples/student-trial.txt` and keep all three proposals.
+   Its dates are fixed in December 2026; if they have passed, edit them to future dates first.
    In **My work / edit dates > Alpha > Custom / fix**, set Alpha at least ten minutes
    ahead, leave End blank, check Important, add tag `trial`, leave Done unchecked,
    set reminder `1`, then **Save and confirm**. Keep Final exam a draft and Project outline undated.

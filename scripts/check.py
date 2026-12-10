@@ -1,20 +1,48 @@
-"""Run the same review gates locally and in CI; stop at the first failure."""
+"""Run the same review gates locally and in CI; stop at the first failure.
 
+Tools run through this interpreter (``python -m ...``), so a plain virtual
+environment, ``uv run`` and CI all find them without PATH changes. Git steps are
+skipped when the folder is not a checkout (for example a downloaded ZIP).
+"""
+
+import os
+from pathlib import Path
+import shutil
 import subprocess
 import sys
-from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def main() -> int:
+def find_uv(root: Path = ROOT) -> str | None:
+    """Prefer uv on PATH, then the copy automatic setup installs in the project."""
+    found = shutil.which("uv")
+    if found:
+        return found
+    local = root / ".setup-venv" / ("Scripts/uv.exe" if os.name == "nt" else "bin/uv")
+    return str(local) if local.is_file() else None
+
+
+def build_commands(root: Path = ROOT, uv: str | None = None) -> list[list[str]]:
     commands = [
         [sys.executable, "-m", "pytest", "-q"],
-        ["ty", "check"],
-        ["git", "diff", "--check", "HEAD"],
-        ["git", "show", "--format=", "--check", "HEAD"],
+        [sys.executable, "-m", "ruff", "check"],
+        [sys.executable, "-m", "ty", "check", "--python", sys.prefix],
     ]
-    for command in commands:
+    if uv:
+        commands.append([uv, "lock", "--check"])
+    if (root / ".git").exists() and shutil.which("git"):
+        commands += [
+            ["git", "diff", "--check", "HEAD"],
+            ["git", "show", "--format=", "--check", "HEAD"],
+        ]
+    else:
+        print("Skipping Git whitespace checks: this folder is not a Git checkout.", flush=True)
+    return commands
+
+
+def main() -> int:
+    for command in build_commands(ROOT, find_uv()):
         print("Checking: " + " ".join(command), flush=True)
         try:
             result = subprocess.run(command, cwd=ROOT, check=False)

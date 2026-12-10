@@ -4,7 +4,7 @@ Use Windows 11 x64. This supplies outside-student feedback; native Mac acceptanc
 remains separate.
 
 Ask Khurram for a reviewed revision, Google test-user invitation and
-`google-desktop-windows.json`. Record the revision; install Python 3.9+ if needed.
+`google-desktop-windows.json`. Record the revision; install Python if needed ([installation](installation.md)).
 
 From PowerShell in the project folder:
 
@@ -26,10 +26,11 @@ attempts. Remove trial events through reviewed Sync before discarding the worksp
 
 ## Reference: technical checks
 
-If requested, run these account-free checks. Git checks need a checkout; report
-ZIP limitations.
+If requested, run these account-free checks. The gate skips its Git steps in a ZIP
+download. `uv sync --locked` first adds the test tools that automatic setup leaves out.
 
 ```powershell
+.setup-venv/Scripts/uv.exe sync --locked
 .setup-venv/Scripts/uv.exe run --locked --no-sync python scripts/check.py
 .setup-venv/Scripts/uv.exe run --locked --no-sync python scripts/verify_install.py
 ```

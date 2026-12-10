@@ -24,7 +24,7 @@ and actual code explained. Video and submission are still pending; use the
 | 2:25–3:15 | Approve two Google creates; show dates, colors, tags and alarms. Repeat Sync: no changes. |
 | 3:15–3:50 | Show Python closed and the actual reminder with observed time; label the elapsed-time cut. |
 | 3:50–4:35 | Reopen, show Weekly review/Needs dates, mark Alpha Done, confirm/Sync and show its alarm removed. |
-| 4:35–5:05 | Run `uv run --locked --no-sync python scripts/check.py`; show actual results. |
+| 4:35–5:05 | Run `scripts/check.py` ([how](../CONTRIBUTING.md#check-and-commit)); show actual results. |
 | 5:05–5:50 | Explain `eligible()`/`reminders()` in [domain.py](../syllabus_app/domain.py) and `test_only_confirmed_resolved_work_creates_or_updates` in [the sync tests](../tests/test_sync_workflow.py). State contributions, Codex assistance and remaining limits. |
 
 ## Finish
@@ -44,6 +44,8 @@ uv run --locked --no-sync python scripts/rehearse_demo.py --output output/demo-r
 
 Choose a new output folder each time. This uses simulation and cannot prove live
 Google/reminder delivery. After auto setup, use the [local uv path](installation.md#development-install).
+Each menu choice is selected by its label, so a renamed or removed menu entry fails
+with a message listing the entries the menu offered.
 
 Code path: [reading/OCR](../syllabus_app/sources.py) →
 [extraction](../syllabus_app/extraction.py) → [domain](../syllabus_app/domain.py) →

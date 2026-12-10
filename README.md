@@ -17,16 +17,25 @@ python3 setup_app.py
 ```
 
 Requires Python 3.9+ to start; setup installs the app's Python 3.13 and dependencies.
-Targets: Windows 11 x64 and macOS 15+.
-[Intel Macs need build tools](docs/installation.md#additional-intel-mac-prerequisites).
+Targets: Windows 11 x64 and macOS 15+. Setup needs internet access and a few minutes.
+[Intel Macs need extra build tools](docs/installation.md#additional-intel-mac-prerequisites);
+[installation problems](docs/installation.md#installation-problems) and
+[uninstalling](docs/installation.md#uninstall) are covered there.
 To reopen saved work, follow [Run after installation](USER_MANUAL.md#run-after-installation).
+
+To use real Google Calendar, **each user needs a Google Cloud Desktop client** (a
+JSON file): create your own, or get one from the owner if you are an invited tester.
+[Google setup](docs/google-calendar.md) lists the steps and the unverified-app
+warning you will see. You can skip Google during setup and
+[practice with a simulated calendar](USER_MANUAL.md#practice-without-google) first.
 
 1. Follow Google/course setup; Google can be connected later.
 2. **Add exam or special date** opens one form. **Import a syllabus** accepts PDF/text.
 3. Review imported work under **Review suggested work** or **Class meetings**.
 4. **Sync changes:** check the destination and approve. Your primary calendar works.
 
-Use arrows and Enter to choose, Tab to move fields, and Esc to go back.
+Use arrows and Enter to choose, Tab to move fields, and Esc to go back. New to it?
+Try the [first ten minutes](docs/first-session.md) walkthrough, which also defines the terms.
 
 **[User manual](USER_MANUAL.md)** · [Installation](docs/installation.md) · [Google setup](docs/google-calendar.md)
 

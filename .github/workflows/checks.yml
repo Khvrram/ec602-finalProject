@@ -30,9 +30,9 @@ jobs:
           - os: macos-15-intel
             python: "3.13"
     steps:
+      # On pull requests the default ref is the merge result with the target branch,
+      # so a green run means the change works once merged.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.12.10"
@@ -58,9 +58,20 @@ jobs:
           echo "OPENSSL_DIR=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
       - name: Install the locked project and development tools
         run: uv sync --locked
-      - name: Run the shared checks
+      - name: Run the shared checks (tests, lint, types, lock file, whitespace)
         run: uv run --locked --no-sync python scripts/check.py
+      - name: Round-trip a secret through the native credential store
+        env:
+          SYLLABUS_REAL_KEYRING: "1"
+        run: uv run --locked --no-sync python -m pytest tests/test_native_keyring.py -q
       - name: Verify a clean package install and real OCR
         run: uv run --locked --no-sync python scripts/verify_install.py
       - name: Verify automatic installation and guided setup
         run: uv run --locked --no-sync python scripts/verify_setup.py
+      - name: Verify setup started from Python 3.9
+        # The README promises "Python 3.9+ to start"; the matrix otherwise starts from 3.13/3.14.
+        if: matrix.python == '3.14' || matrix.os == 'macos-15'
+        shell: bash
+        run: |
+          uv python install 3.9
+          SETUP_BOOTSTRAP_PYTHON="$(uv python find --no-project 3.9)" uv run --locked --no-sync python scripts/verify_setup.py

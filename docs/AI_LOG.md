@@ -16,11 +16,15 @@ The application itself does not use an LLM.
 | Synthetic PDF exposed another omission | Fixed class days lost at a section boundary; other parsing limits remain in [#40](https://github.com/Khvrram/ec602-finalProject/issues/40) |
 | Numbered prompts made exams difficult to add/edit | Added an interactive interface, shared work form and suggested merges in [#47](https://github.com/Khvrram/ec602-finalProject/issues/47); exercised keyboard/mouse workflows in simulation |
 | Deleted work left import suggestions visible; reviewed lectures disappeared | Added source removal and class-schedule recovery in [#50](https://github.com/Khvrram/ec602-finalProject/issues/50); validated local persistence and simulated cleanup |
+| Dec 10 audit by Claude Code agents: 76 issues ([#52](https://github.com/Khvrram/ec602-finalProject/issues/52)–[#127](https://github.com/Khvrram/ec602-finalProject/issues/127)) from code review, real and adversarial PDF extraction runs, live Google Calendar tests on a test calendar and TUI/plain action matrices. It found defects earlier Codex-assisted work and its tests missed, including silent no-op confirmations, lost deadlines and an unreproducible report | Fixes land as focused pull requests, each with a regression test and a run of the affected path; the author's review of them is pending. Report claims were reworded to what the repository reproduces ([#114](https://github.com/Khvrram/ec602-finalProject/issues/114)) |
+| Overstated claims: author-written labels called "independently reviewed"; stress totals no repository file reproduces | Reworded in the report and fixture README; local-run numbers are labelled as such |
 
 Changes receive tests, type checks, relevant workflow checks and a second diff review
 before commit; exact-head CI gates merging. Codex review and simulation are not
-human trials. A proposed dependency downgrade was rejected in favor of the Intel
-build. Native Mac and outside-student evidence remain pending.
+human trials. Pinning `cryptography` to an older release to avoid the Intel source
+build was rejected (known advisories); CI reuses the runner's build tools instead,
+and setup documents rustup for Rust. Native Mac and outside-student evidence remain
+pending.
 
 ## Reference
 

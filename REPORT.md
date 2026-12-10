@@ -2,8 +2,10 @@
 
 **Khurram Valiyev · EC602 · December 10, 2026**
 
-**Working report. Video: pending recording and access check.** Native Mac and
-outside-student acceptance remain open; see the [delivery checklist](docs/delivery.md).
+**Demo video:** not yet recorded; its link will be added here
+([#82](https://github.com/Khvrram/ec602-finalProject/issues/82)). Native Mac and
+outside-student acceptance have not been performed; see the
+[delivery record](docs/delivery.md#final-delivery-record).
 
 ## Problem and delivered behavior
 
@@ -32,10 +34,9 @@ events, verifies deletion and keeps local work. ICS provides a secondary snapsho
 
 Desktop OAuth stores refresh tokens in Windows Credential Manager or macOS Keychain.
 Students select a writable calendar, confirm dated work and approve a Sync preview.
-Edits require renewed confirmation. Default reminders are 24 hours before timed work,
-09:00 on the day before all-day work, and 15 minutes before class. Done removes alarms
-on the next approved Sync. Google handles delivery after Python exits, subject to
-Calendar client settings.
+Edits require renewed confirmation. Done removes alarms on the next approved Sync
+([reminder rules](USER_MANUAL.md#reminders)). Google handles delivery after Python
+exits, subject to Calendar client settings.
 
 ## Two design decisions
 
@@ -60,25 +61,41 @@ reproducible without touching real calendars.
 
 ## Validation and limits
 
-Independently reviewed [source labels](tests/fixtures/README.md) cover two courses
-across three local PDFs. OCR website snapshots retain two exams through reviewed
-merging; the text syllabus retains undated homework, presentation and report work.
-Original files stay outside Git. Synthetic tests cover dates, source changes,
-restarts, DST, review cancellation, lost replies, partial batches and remote conflicts.
+Synthetic tests, run by `scripts/check.py` and CI, cover dates, source changes,
+restarts, DST, review cancellation, lost replies, partial batches, remote conflicts,
+the HTTP layer against a fake session, native credential-store selection and real OCR
+of a generated image-only PDF. Source labels for two courses across three private
+PDFs ([reference inputs](tests/fixtures/README.md)) were written by the author and
+reviewed with Codex; that is not independent review. The PDFs stay outside Git, so
+that check cannot be rerun from a clone.
 
-The [PDF stress test](https://github.com/Khvrram/ec602-finalProject/issues/39) used
-222 specimens and six invalid-file companions. One class-weekday omission was
-reproduced and fixed. The unchanged corpus then passed 183 predefined behavior
-checks, six invalid-file checks and 22 terminal journeys in simulation. Its 39
-exploratory cases were evaluated separately. Wrapped/relative deadlines, explicit
-time-zone wording, alternate-week schedules and misleading prose still need work
-in [#40](https://github.com/Khvrram/ec602-finalProject/issues/40); passing the selected
+An earlier local [PDF stress test](https://github.com/Khvrram/ec602-finalProject/issues/39)
+used 222 specimens and six invalid-file companions. One class-weekday omission was
+fixed; the corpus then passed 183 predefined behavior checks, six invalid-file checks
+and 22 terminal journeys in simulation. The corpus, manifest and harness were not
+committed, so these figures come from that local run and cannot be regenerated from
+the repository. Wrapped/relative deadlines, explicit time-zone wording, alternate-week
+schedules and misleading prose still need work in
+[#40](https://github.com/Khvrram/ec602-finalProject/issues/40); passing selected
 checks does not imply every syllabus is supported.
 
+**December 10 audit.** A code review, extraction runs on the real PDFs and on a
+large adversarial synthetic PDF, live Google Calendar tests on a dedicated test
+calendar, and action matrices through both the interactive and numbered interfaces
+filed 76 issues ([#52](https://github.com/Khvrram/ec602-finalProject/issues/52)–[#127](https://github.com/Khvrram/ec602-finalProject/issues/127)).
+They include extraction that loses or misreads deadlines, confirmation prompts whose
+Enter default silently discarded the action, sync and cleanup edge cases, small-terminal
+layout, red CI on the Intel Mac job, and documentation gaps. Fixes are landing as
+focused pull requests, each with a regression test and a run of the affected path;
+an issue stays open until its pull request merges, so the issue tracker, not this
+report, shows what remains. The audit's PDFs and live runs are likewise not in the repository.
+
 [CI](https://github.com/Khvrram/ec602-finalProject/actions/workflows/checks.yml)
-checks Windows Python 3.13/3.14 and macOS 15 ARM/Intel Python 3.13. The reviewed
-parser fix passed 214 tests, type checks, non-editable installation/OCR and automatic
-setup. Mac CI does not establish native OAuth, Keychain or notification acceptance.
+checks Windows Python 3.13/3.14 and macOS 15 ARM/Intel Python 3.13 on the result of
+merging each pull request with `main`: tests, lint, type checks, lock-file check, a
+non-editable install with real OCR, automatic setup, setup started from Python 3.9
+and a native credential-store round trip. Mac CI does not establish native OAuth,
+Keychain login with a real account or notification acceptance.
 
 A Windows production trial sent three controlled events to the primary calendar.
 A lost create reply was recovered after restart with the same event ID; repeated
@@ -94,17 +111,23 @@ retains the observations and limits.
 Khurram Valiyev is the sole member, with instructor approval. He supplied documents
 and edge cases, chose the Python/terminal/Google/platform scope, specified features,
 completed consent and reported notification observations. Code, documentation, tests,
-debugging and GitHub tracking were Codex-assisted. Codex's second review passes are
-not independent human reviews; the application itself does not call an LLM.
+debugging and GitHub tracking were Codex-assisted. The December 10 audit and its
+fix pull requests were produced by Claude Code agents under the author's authorization; the author's
+own review of those changes is pending. Second review passes by an AI are not
+independent human reviews; the application itself does not call an LLM.
 
-A concrete AI mistake was configuring the type checker with `include = ["."]`.
-It reported success while warning that it found no Python files. Inspection caught
-this; `**/*.py` and a deliberate nested type error verified discovery. Generated
-changes were checked with tests, type checks, source comparisons, installation probes
-and manual journeys. A dependency downgrade was rejected in favor of the documented
-Intel build. The [AI-use log](docs/AI_LOG.md) links further corrections.
+Two concrete AI mistakes. First, the type checker was configured with
+`include = ["."]`; it reported success while warning that it found no Python
+files. Inspection caught this; `**/*.py` and a deliberate nested type error verified
+discovery. Second, earlier text called author-written source labels "independently
+reviewed" and quoted stress-test totals that no file in the repository could
+reproduce; the audit caught both and this report now states what is and is not
+reproducible. Generated changes are checked with tests, type checks, source comparisons,
+installation probes and manual journeys. For the Intel Mac CI hang, pinning
+`cryptography` to an older release with Intel wheels was rejected because that release
+has known security advisories; the job instead reuses the runner's preinstalled
+build tools. The [AI-use log](docs/AI_LOG.md) links further corrections.
 
 The outside student is not yet identified; no feedback is claimed. Native Mac
-login/reminder observations, blocking parser fixes, final recording and submission
-remain pending. Replace this report's pending outcomes with actual results, add the
-accessible video link, and verify the required 2–3 page layout before submission.
+login/reminder observations, the final recording and the submission have not been
+done; [#82](https://github.com/Khvrram/ec602-finalProject/issues/82) tracks them.

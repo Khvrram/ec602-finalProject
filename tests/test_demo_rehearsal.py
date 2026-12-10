@@ -2,10 +2,12 @@
 
 import json
 from pathlib import Path
+import subprocess
 
 import pytest
 
-from scripts.rehearse_demo import run_demo
+from scripts import rehearse_demo
+from scripts.rehearse_demo import Pick, run_demo
 from syllabus_app.store import Store
 
 
@@ -39,3 +41,46 @@ def test_existing_rehearsal_is_preserved(tmp_path: Path) -> None:
         run_demo(tmp_path)
     assert marker.read_text(encoding="utf-8") == "existing work"
     assert list(tmp_path.iterdir()) == [marker]
+
+
+def test_rehearsal_runs_without_git_metadata(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A downloaded ZIP has no .git folder; the stamp must degrade instead of failing the run."""
+    def no_repository(command, **kwargs):
+        raise subprocess.CalledProcessError(128, command)
+    monkeypatch.setattr(rehearse_demo.subprocess, "run", no_repository)
+    summary = run_demo(tmp_path / "zip rehearsal")
+    assert summary["commit"] == "unavailable" and summary["working_tree_dirty"] is None
+    assert summary["saved_items"] == 3
+
+
+def test_rehearsal_runs_when_git_is_not_installed(monkeypatch: pytest.MonkeyPatch) -> None:
+    def missing(command, **kwargs):
+        raise FileNotFoundError("git")
+    monkeypatch.setattr(rehearse_demo.subprocess, "run", missing)
+    assert rehearse_demo.git_stamp() == ("unavailable", None)
+
+
+MENU = ["Main menu", "  1. Courses", "  2. Import / Add work", "  3. Review / Organize / Needs dates", "  4. Quit"]
+
+
+def test_pick_chooses_by_label_even_after_the_menu_is_reordered() -> None:
+    reordered = ["Main menu", "  1. Quit", "  2. Review / Organize / Needs dates", "  3. Courses", "  4. Import / Add work"]
+    assert Pick("Courses").resolve("Number (or /back): ", MENU) == "1"
+    assert Pick("Courses").resolve("Number (or /back): ", reordered) == "3"
+    assert Pick("Review").resolve("Number (or /back): ", reordered) == "2"
+
+
+def test_pick_only_reads_the_most_recent_menu() -> None:
+    transcript = [*MENU, "Number (or /back): 1", "Courses", "  1. Create course", "  2. Select course"]
+    assert Pick("Select course").resolve("Number (or /back): ", transcript) == "2"
+
+
+def test_pick_reports_missing_and_ambiguous_labels_with_the_menu() -> None:
+    with pytest.raises(AssertionError, match=r"'Sync' was not found.*1\. Courses.*4\. Quit"):
+        Pick("Sync").resolve("Number (or /back): ", MENU)
+    with pytest.raises(AssertionError, match="ambiguous"):
+        Pick("R").resolve("Number (or /back): ", [*MENU, "  5. Review again"])
+    with pytest.raises(AssertionError, match="Expected a numbered menu"):
+        Pick("Courses").resolve("Course name/code: ", MENU)
+    with pytest.raises(AssertionError, match="no numbered menu was shown"):
+        Pick("Courses").resolve("Number (or /back): ", ["Nothing to choose"])
