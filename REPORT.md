@@ -112,7 +112,7 @@ Khurram Valiyev is the sole member, with instructor approval. He supplied docume
 and edge cases, chose the Python/terminal/Google/platform scope, specified features,
 completed consent and reported notification observations. Code, documentation, tests,
 debugging and GitHub tracking were Codex-assisted. The December 10 audit and its
-fix pull requests were produced by Claude Code agents under his authorization; his
+fix pull requests were produced by Claude Code agents under the author's authorization; the author's
 own review of those changes is pending. Second review passes by an AI are not
 independent human reviews; the application itself does not call an LLM.
 
