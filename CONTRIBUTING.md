@@ -1,31 +1,41 @@
 # Development and review
 
-Track changes and remaining work on the [GitHub board](https://github.com/Khvrram/ec602-finalProject/issues/11). Keep design decisions, test results and review findings on the relevant issue or PR.
+Track work on the [GitHub board](https://github.com/Khvrram/ec602-finalProject/issues/11).
+Project-authored executable code is Python; behavior follows [SPEC.md](SPEC.md).
 
-## Checks
+## Check and commit
 
-With Python 3.13 and uv, follow the [installation prerequisites](docs/installation.md), then run:
+After [installation](docs/installation.md), run:
 
 ```text
-uv sync --locked
 uv run --locked --no-sync python scripts/check.py
 ```
 
-The shared command runs pytest, project-wide `ty check`, and working-tree/current-commit whitespace checks. CI checks the exact PR head on Windows Python 3.13/3.14 and macOS 15 ARM/Intel Python 3.13. It also runs these installation checks:
+This runs pytest, project-wide type checks and Git whitespace checks. Auto setup
+provides a [local uv command](docs/installation.md#development-install).
+
+1. Test changed behavior and failure cases. For docs, check links, examples and accuracy.
+2. Use the affected workflow, review the complete diff a second time, and fix/retest findings.
+3. Inspect staged files; exclude credentials and original course PDFs. Commit only after checks pass.
+4. Open a ticket-linked PR with actual results and remaining limits. Update the [AI-use log](docs/AI_LOG.md) when relevant.
+5. Merge only after all four Windows/macOS CI jobs pass for that exact head. Close only completed acceptance criteria; simulation cannot replace human/device trials.
+
+## Documentation style
+
+Lead with the purpose and required steps. Use short, direct sentences. Keep
+necessary constraints beside the action; put optional background in a final
+**Reference** section or collapsed details. Explain each topic in one place and
+link to it. Keep execution history in issues/PRs. Avoid repeated feature lists,
+test-input catalogs and claims unsupported by observed results.
+
+## Reference: packaging checks
+
+For installation or packaging changes, also run:
 
 ```text
 uv run --locked --no-sync python scripts/verify_install.py
 uv run --locked --no-sync python scripts/verify_setup.py
 ```
 
-Run those locally for packaging/setup changes. They exercise a non-editable wheel, real OCR, saved terminal work, and fresh automatic setup. Ordinary tests use synthetic inputs and fake providers; real account/device observations belong on the ticket.
-
-## Commit and merge
-
-1. Check the design against [SPEC.md](SPEC.md). Project-authored executable code is Python. Keep parsing, state, storage, terminal prompts and provider effects separate.
-2. Test the changed behavior and relevant failure cases with independently chosen expectations. Documentation changes need example/link review, not artificial tests.
-3. Pass local checks and use the affected workflow. Make a second pass over the complete diff, including new files; fix findings and retest before committing.
-4. Inspect staged files, commit a cohesive change, and open a linked PR with actual validation and review evidence. Include no credentials or original course PDFs.
-5. Merge only after all four CI jobs pass for the reviewed head. Close tickets only when their acceptance criteria are met. Preparation and simulation cannot close live trials.
-
-Match the surrounding style. Update current documentation and the concise [AI-use log](docs/AI_LOG.md); leave execution history in GitHub.
+CI runs these on Windows Python 3.13/3.14 and macOS 15 ARM/Intel Python 3.13,
+including a non-editable install, real OCR and automatic setup.

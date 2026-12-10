@@ -1,39 +1,110 @@
 # Syllabus to Calendar
 
-**Khurram Valiyev · EC602 · December 9, 2026**
+**Khurram Valiyev · EC602 · December 10, 2026**
 
-**Working report.** Native Mac acceptance and outside-student feedback remain pending. The [delivery checklist](docs/delivery.md) tracks final results and submission. **Video link: pending recording and access check.**
+**Working report. Video: pending recording and access check.** Native Mac and
+outside-student acceptance remain open; see the [delivery checklist](docs/delivery.md).
 
 ## Problem and delivered behavior
 
-Coursework arrives through syllabi, saved course websites and later announcements. Some courses describe assignments without giving dates. This Python terminal application turns those sources into reviewed work and Google Calendar events while preserving uncertainty. Targets are Windows 11 x64 and macOS 15+ on Apple Silicon and Intel, using Python 3.13. Google Calendar is the only integration.
+Coursework arrives through syllabi, saved websites and later announcements; some
+courses provide no advance schedule. This Python terminal app turns those sources
+into reviewed deadlines and Google Calendar events. It targets Windows 11 x64 and
+macOS 15+ on Apple Silicon/Intel, using Python 3.13. Google is the only integration.
 
-A setup command installs an isolated environment and opens guided Google/course setup. The student confirms the course year and time zone, then imports PDF or UTF-8 text/Markdown, pastes an announcement, or adds work manually. PDF pages without readable text use local OCR. Proposals retain source/version/page context and warnings. Students correct, keep, discard or explicitly merge them. Undated work stays in Needs dates and can receive a date later without losing its identity; no syllabus is required.
+One setup command installs an isolated environment and guides course/Google setup.
+Students confirm a course year and time zone, then import PDF or UTF-8 text, paste
+announcements, or add work manually. Pages without readable text use local OCR.
+Proposals retain source/version/page evidence. Students correct, keep, discard or
+merge them. Undated work stays in Needs dates and can receive a date later without
+losing its identity. Importing alone never sends an event.
 
-Class sessions are reviewed separately. Dated class schedules take priority; otherwise labeled weekly class times provide a fallback. Weekday codes include TR (Tuesday/Thursday) and R (Thursday). Office hours are excluded by context. The student confirms semester bounds, weekdays, times and cancellations, checks the compact session preview or full source details, then saves the batch. New sources do not silently overwrite existing sessions.
+Class sessions have a separate review flow. Dated class schedules take priority;
+labeled weekly times provide a fallback. Students confirm semester bounds, weekday
+codes, times and cancellations, inspect every generated session, then save the batch.
+Office hours are excluded by context. New sources do not overwrite saved sessions.
 
-Work supports importance, tags, done status and reminders. Courses receive persistent automatic colors with manual overrides; Google's 11-color palette can repeat. SQLite preserves work and sync history across restarts. A confirmed date-cutoff command clears app-created calendar events, verifies deletion and retains local work without automatically resending it. Weekly review separates overdue deadlines, undated work and sync failures. Classes appear in their week without becoming overdue deadlines. ICS is a secondary snapshot export whose importer behavior varies.
+Work supports importance, tags, completion and reminders. Courses receive persistent
+colors with manual overrides; Google's palette can repeat. SQLite preserves work
+and sync history. Weekly review separates deadlines, undated work and sync failures;
+past classes are not overdue tasks. A typed date-cutoff command clears app-created
+events, verifies deletion and keeps local work. ICS provides a secondary snapshot export.
 
-Desktop OAuth stores refresh tokens in Windows Credential Manager or macOS Keychain. The student chooses a primary or other writable Google calendar, confirms dated work, then approves a Sync preview. Edits require renewed confirmation. Timed deadlines default to a reminder 24 hours before; all-day work defaults to 09:00 on the preceding course-local day; classes default to 15 minutes before. Overrides and disabling are supported. Done removes managed alarms after confirmation and Sync. Google delivers notifications after Python exits, subject to the Calendar client's settings.
+Desktop OAuth stores refresh tokens in Windows Credential Manager or macOS Keychain.
+Students select a writable calendar, confirm dated work and approve a Sync preview.
+Edits require renewed confirmation. Default reminders are 24 hours before timed work,
+09:00 on the day before all-day work, and 15 minutes before class. Done removes alarms
+on the next approved Sync. Google handles delivery after Python exits, subject to
+Calendar client settings.
 
 ## Two design decisions
 
-**1. Conservative extraction with explicit review.** A general date finder would mistake holidays, office hours and browser print dates for coursework. An LLM could recognize more wording but adds a service dependency and uncertain inferred dates. Local English rules instead propose typed work records with visible evidence. Ambiguous, relative and missing dates remain unresolved. Class extraction requires class context and confirmed bounds. The tradeoff is lower recall: unfamiliar wording or layouts may require manual entry. Website PDFs include captured pages only, not linked content. This favors inspectable proposals over invented calendar entries.
+**1. Local extraction with explicit review.** A general date finder can mistake
+holidays, office hours and print timestamps for coursework. An LLM might recognize
+more wording, but adds a service dependency and uncertain inferences. English rules
+instead create typed proposals with visible evidence. Recognized ambiguous or
+missing dates stay unresolved; class generation requires reviewed bounds. The cost
+is lower recall and incomplete language support. The stress test found omissions
+and misleading proposals, so review gates are necessary but do not establish
+extraction accuracy. Manual correction and later input remain part of the workflow.
 
-**2. SQLite transactions and durable sync identities.** Rewriting JSON is simple initially but complicates atomic updates across work, sources and pending calendar operations. Blind creates or matching titles risk duplicates after a timeout or rename. SQLite transactions preserve local IDs, revisions and mappings keyed by account and canonical calendar. Before writing remotely, the app saves the intended operation and event ID. A retry reads back that identity to reconcile an uncertain result; conditional ETags detect remote edits before overwrite. The cost is explicit recovery state and conflict handling. Changing targets preserves earlier mappings and events. Two-way background sync is outside scope. Pure rules and injected providers/clocks make failure behavior reproducible in tests.
+**2. SQLite transactions and durable sync identities.** JSON files are simple but
+make atomic changes across sources, tasks and pending writes harder. Blind creates
+or title matching risk duplicates after a timeout or rename. SQLite transactions
+preserve IDs, revisions and account/calendar mappings. Before a remote write, the
+app saves the operation and event ID; retries read that identity to reconcile lost
+replies. ETags detect remote edits before overwrite. The cost is explicit recovery
+state and conflict handling. Target changes preserve earlier events, and background
+two-way sync is outside scope. Injected providers and clocks make these failures
+reproducible without touching real calendars.
 
-## Validation and evidence
+## Validation and limits
 
-Three supplied PDFs cover two courses: two OCR-based EC602 website snapshots and a text-based EC719 document. The EC602 versions yield the October 20 midterm with no stated time and the December 15 final at 15:00–17:00 Eastern. Reviewed merging retains two exams. EC719's homework group, presentation and report remain undated. Source hashes and independently reviewed labels are in the [reference fixtures](tests/fixtures/README.md); original files stay local. Class tests cover dated-row priority, cancellations, weekday variants and office-hour exclusion.
+Independently reviewed [source labels](tests/fixtures/README.md) cover two courses
+across three local PDFs. OCR website snapshots retain two exams through reviewed
+merging; the text syllabus retains undated homework, presentation and report work.
+Original files stay outside Git. Synthetic tests cover dates, source changes,
+restarts, DST, review cancellation, lost replies, partial batches and remote conflicts.
 
-[GitHub checks](https://github.com/Khvrram/ec602-finalProject/actions/workflows/checks.yml) exercise Windows Python 3.13/3.14 and macOS 15 ARM/Intel Python 3.13. They run pytest, project-wide type checks, non-editable installation with actual OCR, and fresh automatic setup. Tests cover source changes, restarts, DST, review cancellation, partial batches, lost replies, remote conflicts and protected events. Cleanup retired the checkpoint JSON command and separate proof client while retaining shared readers, production failure coverage and compatibility with existing saved records.
+The [PDF stress test](https://github.com/Khvrram/ec602-finalProject/issues/39) used
+222 specimens and six invalid-file companions. One class-weekday omission was
+reproduced and fixed. The unchanged corpus then passed 183 predefined behavior
+checks, six invalid-file checks and 22 terminal journeys in simulation. Its 39
+exploratory cases were evaluated separately. Wrapped/relative deadlines, explicit
+time-zone wording, alternate-week schedules and misleading prose still need work
+in [#40](https://github.com/Khvrram/ec602-finalProject/issues/40); passing the selected
+checks does not imply every syllabus is supported.
 
-The Windows production trial sent three controlled events to the primary calendar. A lost reply after a successful create was recovered after restart using the same remote ID; repeated Sync proposed no writes. Expected colors and times were visible. With Python exited and Calendar open, the matching alert was observed around 15:12 Eastern on December 8 for a planned 15:11 reminder. Arrival was not instrumented, so this establishes delivery, not punctuality. Cleanup removed the owned events while unrelated event/version snapshots and calendar settings remained unchanged. The [recorded trial evidence](https://github.com/Khvrram/ec602-finalProject/blob/df77f32ad49eb5e353c753394f9a55b08af52bf2/docs/sprint4-review.md) preserves its limits.
+[CI](https://github.com/Khvrram/ec602-finalProject/actions/workflows/checks.yml)
+checks Windows Python 3.13/3.14 and macOS 15 ARM/Intel Python 3.13. The reviewed
+parser fix passed 214 tests, type checks, non-editable installation/OCR and automatic
+setup. Mac CI does not establish native OAuth, Keychain or notification acceptance.
 
-## Contributions, AI use and remaining work
+A Windows production trial sent three controlled events to the primary calendar.
+A lost create reply was recovered after restart with the same event ID; repeated
+Sync proposed no writes. Colors and times were visible. With Python closed and
+Calendar open, an alert was observed around 15:12 Eastern on December 8 for a
+planned 15:11 reminder. This establishes delivery, not precise timing. Cleanup
+removed owned events while unrelated event/version snapshots and calendar settings
+remained unchanged. [Trial evidence](https://github.com/Khvrram/ec602-finalProject/blob/df77f32ad49eb5e353c753394f9a55b08af52bf2/docs/sprint4-review.md)
+retains the observations and limits.
 
-Khurram Valiyev is the sole member, with instructor approval. He supplied documents and no-syllabus cases, chose the terminal/Python/platform/Google scope, specified organization and reminders, completed consent and reported the initially missed notification. Implementation and documentation were Codex-assisted, including tests, debugging and GitHub tracking. Codex's second review passes are not independent human reviews. The application itself does not call an LLM.
+## Contributions and AI use
 
-One concrete AI mistake was setting the type checker's include pattern to `["."]`. It printed success while warning that no Python files were found. Output inspection caught this; changing it to `**/*.py` and injecting a deliberate nested type error verified discovery. Generated work was checked through pytest, type checks, source comparisons, installation/OCR probes and manual journeys. A dependency downgrade was rejected in favor of the documented Intel build. The [AI-use log](docs/AI_LOG.md) records these checks and corrections.
+Khurram Valiyev is the sole member, with instructor approval. He supplied documents
+and edge cases, chose the Python/terminal/Google/platform scope, specified features,
+completed consent and reported notification observations. Code, documentation, tests,
+debugging and GitHub tracking were Codex-assisted. Codex's second review passes are
+not independent human reviews; the application itself does not call an LLM.
 
-The outside student is not yet identified and no feedback is claimed. A trial kit is ready; add actual findings and fix/retest blockers before finalizing this report. Native Mac login, Keychain and reminder delivery remain unobserved despite Mac CI. The demo has a rehearsal and recording plan, but the final video and submission are pending. Finalize this 2–3 page report with those outcomes and the accessible video link; keep unresolved acceptance work explicit at submission.
+A concrete AI mistake was configuring the type checker with `include = ["."]`.
+It reported success while warning that it found no Python files. Inspection caught
+this; `**/*.py` and a deliberate nested type error verified discovery. Generated
+changes were checked with tests, type checks, source comparisons, installation probes
+and manual journeys. A dependency downgrade was rejected in favor of the documented
+Intel build. The [AI-use log](docs/AI_LOG.md) links further corrections.
+
+The outside student is not yet identified; no feedback is claimed. Native Mac
+login/reminder observations, blocking parser fixes, final recording and submission
+remain pending. Replace this report's pending outcomes with actual results, add the
+accessible video link, and verify the required 2–3 page layout before submission.

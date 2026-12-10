@@ -1,37 +1,52 @@
 # Demo recording plan
 
-Record **at most six minutes**, with Khurram narrating. Show the actual app, tests running and code explained. The [course instructions](https://curl.bu.edu/ec602/fall2026/assignments/project#the-demonstration) and [delivery checklist](delivery.md) govern final submission. The video is not recorded yet.
+Record **at most six minutes**, with Khurram narrating. Show the app, tests running
+and actual code explained. Video and submission are still pending; use the
+[delivery checklist](delivery.md).
 
 ## Prepare
 
-1. Use a reviewed commit whose four CI jobs passed; record `git rev-parse HEAD`.
-2. Create a separate workspace with two courses, DEMO 101 and DEMO 102, in the intended year/time zone. Set colors 9 and 10. Connect Google off camera; primary works. Keep credentials and unrelated events out of view.
-3. In DEMO 102, manually save an undated `Project report`. Use `examples/demo-syllabus.txt` for DEMO 101. Move Alpha's date/time at least ten minutes into the future, set reminder `1` and confirm before Sync; the sample dates are fixed examples.
-4. Keep Calendar open in Alerts mode. Capture a real reminder after quitting Python; label any elapsed-time cut. If it is missed, troubleshoot and retry instead of substituting alarm settings.
-
-Use the menu steps in the [manual](../USER_MANUAL.md). Run an account-free rehearsal first:
-
-```text
-uv run --locked --no-sync python scripts/rehearse_demo.py
-```
-
-It exercises the terminal with synthetic inputs and a simulated provider; it does not demonstrate live delivery.
+1. Use a reviewed commit with four passing CI jobs; record `git rev-parse HEAD`.
+2. Prepare a separate workspace with DEMO 101 and DEMO 102 (colors 9 and 10).
+   Connect Google off camera; keep credentials and unrelated events out of view.
+3. Use `examples/demo-syllabus.txt` in DEMO 101. Add an undated `Project report`
+   in DEMO 102. Change fixed example dates to appropriate future dates.
+4. Plan Alpha's deadline at least ten minutes after the on-camera Sync, with reminder
+   `1`. Follow the [reminder test](../USER_MANUAL.md#reminders); label any wait/cut.
 
 ## 5:50 timeline
 
-| Time | Show and explain |
+| Time | Show |
 | --- | --- |
-| 0:00–0:20 | Name, purpose, commit and prepared courses/connection. Explain that this is a Python terminal app. |
-| 0:20–1:40 | Import the demo text. Correct Alpha's date, keep it, mark Important, add tag `demo` and reminder `1`, then confirm. Leave Project outline in Needs dates. Show source evidence and explain that imports are proposals. Briefly show the class-meeting menu: dated rows first, weekly fallback, confirmed bounds and cancellations. |
-| 1:40–2:25 | Select DEMO 102. Paste `Project report due December 20, 2026.` with an appropriate future date. Match it to the existing undated report, accept the date and confirm all-day. Show that one report remains. |
-| 2:25–3:15 | Preview/approve the two Google creates. Show actual events, colors, tags and times. Repeat Sync: no changes. Explain saved identities and retry reconciliation. |
-| 3:15–3:50 | Show Python closed and the actual event-specific reminder, with its observation time and labeled wait. Explain the Calendar client's role. |
-| 3:50–4:35 | Reopen the same workspace. Show Weekly review and Needs dates. Mark Alpha done, confirm and Sync; show the same event with Done and its alarm removed. |
-| 4:35–5:05 | Run `uv run --locked --no-sync python scripts/check.py` on screen. Show the actual pytest and type-check results; distinguish automated tests from live observations. |
-| 5:05–5:50 | Explain `eligible()` and the `reminders()` guard in `syllabus_app/domain.py`, then `test_only_confirmed_resolved_work_creates_or_updates` in `tests/test_sync_workflow.py`. State sole membership, Codex assistance and actual remaining limitations. |
+| 0:00–0:20 | Purpose, commit and prepared courses/connection |
+| 0:20–1:40 | Import; correct/keep Alpha, set Important/tag/reminder, confirm. Leave outline undated. Show source evidence and class-review bounds/exclusions. |
+| 1:40–2:25 | Paste a future report date in DEMO 102; merge into the existing report and confirm all-day. Show one report remains. |
+| 2:25–3:15 | Approve two Google creates; show dates, colors, tags and alarms. Repeat Sync: no changes. |
+| 3:15–3:50 | Show Python closed and the actual reminder with observed time; label the elapsed-time cut. |
+| 3:50–4:35 | Reopen, show Weekly review/Needs dates, mark Alpha Done, confirm/Sync and show its alarm removed. |
+| 4:35–5:05 | Run `uv run --locked --no-sync python scripts/check.py`; show actual results. |
+| 5:05–5:50 | Explain `eligible()`/`reminders()` in [domain.py](../syllabus_app/domain.py) and `test_only_confirmed_resolved_work_creates_or_updates` in [the sync tests](../tests/test_sync_workflow.py). State contributions, Codex assistance and remaining limits. |
 
 ## Finish
 
-Remove only demo items through reviewed deletion Sync, repeat Sync and verify cleanup before discarding the workspace. Watch the exported video throughout; check duration, audio, readable text, test execution and code explanation. Put the accessible video link in `REPORT.md` and fill the [delivery record](delivery.md#final-delivery-record).
+Delete only demo events through reviewed Sync and verify cleanup. Watch the full
+export for readable text, audio, duration, test execution and code explanation.
+Add the accessible video link to `REPORT.md` and fill the
+[delivery record](delivery.md#final-delivery-record).
 
-Be ready to trace an item through [reading/OCR](../syllabus_app/sources.py), [extraction](../syllabus_app/extraction.py), [domain rules](../syllabus_app/domain.py), [storage](../syllabus_app/store.py) and [sync](../syllabus_app/sync.py). The [Google adapter](../syllabus_app/google.py) owns network effects; the terminal owns prompts.
+## Reference: rehearsal and code
+
+Run an account-free terminal rehearsal:
+
+```text
+uv run --locked --no-sync python scripts/rehearse_demo.py --output output/demo-rehearsal-new
+```
+
+Choose a new output folder each time. This uses simulation and cannot prove live
+Google/reminder delivery. After auto setup, use the [local uv path](installation.md#development-install).
+
+Code path: [reading/OCR](../syllabus_app/sources.py) →
+[extraction](../syllabus_app/extraction.py) → [domain](../syllabus_app/domain.py) →
+[storage](../syllabus_app/store.py) → [sync](../syllabus_app/sync.py).
+The [Google adapter](../syllabus_app/google.py) performs network operations;
+[terminal prompts](../syllabus_app/terminal.py) collect approval.
