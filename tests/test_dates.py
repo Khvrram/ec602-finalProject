@@ -26,3 +26,25 @@ def test_explicit_dates(text: str, year: int | None, expected: str) -> None:
 ])
 def test_uncertain_dates_stay_unresolved(text: str, note: str) -> None:
     assert parse_date(text, None) == (None, note)
+
+
+def test_leading_item_number_is_never_the_day() -> None:
+    match = DATE_PATTERN.search("Quiz 1 Oct 5")
+    assert match and match.group(0) == "Oct 5"
+    assert parse_date("Oct 5", 2026) == ("2026-10-05", "")
+
+
+def test_year_window_and_weekday_break_ties() -> None:
+    day, note = parse_date("Feb 29, 2028", 2026)
+    assert day is None and "range" in note
+    day, _ = parse_date("12/8", 2026, weekday=1)
+    assert day == "2026-12-08"
+
+
+def test_times_inherit_suffix_and_handle_noon_and_invalid() -> None:
+    from syllabus_app.dates import times
+
+    assert times("11:00-12:15 pm")[:2] == ("11:00", "12:15")
+    assert times("at noon")[0] == "12:00"
+    assert times("at 1700")[0] == "17:00"
+    assert times("at 25:00")[0] is None
