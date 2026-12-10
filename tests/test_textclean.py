@@ -2,7 +2,9 @@
 
 import pytest
 
-from syllabus_app.textclean import clean_lines, is_print_metadata, split_sentences, strip_markup
+from syllabus_app.textclean import (
+    clean_lines, clean_ocr_title, is_noise_title, is_print_metadata, split_sentences, strip_markup,
+)
 
 
 def test_print_stamps_are_metadata() -> None:
@@ -30,3 +32,22 @@ def test_sentences_do_not_split_on_abbreviations() -> None:
 def test_columns_become_gutters_and_leaders_vanish() -> None:
     assert clean_lines("Final Exam ........ Dec 15, 2026") == ["Final Exam | Dec 15, 2026"]
     assert clean_lines("Quiz 1      Oct 5") == ["Quiz 1 | Oct 5"]
+
+
+@pytest.mark.parametrize("raw,boxes,clean", [
+    ("RttP wWwes on : ons", ("wWwes on : ons",), "RttP"),
+    ("Beowulf bod.asp), Essay", (), "Beowulf, Essay"),
+    ("Romans see classics.mit.edu/Virgil/aeneid.html today", (), "Romans see today"),
+    ("class)", (), ""),
+    ("Essay topic (draft for", (), "Essay topic"),
+    ("Book X Sessions", ("X",), "Book X Sessions"),  # a one-letter box could be a real numeral
+])
+def test_ocr_titles_lose_low_confidence_boxes_urls_and_torn_brackets(raw, boxes, clean) -> None:
+    assert clean_ocr_title(raw, boxes) == clean
+
+
+@pytest.mark.parametrize("title,noise", [
+    ("", True), ("ab", True), (": | X", True), ("RttP", False), ("Introduction to Course Concepts", False),
+])
+def test_noise_titles_have_too_little_readable_text(title: str, noise: bool) -> None:
+    assert is_noise_title(title) is noise

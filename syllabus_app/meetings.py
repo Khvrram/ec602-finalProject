@@ -8,7 +8,9 @@ import re
 
 from syllabus_app import textclean
 from syllabus_app.dates import DATE_PATTERN, MONTH_NAMES, parse_date
-from syllabus_app.domain import Course, DatedSession, Evidence, MeetingPattern, MeetingProposal, Page, WorkItem, confirm, new_id
+from syllabus_app.domain import (
+    MAX_SEMESTER_DAYS, Course, DatedSession, Evidence, MeetingPattern, MeetingProposal, Page, WorkItem, confirm, new_id,
+)
 from syllabus_app.extraction import times
 from syllabus_app.meeting_patterns import (
     DAY_NAMES, OFFICE, TRAILING_KIND, WORD_DAYS, DAY_LIST, Slot, parse_weekdays, slots_in, split_lead,
@@ -73,6 +75,7 @@ class Row:
     notes: list[str] = field(default_factory=list)
     cancel: bool = False
     uncertain: bool = False
+    boxes: tuple[str, ...] = ()  # low-confidence OCR boxes of the page the row came from
     block: int = 0
     rest: str = ""
 
@@ -234,6 +237,7 @@ class Scanner:
             end = nxt.end()
         row = Row(self.page_number, self.page.ocr, text[:200], dates, block=self.block)
         row.uncertain = any(any(d in box for box in self.page.uncertain) for d in dates)
+        row.boxes = self.page.uncertain if self.page.ocr else ()
         if prefix["weekof"]:
             row.unresolved = "Week-of rows name a week, not class days; use the weekly pattern or add the days"
         if RANGE_AFTER.match(body[end:]):
@@ -419,11 +423,15 @@ class Scanner:
         warnings: list[str] = []
         total = 0
         for row in self.rows:
-            title, deadline_only = clean_title(row.topic)
+            title, deadline_only = clean_title(row.topic, row.boxes if row.ocr else None)
             exam = is_exam(row.topic)
+            noisy = row.ocr and not deadline_only and not exam and bool(clean_title(row.topic)[0]) and (
+                not title or textclean.is_noise_title(title))
+            if noisy and DEADLINE.search(row.rest):
+                continue  # a torn fragment of a due line, not a class topic
             if row.cancel:
                 pass
-            elif deadline_only or (not title and not exam):
+            elif deadline_only or (not title and not exam and not noisy):
                 continue
             total += 1
             days = self.row_days(row, orders.get(row.block), class_days, warnings)
@@ -432,11 +440,15 @@ class Scanner:
             if row.cancel or exam:
                 excluded.update(days)
                 continue
-            start, end, time_note = times(row.rest)
+            start, end, time_note = times(DUE_CLAUSE.sub(" ", row.rest) if DEADLINE.search(row.rest) else row.rest)
             note = f"Dates {', '.join(row.raw_dates)} read from the schedule row"
+            if noisy:
+                note += "; title was mostly OCR noise, so a generic class title is used"
             evidence = Evidence(self.source_id, row.page, row.line[:1200], row.ocr, note)
             for day in days:
-                sessions.append(DatedSession(day, title[:180], start, end, evidence))
+                weekday = DAY_NAMES[date.fromisoformat(day).weekday()][:3]
+                sessions.append(DatedSession(day, f"{FALLBACK_TITLE} ({weekday})" if noisy else title[:180],
+                                             start, end, evidence))
             if time_note:
                 warnings.append(time_note + ": " + row.line[:160])
         resolved = len(sessions) + len(excluded)
@@ -558,13 +570,32 @@ def is_exam(text: str) -> bool:
     return False
 
 
-def clean_title(topic: str) -> tuple[str, bool]:
-    """Topic text without clock times or due notes; True when nothing but a deadline remains."""
+FALLBACK_TITLE = "Class"
+FALLBACK_TITLE_RE = re.compile(FALLBACK_TITLE + r" \([A-Z][a-z]{2}\)")
+NUMBERED_WORK = re.compile(rf"(?:{WORK_NOUN}\s*#?\d+[a-z]?\s*)+", re.I)
+
+
+def clean_title(topic: str, ocr_boxes: tuple[str, ...] | None = None) -> tuple[str, bool]:
+    """Topic text without clock times or due notes; True when nothing but a deadline remains.
+
+    `ocr_boxes` (the page's low-confidence OCR boxes) switches on the OCR clean-up: those boxes,
+    URL fragments, torn brackets and numbered work phrases ("Essay 3", reported as deadlines) are dropped.
+    """
     text = DUE_PAREN.sub("", topic)
     text = CLOCK.sub(" ", text)
     cleaned = DUE_CLAUSE.sub(" ", text) if DEADLINE.search(text) else text
     cleaned = re.sub(r"\s+", " ", cleaned).strip(" ;,:-–—|·")
+    if ocr_boxes is not None and cleaned:
+        cleaned = textclean.clean_ocr_title(cleaned, ocr_boxes)
+        parts = re.split(r"\s*[;,]\s*", cleaned)
+        kept = [part for part in parts if not NUMBERED_WORK.fullmatch(part.strip())]
+        if len(kept) < len(parts):
+            cleaned = ", ".join(part for part in kept if part)
+            if not cleaned:
+                return "", True
     deadline_only = bool(DEADLINE.search(text)) and not re.search(r"[A-Za-z]{3}", cleaned)
+    if ocr_boxes is not None and DEADLINE.search(text) and textclean.is_noise_title(cleaned):
+        return "", True  # what is left of a due line is a torn fragment, not a class topic
     return ("" if deadline_only else cleaned), deadline_only
 
 
@@ -609,8 +640,8 @@ def expand_meetings(proposal: MeetingProposal, course: Course, weekdays: tuple[i
     """Generate a finite reviewed proposal; confirmation also validates DST/reminders."""
     if proposal.course_id != course.id:
         raise ValueError("Meeting proposal belongs to another course")
-    if not 1 <= first.year <= last.year <= 9998 or last < first or (last - first).days > 370:
-        raise ValueError("Choose an inclusive semester range of at most 371 days")
+    if not 1 <= first.year <= last.year <= 9998 or last < first or (last - first).days >= MAX_SEMESTER_DAYS:
+        raise ValueError(f"Choose an inclusive semester range of at most {MAX_SEMESTER_DAYS} days")
     if not weekdays or any(d not in range(7) for d in weekdays):
         raise ValueError("Confirm valid weekdays before generating meetings")
     for value in exclusions:
@@ -638,7 +669,8 @@ def expand_meetings(proposal: MeetingProposal, course: Course, weekdays: tuple[i
         seen.add(key)
         evidence = Evidence(proposal.source_id, session.evidence.page, session.evidence.context, session.evidence.ocr,
                             f"{session.evidence.inference}; user reviewed semester {first} through {last}, weekdays {weekdays}, times {start}-{end}, exclusions {', '.join(sorted(omitted)) or 'none'}")
-        title = session.title if session.title == generic and not proposal.dated else "Class: " + session.title
+        fallback = FALLBACK_TITLE_RE.fullmatch(session.title)
+        title = session.title if fallback or (session.title == generic and not proposal.dated) else "Class: " + session.title
         item = WorkItem(new_id(), course.id, title, kind="meeting", day=session.day,
                         start=begin, end=finish, all_day=False, date_status="needs_review",
                         reminder_minutes=reminder, evidence=(evidence,))

@@ -321,6 +321,61 @@ def test_low_confidence_ocr_dates_are_not_auto_accepted() -> None:
     assert any("weekday agrees" in w for w in result.warnings)
 
 
+# ---- noisy OCR titles (#136) -----------------------------------------------------------------------------
+
+OCR_SUMMARY = """Course Summary
+Class meets Tuesday and Thursday 12:30-1:45pm
+Week 6 9/22, 9/24: Reading the Past, Essay 2
+Week 8 10/6, 10/8: Reading the Past, Essay 3
+wWwes on   : ons
+bod.asp), Essay 4
+Week 9 10/13, 10/15: Romans and the epic
+Fri Oct 16, 2026  class)  due by 11:59pm
+Week 10 10/20, 10/22: zxq
+"""
+OCR_BOXES = ("wWwes on : ons", "zxq", "X")
+
+
+def ocr_sessions(boxes: tuple[str, ...] = OCR_BOXES):
+    result = extract_meetings([Page(OCR_SUMMARY, True, uncertain=boxes)], COURSE, SOURCE, 2026)
+    assert result is not None
+    return {s.day: s for s in result.sessions}
+
+
+def test_ocr_noise_urls_and_deadline_phrases_are_dropped_from_session_titles() -> None:
+    found = ocr_sessions()
+    assert found["2026-09-22"].title == "Reading the Past"  # "Essay 2" is reported as a deadline
+    assert found["2026-10-06"].title == "Reading the Past"  # low-confidence box and ".asp)" fragment gone
+    assert found["2026-10-13"].title == "Romans and the epic"
+
+
+def test_mostly_noise_titles_fall_back_to_class_and_keep_the_raw_text_as_evidence() -> None:
+    session = ocr_sessions()["2026-10-20"]
+    assert session.title == "Class (Tue)"
+    assert "zxq" in session.evidence.context and "OCR noise" in session.evidence.inference
+
+
+def test_a_torn_due_line_is_not_a_class_session_and_its_time_is_not_a_class_time() -> None:
+    found = ocr_sessions()
+    assert "2026-10-16" not in found  # a Friday fragment of "(... for class) due by 11:59pm"
+    assert all(s.start != "23:59" for s in found.values())
+
+
+def test_digital_titles_are_untouched_by_the_ocr_clean_up() -> None:
+    result = extract_meetings([Page(OCR_SUMMARY)], COURSE, SOURCE, 2026)
+    assert result and {s.title for s in result.sessions if s.day == "2026-09-22"} == {"Reading the Past, Essay 2"}
+
+
+def test_noisy_fallback_titles_are_not_prefixed_again_when_generated(workspace) -> None:
+    store, course = workspace
+    result = extract_meetings([Page(OCR_SUMMARY, True, uncertain=OCR_BOXES)], course.id, SOURCE, 2026)
+    assert result
+    items = expand_meetings(result, course, (1, 3), "12:30", "13:45", date(2026, 9, 1), date(2026, 12, 15), set())
+    titles = {i.day: i.title for i in items}
+    assert titles["2026-10-20"] == "Class (Tue)"
+    assert titles["2026-09-22"] == "Class: Reading the Past"
+
+
 # ---- titles and the plain review flow -----------------------------------------------------------------------
 
 @pytest.fixture
