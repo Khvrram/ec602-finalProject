@@ -37,7 +37,8 @@ Store the JSON outside the repository, using the matching filename:
 | macOS | `~/Library/Application Support/SyllabusCalendar/credentials/google-desktop-macos.json` |
 
 1. Create the folders, or use another path.
-2. Open **Connections > Sign in or reconnect** and confirm the file path.
+2. Open **Google Calendar / connections > Sign in or reconnect**. Use **Browse** or
+   enter the full JSON filename, not just its folder; Enter accepts the displayed path.
 3. Sign in with your own account, grant both Calendar permissions, and select a
    writable calendar. Check the displayed account and destination before approving.
 

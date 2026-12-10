@@ -16,6 +16,12 @@ requires no syllabus. Setup installs an isolated environment and guides Google/c
 configuration; skipping Google keeps local work available. Back/cancel preserves
 saved work without approving edits or writes. Errors must be actionable.
 
+Real terminals open a keyboard/mouse interface with searchable choices, file browsing,
+multiline paste and visible course/calendar status. Direct exam/special-date entry and
+editing share one form. Suggested review is highlighted first; Custom / fix is second.
+Use numbered prompts with `--plain` or when input/output is piped. Slow operations
+keep the interface responsive; quitting waits for an active operation to finish.
+
 ## Sources and uncertainty
 
 - Read PDF text first; use local OCR on pages without readable text. Preserve
@@ -59,7 +65,8 @@ across restarts. Course colors persist independently of importance; Google's
 
 | Action/state | Required behavior |
 | --- | --- |
-| Import or manual entry | Draft; no calendar write |
+| Import or undated manual entry | Draft; no calendar write |
+| Save and confirm in a dated form | Validate and confirm locally in one action; no calendar write |
 | Keep/correct/merge proposal | Explicit decision; retain source evidence and identity |
 | Confirm | Require a date and valid representation; accept year, zone and reminder |
 | Edit item or course defaults | New revision; affected live work returns to review |
@@ -76,6 +83,8 @@ Content hashes detect repeat imports. Changed files produce reviewable proposals
 filenames and titles are not identities. Suggested matches require approval. Preserve
 manual corrections unless a replacement is accepted; absence in a later source is
 not deletion. These rules also apply when an undated manual item receives a later date.
+An accepted suggested merge stays a draft and retains saved dates unless previously
+unknown. Ambiguous matches require a manual choice; they cannot be merged by default.
 
 ## Calendar sync and clearing
 
@@ -143,7 +152,7 @@ Report, recording and submission remain in #9/#10. Recheck the board for current
 | `store` | SQLite transactions, schema migration and optimistic revisions |
 | `sync`, `calendar_clear` | Previews, durable operations and recovery |
 | `google`, `google_auth` | Authorization and provider effects |
-| `terminal`, `ics` | User prompts and snapshot export |
+| `terminal`, `tui`, `tui_widgets`, `ics` | Shared workflows, terminal presentation and snapshot export |
 
 Prefer small functions/composition and injected providers/clocks. Credentials and
 original course PDFs stay outside Git; the app runs independently of this chat and

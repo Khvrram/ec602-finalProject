@@ -14,7 +14,7 @@ from rapidocr.utils.load_image import LoadImageError
 from rapidocr.utils.process_img import ResizeImgError
 
 from syllabus_app.sources import read_file
-from syllabus_app.domain import Course, Evidence, Kind, MeetingProposal, Page, Source, WorkItem, clean_text, local_instant, new_id, revise, zone
+from syllabus_app.domain import Course, Evidence, Kind, MeetingProposal, Page, Source, WorkItem, clean_text, confirm, local_instant, new_id, revise, zone
 from syllabus_app.extraction import extract
 from syllabus_app.meetings import extract_meetings
 from syllabus_app.store import Store
@@ -54,14 +54,17 @@ def import_file(store: Store, course: Course, path: Path) -> Source:
     return import_pages(store, course, path.name, content, pages)
 
 
-def add_manual(store: Store, course: Course, title: str, day: str | None = None, start: str | None = None, end: str | None = None, kind: Kind = "assignment") -> WorkItem:
+def add_manual(store: Store, course: Course, title: str, day: str | None = None, start: str | None = None, end: str | None = None, kind: Kind = "assignment", *, important: bool = False, tags: tuple[str, ...] = (), done: bool = False, reminder_minutes: int | None = None, reviewed: bool = False) -> WorkItem:
     source_id = new_id()
     item = WorkItem(
         new_id(), course.id, clean_text(title), kind=kind,
         day=day, start=start, end=end, all_day=start is None,
         date_status="needs_review" if day else "needs_date",
+        important=important, tags=tags, done=done, reminder_minutes=reminder_minutes,
         evidence=(Evidence(source_id, None, f"User supplied: {title}; date {day or 'Needs date'}; time {start or 'all-day'} {end or ''}", inference="Manual entry; no source date inferred"),),
     )
+    if reviewed and day:
+        item = replace(confirm(item, course), revision=1)
     source = Source(source_id, course.id, hashlib.sha256(repr(item).encode()).hexdigest(), "Manual entry", 1, ())
     store.import_candidates(source, (item,))
     store.decide_candidate(item, item)
@@ -75,7 +78,43 @@ def suggested_matches(candidate: WorkItem, existing: list[WorkItem]) -> list[Wor
     wanted = key(candidate.title)
     return [item for item in existing if item.course_id == candidate.course_id and (
         item.title.casefold() == candidate.title.casefold() or bool(wanted and wanted == key(item.title))
+        or (candidate.kind == item.kind == "exam" and exam_identity(candidate.title) is not None
+            and exam_identity(candidate.title) == exam_identity(item.title))
     )]
+
+
+def exam_identity(title: str) -> tuple[str, str] | None:
+    """Recognize explicit exam labels; never equate different numbers or a final/midterm."""
+    text = title.casefold()
+    if re.search(r"\bfinal\b", text):
+        return ("final", "") if re.fullmatch(r"\s*(?:the\s+)?final(?:\s+exam(?:ination)?)?\s*", text) else None
+    number = re.fullmatch(r"\s*(?:exam(?:ination)?|midterm(?:\s+exam)?|test)\s*#?\s*(\d+)\s*", text)
+    if number:
+        return "numbered", str(int(number[1]))
+    if re.fullmatch(r"\s*midterm(?:\s+exam(?:ination)?)?\s*", text):
+        return "midterm", ""
+    return None
+
+
+@dataclass(frozen=True)
+class MergeSuggestion:
+    target: WorkItem
+    accept_date: bool
+
+
+def suggested_merge(candidate: WorkItem, existing: list[WorkItem]) -> MergeSuggestion | None:
+    matches = suggested_matches(candidate, existing)
+    if len(matches) != 1:
+        return None
+    target = matches[0]
+    if target.review_status == "removed" or target.kind != candidate.kind:
+        return None
+    # An unnumbered "Exam" on two different dates is not a reliable identity.
+    if (candidate.kind == "exam" and exam_identity(candidate.title) is None
+            and candidate.day and target.day and candidate.day != target.day):
+        return None
+    # Imported exact dates still need human confirmation. The merge remains a draft.
+    return MergeSuggestion(target, not target.day and bool(candidate.day))
 
 
 def save_correction(store: Store, previous: WorkItem, changed: WorkItem) -> WorkItem:
@@ -87,6 +126,20 @@ def save_correction(store: Store, previous: WorkItem, changed: WorkItem) -> Work
 def correct_proposal(store: Store, previous: WorkItem, changed: WorkItem) -> WorkItem:
     changed, source = correction_evidence(previous, changed, "Manual proposal correction")
     store.correct_candidate(previous, changed, source)
+    return changed
+
+
+def accept_corrected_proposal(store: Store, candidate: WorkItem, changed: WorkItem, existing: WorkItem | None = None) -> WorkItem:
+    """Save one reviewed form and its merge/evidence in a single transaction."""
+    previous = existing or candidate
+    if previous.review_status == "removed":
+        raise ValueError("Restore removed work before merging into it")
+    if changed.id != previous.id or changed.course_id != previous.course_id:
+        raise ValueError("An edit must retain the work's course and identity")
+    evidence = tuple(dict.fromkeys((*previous.evidence, *candidate.evidence)))
+    changed, source = correction_evidence(replace(previous, evidence=evidence), changed, "Manual proposal review")
+    changed = replace(changed, revision=previous.revision + 1 if existing else 1)
+    store.decide_candidate(candidate, changed, previous.revision if existing else None, correction=source)
     return changed
 
 

@@ -13,11 +13,14 @@ Start with the [Mac](trial-macos.md) or [Windows](trial-windows.md) guide. Retur
 1. **Setup:** create `TRIAL 101` with the intended year and your IANA time zone.
    If the wizard created it, select it rather than making another.
 2. **Import/review:** import `examples/student-trial.txt` and keep all three proposals.
-   Set Alpha at least ten minutes ahead, end `-`, Important `yes`, tag `trial`, Done
-   `no`, reminder `1`; confirm. Keep Final exam a draft and Project outline undated.
+   In **My work / edit dates > Alpha > Custom / fix**, set Alpha at least ten minutes
+   ahead, leave End blank, check Important, add tag `trial`, leave Done unchecked,
+   set reminder `1`, then **Save and confirm**. Keep Final exam a draft and Project outline undated.
 3. **No syllabus/restart:** create `TRIAL 102` with a manual undated `Project report`.
+   Use **Add exam or special date**, set type Assignment, and leave Date blank.
    Quit/reopen the same workspace. Paste a report announcement with an explicit
-   future date, match it to the saved report, accept the date and confirm all-day.
+   future date; in **Review suggested work**, accept the suggested merge, then
+   confirm through **My work**. Leave Start blank for all-day.
    Expect one report, with the same identity.
 4. **Organization:** set course colors 9 and 10; reconfirm affected work. Show
    Alpha's week and Needs dates. Explain Important versus Done in your own words.
@@ -48,7 +51,7 @@ Professor office hours: Wednesday 09:00-10:00
 
 Review Class meetings: expect Tuesday/Thursday, no Wednesday office hours. Confirm
 an inclusive short future range, exclude one matching day, and check every date,
-color and 15-minute reminder. Open `details`; cancel once and verify nothing saved,
+color and 15-minute reminder. Open **Show source details**; cancel once and verify nothing saved,
 then repeat and save. Sync, verify events, and repeat Sync/reimport without duplicates.
 
 Next paste a dated `Class schedule` with two future dates and one `No class` row.

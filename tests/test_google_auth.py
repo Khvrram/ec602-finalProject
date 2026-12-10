@@ -67,6 +67,7 @@ def test_pkce_loopback_scope_check_and_refresh_only_storage(
 ) -> None:
     calls: dict[str, Any] = {}
     backend = MemoryKeyring()
+    notices: list[str] = []
 
     class FakeFlow:
         def run_local_server(self, **kwargs: Any) -> SimpleNamespace:
@@ -82,17 +83,31 @@ def test_pkce_loopback_scope_check_and_refresh_only_storage(
     assert "synthetic-client-secret" not in repr(client)
     if len(granted) == 1:
         with pytest.raises(auth.AuthError, match="Both Calendar permissions"):
-            auth.authorize(client, cast(KeyringBackend, backend))
+            auth.authorize(client, cast(KeyringBackend, backend), write=notices.append)
         assert backend.items == {}
     else:
-        auth.authorize(client, cast(KeyringBackend, backend))
+        auth.authorize(client, cast(KeyringBackend, backend), write=notices.append)
         assert list(backend.items.values()) == ["synthetic-refresh"]
         credentials = auth.stored_credentials(client, cast(KeyringBackend, backend))
         assert credentials.token is None
         assert credentials.refresh_token == "synthetic-refresh"
     assert calls["autogenerate_code_verifier"] is True
     assert calls["host"] == "127.0.0.1" and calls["port"] == 0
-    assert "{url}" not in calls["authorization_prompt_message"]
+    assert calls["authorization_prompt_message"] == ""
+    assert len(notices) == 1 and "browser" in notices[0]
+    assert "synthetic" not in notices[0]
+
+
+def test_missing_folder_and_invalid_credentials_have_distinct_errors(tmp_path: Path) -> None:
+    with pytest.raises(auth.AuthError, match="folder"):
+        auth.load_client(tmp_path)
+    with pytest.raises(auth.AuthError, match="not found"):
+        auth.load_client(tmp_path / "missing.json")
+    bad = tmp_path / "bad.json"
+    bad.write_text("private-file-contents", encoding="utf-8")
+    with pytest.raises(auth.AuthError, match="not a valid Google Desktop") as caught:
+        auth.load_client(bad)
+    assert "private-file-contents" not in str(caught.value)
 
 
 def test_missing_authorization_is_actionable(client_file: Path) -> None:

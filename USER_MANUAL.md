@@ -24,7 +24,7 @@ py setup_app.py
 python3 setup_app.py
 ```
 
-Follow setup; skip Google with `no` if credentials aren't ready. Create and save
+Follow setup; choose **No** for Google if credentials aren't ready. Create and save
 your first course to reach the main menu.
 To try the app without Google, use [practice mode](#practice-without-google).
 
@@ -49,28 +49,34 @@ These commands open the installed app and your saved work. If you used `--data-d
 during setup, include the same path when reopening; for practice, also include
 `--simulate`.
 
-Type a menu number and press Enter. Enter accepts the bracketed default; type
-`yes` when asked to save or approve. `/back` cancels the current step. **Quit**
-closes the app; saved work remains. Most actions return to the main menu.
-**Review** below means **Review / Organize / Needs dates** on that menu.
+Use **↑/↓ and Enter** to choose, **Tab** to move between fields, and **Esc / Back**
+to cancel. Mouse selection works too. **Ctrl+F** searches a list; **Ctrl+Enter**
+submits a form or pasted text. Scroll the upper panel for source details/results.
+**Ctrl+Q** quits and keeps saved work; an operation already running finishes first.
+
+**Suggested** is highlighted first: Enter accepts it. Press ↓ for **Custom / fix**.
+Google writes always require a separate Sync approval. For older terminals or
+numbered prompts, add `--plain` to your launch command.
 
 ## Create a course and add work
 
-1. Use the course created during setup. **Courses > Create course** adds another:
+1. Use the course created during setup. **Courses / colors > Create course** adds another:
    enter its name, term/year and a time zone such as `America/New_York`. Switch with
-   **Courses > Select course**; check the main-menu heading.
-2. **Import / Add work:** choose **PDF or UTF-8 text/Markdown** and enter a full file
-   path, **Paste announcement** (end with `.` alone), or **Add manually** and save.
-   File paths accept spaces and surrounding double quotes.
-3. **Review > Import proposals:** inspect each item and choose **Keep as new draft**,
-   correct, discard or leave pending. After correcting, reopen the proposal to keep it.
-   Kept proposals and manual drafts appear in **Review > Saved work**.
-4. [Confirm each dated draft](#organize-and-confirm) before Sync. Undated work stays
-   in **Needs dates** until you supply a date.
+   **Courses / colors > Select course**; check the course shown at the top.
+2. **Add exam or special date:** fill in the title, type, date and optional times,
+   tags, importance and reminder. Choose **Save and confirm**, then **Sync changes**
+   when ready. This also works for courses with no syllabus.
+3. **Import a syllabus:** use **Browse** or enter the full PDF/text/Markdown filename.
+   **Paste an announcement** accepts multiple lines; Ctrl+Enter imports them.
+4. **Review suggested work:** select a proposal and inspect its source/date.
+   Enter keeps it as a draft or accepts the shown merge. **Custom / fix** lets you
+   merge into a chosen saved item or edit/save a separate item in one form.
+5. [Confirm dated drafts](#organize-and-confirm) before Sync. Review imported
+   classes separately under **Class meetings**.
 
-For manual dates/times, use `YYYY-MM-DD` and 24-hour `HH:MM`. At **Date**, `-` means
-unknown; at **Start**, all-day; at **End**, a point deadline. An end time must be
-later on the same day.
+Dates use `YYYY-MM-DD`; times use 24-hour `HH:MM`. A blank date saves undated work.
+A blank start means all-day; a blank end displays a point deadline for 15 minutes
+by default. An end time must be later on the same day. All times use the shown course zone.
 
 Import sends nothing. PDFs use text or local OCR, which can take time. Website
 PDFs contain captured pages only. Extraction can miss wrapped/relative deadlines
@@ -80,7 +86,7 @@ missing work manually. Zero proposals does not mean zero coursework.
 
 ## Review class meetings
 
-Open **Review > Class meetings** and select the source. Dated class schedules
+Open **Class meetings** and select the source. Dated class schedules
 take priority; labeled weekly class times are the fallback. Check that office
 hours were excluded. **R = Thursday; TR or T TR = Tuesday/Thursday.**
 
@@ -89,9 +95,9 @@ hours were excluded. **R = Thursday; TR or T TR = Tuesday/Thursday.**
    `YYYY-MM-DD`, or `-` for none. University holidays are not fetched automatically.
 3. Confirm weekdays, start/end times and the reminder (default 15 minutes).
    Dated rows keep their explicit times; your defaults fill missing times.
-4. Check every generated date/time. Enter `details` for source evidence, then
-   `yes` to save. `no` or `/back` cancels the batch.
-5. **Sync** to send the saved sessions.
+4. Check every generated date/time. **Show source details** opens evidence;
+   **Save the shown sessions** confirms the batch. **Keep reviewing / cancel** or Esc cancels.
+5. **Sync changes** sends the saved sessions after approval.
 
 Use **Discard a class schedule proposal** for a false detection. Correct or remove
 saved sessions individually. Alternate-week and weekday-range wording needs
@@ -100,45 +106,47 @@ are not overdue deadlines.
 
 ## Organize and confirm
 
-1. Open **Review > Saved work** and select an item. Use **Edit title/date/time/kind**
-   to correct it, or **Importance / tags / done / reminder** to organize it; save changes.
-   Tags are comma-separated; `-` clears them.
-2. Reopen the item and choose **Confirm date and representation**. Check the date,
-   time zone, all-day or timed representation, and reminder; answer `yes` to **Save
-   this change**. Its status becomes `confirmed`.
-3. Repeat for each dated draft, then [Sync](#send-update-and-remove-events).
-   Edits require confirmation again.
+1. Open **My work / edit dates** and select an item. Check its date, time zone,
+   reminder and source in the upper panel.
+2. For a correct dated draft, Enter accepts **Suggested — confirm**. To change
+   anything, choose **Custom / fix**, edit the form, then **Save and confirm**.
+   Tags are comma-separated; blank clears them. Invalid entries stay in the form.
+3. Use **Mark done / Mark not done** for completion, then approve the local change.
+   [Sync](#send-update-and-remove-events) sends confirmed changes to Google.
 
-Change course colors under **Courses > Edit selected course / color / defaults**;
+Change course colors under **Courses / colors > Edit selected course / color / defaults**;
 save, then reconfirm affected work. Colors represent courses; importance and
 completion are separate.
 
-Undated work stays in **Needs dates** without becoming overdue or generating
-reminders. Edit the saved item when a date arrives, or import the update and
-**Match to existing work > Accept proposed date/time; retain my title and
-organization**. Confirm afterward; a title match is only a suggestion.
+Undated work appears in My work and Weekly review's **Needs dates**, without
+becoming overdue or generating reminders. Add its date through **Custom / fix**,
+or import a later announcement and review its proposed merge. A suggested merge
+keeps saved dates, fills a previously unknown date and stays a draft for confirmation.
+Ambiguous matches stay pending until you choose; they never merge automatically.
 
 ## Connect Google Calendar
 
 Follow [Google setup](docs/google-calendar.md) to obtain and store a Desktop client
 JSON. Invited testers get it privately from the owner and sign in with their own account.
 
-Choose **Connections > Sign in or reconnect**, enter the file path, finish browser
-consent, then return to the terminal. Select a writable calendar and answer `yes`
-to **Select this target**. Your primary calendar is supported. If setup already
+Choose **Google Calendar / connections > Sign in or reconnect**. Use **Browse** or
+enter the full JSON filename, not just the folder. Enter accepts the displayed path.
+Finish browser consent, then return to the terminal. Select a writable calendar
+(read-only calendars are disabled) and approve **Select this target**. Your primary calendar is supported. If setup already
 connected the intended calendar, continue to Sync.
 After restarting, **Use saved login / choose calendar** reuses authorization.
 
 ## Send, update and remove events
 
-With Google connected, choose **Sync** from the main menu. It previews changes
+With Google connected, choose **Sync changes** from the home screen. It previews changes
 across all courses for the selected calendar. Drafts and undated work are not sent.
 Check the account, calendar and each create/update/delete, then approve.
 Open the returned Google links to verify results. Repeating Sync without changes
 should produce no writes.
 
-- **Update:** edit the saved item, confirm, then Sync.
-- **Delete:** choose **Remove (preview calendar deletion later)**, then approve deletion in Sync.
+- **Update:** edit the saved item, **Save and confirm**, then Sync.
+- **Delete:** in My work, choose **Remove this item**, approve locally, then approve deletion in Sync.
+- **Restore:** select the removed item in My work, approve restoring it as a draft, then confirm and Sync.
 - **Retry:** run Sync again. For a remote conflict, inspect **Review remote conflict**
   before allowing a local overwrite; it does not import Google's edits.
 
@@ -148,12 +156,13 @@ unwanted events through Sync before disconnecting or discarding a workspace.
 
 ## Clear older calendar events
 
-Choose **Connections > Clear app events through date**. It previews only app-created
+Choose **Google Calendar / connections > Clear app events through date**. It previews only app-created
 events whose **start date is on or before the cutoff**, in the selected calendar's
 time zone. This can include app events from older workspaces.
 
 Check the account, calendar and event list. Type the exact
-`DELETE <calendar ID> THROUGH <date>` phrase to delete; Enter or `/back` cancels.
+`DELETE <calendar ID> THROUGH <date>` phrase to enable **Delete events**. Choose
+**Back / Esc** to cancel; blank Enter cannot delete anything.
 Unrelated/future events are excluded. Protected or changed events are skipped and
 reported. Deletions are verified and have no automatic undo.
 
@@ -185,7 +194,7 @@ receipt or a missed attempt; saved alarm settings alone do not prove delivery.
 optional. Overdue is evaluated as of now. Needs dates and sync failures are separate.
 Edit from this view, then confirm and Sync changes intended for Google.
 
-**Export ICS:** enter an output path ending in `.ics` and approve saving.
+**Export calendar file:** enter an output path ending in `.ics` and approve saving.
 For example, `calendar.ics` saves in the project folder. It includes confirmed
 dated work across courses as a snapshot; importers may ignore colors/alarms or
 duplicate repeated imports. Prefer direct Sync for managed updates.
@@ -196,6 +205,8 @@ duplicate repeated imports. Prefer direct Sync for managed updates.
 | --- | --- |
 | `py` / `python3` unavailable, or setup file not found | Check [prerequisites](docs/installation.md) and open the extracted folder containing `setup_app.py` |
 | Installation or Intel Mac build fails | Check [prerequisites](docs/installation.md), retain the error, then rerun setup |
+| Interface unavailable or missing dependencies after updating | Rerun setup once; use `--launch --plain` for numbered prompts |
+| Credentials path rejected | Include the `.json` filename or use Browse; a folder alone is not a client file |
 | PDF unreadable / OCR fails | Try another copy or text/manual entry; distinguish failure from zero proposals |
 | Missing or wrong proposals | Compare with the source; correct, add manually or paste later information |
 | Google denies access | Check the Desktop JSON, invited account, both permissions and school/admin restrictions |
@@ -222,9 +233,24 @@ python3 setup_app.py --simulate --data-dir "practice workspace"
 ```
 
 Skip connection during setup, then create a practice course. Before Sync, use
-**Connections > Select writable test calendar** and approve a writable target.
+**Google Calendar / connections > Select writable test calendar** and approve a writable target.
 Practice never sends Google events or notifications. To reopen, add `--launch`
 to the same command, keeping `--simulate` and the same `--data-dir`.
+
+<details>
+<summary>Numbered / plain mode</summary>
+
+Add `--plain` to setup or launch. Piped input/output automatically uses this mode.
+Type a menu number, then Enter; Enter accepts bracketed defaults. Type `yes` to
+approve, or `/back` to cancel. Pasted text ends with `.` on a line by itself.
+
+Plain menu equivalents: **Import / Add work** imports/pastes/adds manually;
+**Review / Organize / Needs dates** reviews proposals, edits and confirms work;
+**Connections**, **Sync** and **Export ICS** perform the corresponding home actions.
+Plain manual entry stays a draft: reopen it under **Review > Saved work** and
+**Confirm date and representation** before Sync.
+
+</details>
 
 <details>
 <summary>Course defaults and other weekday forms</summary>
@@ -241,7 +267,7 @@ from course-local midnight. Other weekday forms include `TuTh`, `TTh`,
 
 Identical imports preserve edits without new proposals. Changed sources need
 review and never delete missing work. Class dates with existing sessions,
-including removed ones, are marked **RETAIN**. Correct these in Saved work;
+including removed ones, are marked **RETAIN**. Correct these in My work;
 add a legitimate second same-day session manually with kind `meeting` and both
 start/end times. Reimport an older source once after upgrading from a version
 without class extraction.

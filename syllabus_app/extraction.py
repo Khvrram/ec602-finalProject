@@ -77,6 +77,9 @@ def title_and_kind(text: str) -> tuple[str, Kind] | None:
         return None
     word = match[0].lower()
     if word.startswith("midterm"):
+        numbered = re.match(r"midterm(?: exam)?\s*#?\s*(\d+)\b(?=\s*(?:[:;—–-]|\b(?:on|due|date|TBA|TBD)\b|$))", text[match.start():], re.I)
+        if numbered:
+            return f"Midterm {numbered[1]}", "exam"
         return "Midterm exam", "exam"
     if word == "final exam":
         return "Final exam", "exam"

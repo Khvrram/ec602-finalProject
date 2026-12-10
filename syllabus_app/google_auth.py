@@ -9,7 +9,7 @@ import sys
 import webbrowser
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urlparse
 
 from google.auth.exceptions import GoogleAuthError
@@ -75,7 +75,15 @@ class DesktopClient:
 def load_client(path: Path) -> DesktopClient:
     """Validate the downloaded file without printing any of its values."""
     try:
-        document = json.loads(path.read_text(encoding="utf-8-sig"))
+        if path.is_dir():
+            raise AuthError("The credentials path is a folder. Select the Desktop app JSON file inside it.")
+        content = path.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        raise AuthError("Credentials file not found. Check the full path, including the JSON filename.") from None
+    except (OSError, UnicodeError):
+        raise AuthError("Credentials file could not be read. Check file permissions and UTF-8 encoding.") from None
+    try:
+        document = json.loads(content)
         installed = document["installed"]
         required = ("client_id", "project_id", "client_secret", "auth_uri", "token_uri")
         if not all(isinstance(installed[k], str) and installed[k] for k in required):
@@ -94,7 +102,7 @@ def load_client(path: Path) -> DesktopClient:
                 raise ValueError
         return DesktopClient(installed["client_id"], installed["project_id"], installed["client_secret"])
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
-        raise AuthError("Client file is missing or is not a valid Google Desktop app JSON. Re-download it from Google Cloud.") from None
+        raise AuthError("This file is not a valid Google Desktop app JSON. Download a Desktop app client from Google Cloud.") from None
 
 
 def native_keyring() -> KeyringBackend:
@@ -125,7 +133,7 @@ def stored_credentials(client: DesktopClient, backend: KeyringBackend) -> Creden
     )
 
 
-def authorize(client: DesktopClient, backend: KeyringBackend, timeout: int = 600) -> None:
+def authorize(client: DesktopClient, backend: KeyringBackend, timeout: int = 600, *, write: Callable[[str], None] = print) -> None:
     # OAuth library debug logs can contain callback codes or token responses.
     for name in ("google_auth_oauthlib", "oauthlib", "requests_oauthlib", "urllib3"):
         logging.getLogger(name).setLevel(logging.CRITICAL)
@@ -133,9 +141,10 @@ def authorize(client: DesktopClient, backend: KeyringBackend, timeout: int = 600
         client.oauth_config(), scopes=SCOPES, autogenerate_code_verifier=True,
     )
     try:
+        write("Opening Google sign-in in your browser. Approve both Calendar permissions there, then return here. Sign-in waits up to ten minutes.")
         credentials = flow.run_local_server(
             host="127.0.0.1", port=0, timeout_seconds=timeout,
-            authorization_prompt_message="Google sign-in opened in your browser. Approve both Calendar permissions there.",
+            authorization_prompt_message="",
             success_message="Google returned a response. Return to the terminal to check whether sign-in succeeded.",
             prompt="consent", access_type="offline",
         )

@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol
 from urllib.parse import quote, urlparse
 
 from google.auth.exceptions import GoogleAuthError
@@ -200,11 +200,11 @@ class GoogleConnection:
         self.client_path, self.backend = client_path, backend
         self.session: AuthorizedSession | None = None
 
-    def open(self, login: bool = False) -> GoogleProvider:
+    def open(self, login: bool = False, *, write: Callable[[str], None] = print) -> GoogleProvider:
         client = auth.load_client(self.client_path)
         backend = self.backend if self.backend is not None else auth.native_keyring()
         if login:
-            auth.authorize(client, backend)
+            auth.authorize(client, backend, write=write)
         credentials = auth.stored_credentials(client, backend)
         self.close()
         self.session = AuthorizedSession(credentials)

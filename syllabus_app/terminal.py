@@ -25,6 +25,24 @@ class Back(Exception):
     pass
 
 
+def expanded_path(text: str) -> Path:
+    value = text.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        value = value[1:-1]
+    if not value:
+        raise ValueError("Enter a full file path, including the filename.")
+    return Path(os.path.expandvars(value)).expanduser()
+
+
+def input_path(text: str, *, existing: bool = True) -> Path:
+    path = expanded_path(text)
+    if path.is_dir():
+        raise ValueError("This is a folder. Choose the file inside it, including its filename.")
+    if existing and not path.is_file():
+        raise ValueError("File not found. Check the full path, including the filename.")
+    return path
+
+
 class Terminal:
     def __init__(self, store: Store, provider: Provider | None = None, read: Callable[[str], str] = input, write: Callable[[str], None] = print, now: Callable[[], datetime] | None = None, connection: GoogleConnection | None = None) -> None:
         self.store, self.provider, self.read, self.write = store, provider, read, write
@@ -41,15 +59,33 @@ class Terminal:
             raise Back
         return answer if answer or default is None else default
 
-    def choose(self, prompt: str, options: list[str]) -> int:
+    def choose(self, prompt: str, options: list[str], *, disabled: frozenset[int] = frozenset(), default: int | None = None, home: bool = False) -> int:
+        if not options or all(index in disabled for index in range(len(options))):
+            raise ValueError("No available choices. Check the connection or add work first.")
         self.say(prompt)
         for index, label in enumerate(options, 1):
             self.say(f"  {index}. {label}")
         while True:
-            answer = self.ask("Number (or /back)")
-            if answer.isdecimal() and 1 <= int(answer) <= len(options):
+            answer = self.ask("Number (or /back)", str(default + 1) if default is not None else None)
+            if answer.isdecimal() and 1 <= int(answer) <= len(options) and int(answer) - 1 not in disabled:
                 return int(answer) - 1
-            self.say(f"Choose a number from 1 to {len(options)}.")
+            self.say(f"Choose a number from 1 to {len(options)}; unavailable choices cannot be selected.")
+
+    def file_path(self, prompt: str, default: str | None = None, *, save: bool = False) -> Path:
+        return self.value(prompt, lambda value: input_path(value, existing=not save), default)
+
+    def paste(self) -> str:
+        self.say("Paste lines; finish with a line containing only . (or /back to cancel).")
+        lines = []
+        while (line := self.ask("")) != ".":
+            lines.append(line)
+        return "\n".join(lines)
+
+    def class_decision(self, count: int) -> str:
+        return self.ask(f"Save {count} new class sessions locally and finish this proposal? yes / no / details", "no").lower()
+
+    def confirm_clear(self, phrase: str) -> bool:
+        return self.ask(f"To delete exactly these events, type {phrase}", "") == phrase
 
     def value[T](self, prompt: str, parse: Callable[[str], T], default: str | None = None) -> T:
         while True:
@@ -82,13 +118,18 @@ class Terminal:
             raise ValueError("Create or select a course first")
         return self.store.course(current)
 
+    def home_actions(self) -> list[tuple[str, Callable[[], None]]]:
+        return [("Courses", self.courses), ("Import / Add work", self.import_add),
+                ("Review / Organize / Needs dates", self.review), ("Weekly review", self.week),
+                ("Connections", self.connections), ("Sync", self.sync), ("Export ICS", self.export_ics)]
+
     def run(self, setup: bool = False) -> None:
-        self.say("Syllabus Calendar — local review. /back cancels the current step.")
+        self.say("Syllabus Calendar — review locally, then approve Sync when ready.")
         if isinstance(self.provider, SimulatedProvider):
             self.say("SIMULATION: Sync changes a local test calendar only. No Google events or notifications are sent.")
         else:
             self.say("Google Calendar: writes require an approved preview. Local work is saved between sessions.")
-        actions = [self.courses, self.import_add, self.review, self.week, self.connections, self.sync, self.export_ics]
+        actions = self.home_actions()
         try:
             if setup:
                 try:
@@ -99,10 +140,10 @@ class Terminal:
                 try:
                     current = self.store.setting("course")
                     label = self.store.course(current).name if current else "no course selected"
-                    choice = self.choose(f"Main menu — {label}", ["Courses", "Import / Add work", "Review / Organize / Needs dates", "Weekly review", "Connections", "Sync", "Export ICS", "Quit"])
-                    if choice == 7:
+                    choice = self.choose(f"Main menu — {label}", [label for label, _ in actions] + ["Quit"], home=True)
+                    if choice == len(actions):
                         break
-                    actions[choice]()
+                    actions[choice][1]()
                 except Back:
                     self.say("Cancelled. Previously saved work is preserved.")
                 except (ValueError, ProviderError, OSError, sqlite3.Error) as error:
@@ -112,7 +153,7 @@ class Terminal:
         self.say("Saved work is ready for next time.")
 
     def setup(self) -> None:
-        self.say("Guided setup — Google connection, then your course. /back opens the normal menu. Saved courses and calendar mappings are retained.")
+        self.say("Guided setup — Google connection, then your course. Cancel to return to the main menu. Saved courses and calendar mappings are retained.")
         self.say("Google requires a Desktop app credentials JSON and browser consent. Instructions: https://github.com/Khvrram/ec602-finalProject/blob/main/docs/google-calendar.md")
         if self.yes("Connect or select Google now (choose no if credentials are not ready)"):
             try:
@@ -124,7 +165,7 @@ class Terminal:
             self.courses()
         elif self.yes("Create, select, or adjust a course now"):
             self.courses()
-        self.say("Setup finished. Import / Add work accepts syllabi and announcements. Review class meetings and deadlines before Sync. Google sends reminders after the app closes; check notification permissions in Connections > Reminder setup help.")
+        self.say("Setup finished. Add work, import a syllabus, or paste an announcement from the main menu. Review class meetings and deadlines before Sync. Google sends reminders after the app closes; check notification permissions in Connections > Reminder setup help.")
 
     def courses(self) -> None:
         action = self.choose("Courses", ["Create course (no syllabus required)", "Select course", "Edit selected course / color / defaults"])
@@ -165,13 +206,9 @@ class Terminal:
         course = self.course()
         action = self.choose("Import / Add work", ["PDF or UTF-8 text/Markdown", "Paste announcement", "Add manually"])
         if action == 0:
-            source = import_file(self.store, course, Path(self.ask("File path").strip('"')))
+            source = import_file(self.store, course, self.file_path("File path"))
         elif action == 1:
-            self.say("Paste lines; finish with a line containing only . (or /back to cancel).")
-            lines = []
-            while (line := self.ask("")) != ".":
-                lines.append(line)
-            source = import_text(self.store, course, "\n".join(lines))
+            source = import_text(self.store, course, self.paste())
         else:
             title = self.value("Work title", clean_text)
             kind = self.kind()
@@ -403,16 +440,22 @@ class Terminal:
                     self.store.set_setting("target", None)
                     self.say("Disconnected. Previously sent events and reminders remain in Google. Reconnect to change them.")
                 return
-            path = Path(self.ask("Google Desktop credentials JSON path", str(self.connection.client_path if self.connection else default_client_path())).strip('"')).expanduser()
+            path = self.file_path("Google Desktop credentials JSON file", str(self.connection.client_path if self.connection else default_client_path()))
+            connection = GoogleConnection(path)
+            try:
+                provider = connection.open(login=action == 1, write=self.say)
+            except BaseException:
+                connection.close()
+                raise
             if self.connection:
                 self.connection.close()
-            self.provider = None
-            self.connection = GoogleConnection(path)
-            self.provider = self.connection.open(login=action == 1)
+            self.connection, self.provider = connection, provider
             self.store.set_setting("google_client", str(path.resolve()))
         assert self.provider is not None
         targets = self.provider.calendars()
-        target = targets[self.choose("Calendars", [f"{t.name} — {t.account} — {'writable' if t.writable else 'read-only'}" for t in targets])]
+        if not any(t.writable for t in targets):
+            raise ValueError("This account has no writable calendars. Connect an account with permission to edit a calendar.")
+        target = targets[self.choose("Choose a calendar", [f"{t.name} — {t.account} — {'writable' if t.writable else 'read-only'}" for t in targets], disabled=frozenset(i for i, t in enumerate(targets) if not t.writable))]
         if self.yes("Select this target; previous mappings will be retained"):
             select_target(self.store, self.provider, target.calendar_id)
 
@@ -447,7 +490,7 @@ class Terminal:
             results = execute_clear(self.store, self.provider, plan, cancel=True)
         else:
             phrase = f"DELETE {target.calendar_id} THROUGH {job['cutoff']}"
-            if self.ask(f"To delete exactly these events, type {phrase}", "") != phrase:
+            if not self.confirm_clear(phrase):
                 self.say("Cancelled; no deletion was requested.")
                 return 2
             results = execute_clear(self.store, self.provider, plan)
@@ -490,7 +533,7 @@ class Terminal:
     def export_ics(self) -> None:
         content, count = export_calendar(self.store, self.now())
         self.say(f"Export {count} confirmed dated events across all courses. This is a file snapshot; importing it does not establish Google sync mappings. Calendar importers may ignore alarms/colors and may duplicate repeated imports. Prefer direct Sync for managed updates and verified reminders.")
-        path = Path(self.ask("Output .ics path").strip('"')).expanduser()
+        path = self.file_path("Output .ics path", save=True)
         if path.suffix.lower() != ".ics":
             raise ValueError("Use an .ics filename")
         if self.yes(f"{'Replace existing' if path.exists() else 'Write'} file {path}"):
@@ -531,20 +574,14 @@ def data_directory() -> Path:
     raise ValueError("Supported platforms are Windows and macOS")
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Review syllabus work and explicitly sync approved deadlines to Google Calendar")
-    parser.add_argument("--data-dir", type=Path, help="Override the OS user-data directory")
-    parser.add_argument("--simulate", action="store_true", help="Use a persistent local fake calendar; never contacts Google")
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--setup", action="store_true", help="Run guided Google and course setup again")
-    mode.add_argument("--clear-through", type=date.fromisoformat, metavar="YYYY-MM-DD", help="Preview and confirm clearing app-created events through this date")
-    args = parser.parse_args()
-    store = simulation = connection = None
+def run_session(directory: Path, *, simulate: bool = False, setup: bool = False, clear_through: date | None = None,
+                terminal_factory: Callable[..., Terminal] = Terminal, write: Callable[[str], None] = print) -> int:
+    """Own connections on the calling thread; both interfaces use these workflows."""
+    store = simulation = connection = terminal = None
     try:
-        directory = args.data_dir or data_directory()
         store = Store(directory / "work.sqlite3")
         provider: Provider | None = None
-        if args.simulate:
+        if simulate:
             simulation = SimulatedProvider(directory / "simulation.sqlite3")
             provider = simulation
         elif saved := store.setting("google_client"):
@@ -552,28 +589,50 @@ def main() -> int:
             try:
                 provider = connection.open()
             except ProviderError as error:
-                print(str(error))
-        terminal = Terminal(store, provider, connection=connection)
-        try:
-            if args.clear_through is not None:
-                try:
-                    return terminal.clear_calendar(args.clear_through)
-                except (Back, EOFError, KeyboardInterrupt):
-                    print("Clear cancelled; any saved progress is retained for retry.")
-                    return 2
-            terminal.run(setup=args.setup or (not args.simulate and not store.courses()))
-        finally:
-            if terminal.connection:
-                terminal.connection.close()
+                write(str(error))
+        terminal = terminal_factory(store, provider, connection=connection, write=write)
+        if clear_through is not None:
+            try:
+                return terminal.clear_calendar(clear_through)
+            except (Back, EOFError, KeyboardInterrupt):
+                write("Clear cancelled; any saved progress is retained for retry.")
+                return 2
+        terminal.run(setup=setup or (not simulate and not store.courses()))
         return 0
     except (ValueError, ProviderError, OSError, sqlite3.Error) as error:
-        print(f"Could not open the application: {error}", file=sys.stderr)
+        write(f"Could not open the application: {error}")
         return 1
     finally:
+        active_connection = terminal.connection if terminal else connection
+        if active_connection:
+            active_connection.close()
         if simulation:
             simulation.close()
         if store:
             store.close()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Review syllabus work and explicitly sync approved deadlines to Google Calendar")
+    parser.add_argument("--data-dir", type=Path, help="Override the OS user-data directory")
+    parser.add_argument("--simulate", action="store_true", help="Use a persistent local fake calendar; never contacts Google")
+    parser.add_argument("--plain", action="store_true", help="Use numbered text prompts instead of the interactive interface")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--setup", action="store_true", help="Run guided Google and course setup again")
+    mode.add_argument("--clear-through", type=date.fromisoformat, metavar="YYYY-MM-DD", help="Preview and confirm clearing app-created events through this date")
+    args = parser.parse_args()
+    try:
+        directory = args.data_dir or data_directory()
+    except ValueError as error:
+        print(str(error), file=sys.stderr)
+        return 1
+    if not args.plain and sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("TERM") != "dumb":
+        from syllabus_app.tui import CalendarApp
+        result = CalendarApp(directory, simulate=args.simulate, setup=args.setup, clear_through=args.clear_through).run()
+        if not result:
+            print("Saved work is ready for next time.")
+        return result or 0
+    return run_session(directory, simulate=args.simulate, setup=args.setup, clear_through=args.clear_through)
 
 
 if __name__ == "__main__":
