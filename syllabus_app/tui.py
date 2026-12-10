@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
@@ -655,6 +656,11 @@ class CalendarApp(App[int]):
         self.output_lines: list[str] = []
         self.cancellable = Event()  # set while a file import can be cancelled between pages
         self.cancel_read = Event()
+        self.activity = asyncio.Condition()  # notified when a prompt is mounted or the session ends (tests wait on it)
+
+    async def announce(self) -> None:
+        async with self.activity:
+            self.activity.notify_all()
 
     def start_cancellable(self) -> None:
         self.cancel_read.clear()
@@ -763,6 +769,7 @@ class CalendarApp(App[int]):
         busy = self.find("#busy")
         if busy:
             busy.display = False
+        await self.announce()
 
     def reply(self, request: Request, answer: Answer | None) -> None:
         if self.active_request is not request or request.ready.is_set():
@@ -834,4 +841,5 @@ class CalendarApp(App[int]):
         if event.worker is self.session_worker and event.state == WorkerState.ERROR:
             self.failure = event.worker.error
             self.stopping.set()
+            self.call_later(self.announce)
             self.exit(1, message="The interface stopped unexpectedly. Reopen saved work with --plain and report the step that failed.")

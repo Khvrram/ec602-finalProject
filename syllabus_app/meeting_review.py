@@ -115,7 +115,7 @@ def range_steps(ui: Terminal, proposal: MeetingProposal) -> list[Step]:
         ui.say("Source exclusions (canceled classes / exam sessions): " + (", ".join(proposal.excluded) or "none"))
         default = ", ".join(sorted(previous)) if previous else None
         return ui.value("Confirm extra holidays/cancellations: comma-separated YYYY-MM-DD, or - for none",
-                        parse_exclusions, default)
+                        parse_exclusions, default, blank="-")
     return [start, end, exclusions]
 
 

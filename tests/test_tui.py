@@ -23,19 +23,32 @@ def workspace(path: Path) -> Course:
         return course
 
 
+async def until(app, ready, what, timeout=15):
+    """Wait for `ready()`; the app announces every prompt it mounts, so there is no polling interval to tune."""
+    async def wait():
+        async with app.activity:
+            await app.activity.wait_for(lambda: bool(app.failure) or ready())
+    try:
+        await asyncio.wait_for(wait(), timeout)
+    except TimeoutError:
+        raise AssertionError(f"Expected {what}; actual {app.active_request}") from None
+    if app.failure:
+        raise app.failure
+
+
+def mounted_prompt(app):
+    request = app.active_request
+    panes = list(app.query(PromptPane))
+    return request if request and panes and panes[0].prompt is request.prompt and panes[0].is_mounted else None
+
+
 async def wait_prompt(app, pilot, title=None, *, home=False, error=False):
-    for _ in range(150):
-        await pilot.pause(0.01)
-        if app.failure:
-            raise app.failure
-        request = app.active_request
-        panes = list(app.query(PromptPane))
-        if (request and panes and panes[0].prompt is request.prompt and panes[0].is_mounted
-                and (not home or request.prompt.home)
-                and (title is None or title in request.prompt.title)
-                and (not error or request.prompt.error)):
-            return request
-    raise AssertionError(f"Expected {title or 'home'}; actual {app.active_request}")
+    def ready():
+        request = mounted_prompt(app)
+        return bool(request and (not home or request.prompt.home) and (title is None or title in request.prompt.title)
+                    and (not error or request.prompt.error))
+    await until(app, ready, title or "the home menu")
+    return app.active_request
 
 
 async def choose(app, pilot, label):
@@ -68,11 +81,7 @@ async def fill(app, pilot, **values):
 
 async def quit_app(app, pilot):
     await pilot.press("ctrl+q")
-    for _ in range(100):
-        if app.session_finished.is_set():
-            break
-        await pilot.pause(0.01)
-    assert app.session_finished.is_set()
+    assert await asyncio.to_thread(app.session_finished.wait, 15), "the session did not finish after Ctrl+Q"
     assert app.failure is None
 
 
@@ -480,10 +489,7 @@ def test_file_browser_uses_filename_and_missing_path_keeps_form(tmp_path):
             request = await wait_prompt(app, pilot, "Choose a syllabus", error=True)
             assert "folder" in request.prompt.error
             assert await pilot.click("#browse")
-            for _ in range(100):
-                await pilot.pause(0.02)
-                if isinstance(app.screen, FilePicker):
-                    break
+            await pilot.pause()
             assert isinstance(app.screen, FilePicker)
             await pilot.press("escape")
             await pilot.pause()
@@ -528,9 +534,5 @@ def test_quitting_during_work_waits_for_completion_without_hanging(tmp_path, mon
                 assert app.stopping.is_set() and not app.session_finished.is_set()
             finally:
                 release.set()
-            for _ in range(100):
-                await pilot.pause(0.01)
-                if app.session_finished.is_set():
-                    break
-            assert app.session_finished.is_set() and app.failure is None
+            assert await asyncio.to_thread(app.session_finished.wait, 15) and app.failure is None
     asyncio.run(journey())

@@ -1,5 +1,6 @@
 """Connections menu behaviour around sign-in timeouts and Disconnect (#92), driven through the real menu."""
 
+import asyncio
 from pathlib import Path
 from typing import cast
 
@@ -14,6 +15,7 @@ from syllabus_app.google import GoogleConnection
 from syllabus_app.store import Store
 from syllabus_app.sync import Target
 from syllabus_app.terminal import Terminal
+from test_tui import until
 
 
 class MemoryKeyring:
@@ -135,7 +137,6 @@ def test_disconnect_with_no_record_reports_what_may_still_be_stored(store, monke
 
 
 def test_quitting_the_interface_cancels_a_sign_in_that_is_waiting_for_the_browser(tmp_path: Path, monkeypatch) -> None:
-    import asyncio
     from contextlib import closing as closing_store
     import syllabus_app.tui as tui
 
@@ -149,16 +150,9 @@ def test_quitting_the_interface_cancels_a_sign_in_that_is_waiting_for_the_browse
     async def journey() -> None:
         app = tui.CalendarApp(tmp_path, simulate=True)
         async with app.run_test(size=(100, 38)) as pilot:
-            for _ in range(150):
-                await pilot.pause(0.01)
-                if app.active_request:
-                    break
+            await until(app, lambda: app.active_request is not None, "the first prompt")
             await pilot.press("ctrl+q")
-            for _ in range(100):
-                if app.session_finished.is_set():
-                    break
-                await pilot.pause(0.01)
-            assert app.session_finished.is_set() and app.failure is None
+            assert await asyncio.to_thread(app.session_finished.wait, 15) and app.failure is None
 
     asyncio.run(journey())
     assert cancelled == [True]
