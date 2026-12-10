@@ -81,6 +81,15 @@ Use local SQLite for reviewed state and mappings, with transactions and a schema
 
 ## Calendar representation and planning
 
+The calendar-clear command deletes only app-owned events starting on or before
+an inclusive cutoff in the selected calendar's time zone. It lists the exact
+target/events and requires a typed confirmation. It preserves unrelated/future
+events, checks ownership and ETags, and skips protected events. A durable journal
+supports verified deletion, restart recovery and cancellation of remaining work.
+Local items stay saved; unchanged cleared revisions are not recreated by Sync.
+An explicit edit and confirmation can restore them. No calendar-wide clear API
+or unattended confirmation bypass is provided.
+
 Course colors are independent of importance. Assign a deterministic palette entry at course creation, persist it, and allow overrides. Google's 11-color event palette can repeat across courses; do not promise unlimited unique colors. Expose course names in text. Re-importing does not recolor a course.
 
 Use a readable title such as `[EC602] [Important] Final exam`, with `[Done]` for completed work. Put extra tags, completion and concise provenance in the description; do not upload whole syllabi. Course-color assignment must preserve unrelated events and calendar-wide settings. Text labels do not substitute for color or notifications.

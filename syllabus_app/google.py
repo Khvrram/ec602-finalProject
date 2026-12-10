@@ -146,6 +146,32 @@ class GoogleProvider:
             raise
         return None if result.get("status") == "cancelled" else remote_event(result)
 
+    def app_events(self, target: Target) -> list[RemoteEvent]:
+        """List marked events, including ones whose original workspace is gone."""
+        events: dict[str, RemoteEvent] = {}
+        token, seen = "", set()
+        while True:
+            params = {"privateExtendedProperty": "app=syllabus-calendar", "showDeleted": "false",
+                      "singleEvents": "false", "maxResults": "2500", "eventLabelVersion": "0"}
+            if token:
+                params["pageToken"] = token
+            result = self.api.call("GET", event_path(target), params=params)
+            page = result.get("items", [])
+            if not isinstance(page, list) or not all(isinstance(e, dict) for e in page):
+                raise ProviderError("Google returned an unreadable event list; no clear can be approved")
+            for raw in page:
+                if raw.get("status") != "cancelled":
+                    event = remote_event(raw)
+                    if event.id in events and events[event.id] != event:
+                        raise Conflict("An event changed while listing; preview the clear again")
+                    events[event.id] = event
+            token = result.get("nextPageToken", "")
+            if not isinstance(token, str) or token in seen:
+                raise ProviderError("Google returned an invalid or repeated event page; preview again")
+            if not token:
+                return list(events.values())
+            seen.add(token)
+
     def create(self, target: Target, event_id: str, payload: dict[str, Any]) -> RemoteEvent:
         body = {**deepcopy(payload), "id": event_id, "visibility": "private", "transparency": "transparent"}
         return remote_event(self.api.call("POST", event_path(target), body=body,

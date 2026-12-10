@@ -124,6 +124,8 @@ def selected_target(store: Store, provider: Provider) -> Target:
 
 def preview(store: Store, provider: Provider) -> Preview:
     target = selected_target(store, provider)
+    if store.clear_job(target.key):
+        raise StaleState("Finish or cancel the pending calendar clear before Sync")
     operations = []
     warnings = []
     for item in store.items():
@@ -135,6 +137,8 @@ def preview(store: Store, provider: Provider) -> Preview:
             payload = None
         if mapping and mapping.get("pending"):
             kind = "reconcile"
+        elif mapping and mapping.get("deleted") and mapping.get("cleared_revision") == item.revision:
+            continue
         elif item.review_status == "removed" and mapping and not mapping.get("deleted"):
             kind = "delete"
         elif payload is not None and (not mapping or mapping.get("deleted")):
@@ -277,6 +281,7 @@ def accept_remote_version(store: Store, provider: Provider, item_id: str, expect
     if remote is not None and not owned(remote, item_id):
         raise Conflict("This app no longer owns that event; overwrite is forbidden")
     result = deepcopy(mapping)
+    result.pop("cleared_revision", None)
     result.update(version=remote.version if remote else None, pending=None,
                   last_payload=remote.payload if remote else None, deleted=remote is None,
                   recreate=remote is None,

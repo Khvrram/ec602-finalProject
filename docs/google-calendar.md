@@ -44,6 +44,8 @@ For a reminder trial, use a timed event at least ten minutes ahead with a one-mi
 
 Google delivers the reminder after Python exits. Existing Windows evidence covers browser Alerts with Calendar open; a native Mac trial is still pending. All-day alarm offsets preserve the course-local reminder instant across calendar time zones; an unrepresentable offset asks for correction.
 
+For older app-created events, use the [confirmed clear command](../USER_MANUAL.md#clear-older-calendar-events). It filters the [event list](https://developers.google.com/workspace/calendar/api/v3/reference/events/list) by the app's private marker and verifies each conditional deletion; it never clears the whole calendar.
+
 ## API references
 
 The [event resource](https://developers.google.com/workspace/calendar/api/v3/reference/events) defines dates, reminder limits and ETags. Updates use [conditional patches](https://developers.google.com/workspace/calendar/api/v3/reference/events/patch); the app uses event colors with `eventLabelVersion=0` and does not change calendar-wide settings. [Reminders](https://developers.google.com/workspace/calendar/api/concepts/reminders) are distinct from change-notification webhooks. ICS export follows [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545).

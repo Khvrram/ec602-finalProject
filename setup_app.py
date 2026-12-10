@@ -64,7 +64,10 @@ def main() -> int:
     mode.add_argument("--launch", action="store_true", help="Open the installed app without reinstalling or forcing setup")
     parser.add_argument("--simulate", action="store_true", help="Practice with a local fake calendar")
     parser.add_argument("--data-dir", type=Path, help="Use a separate workspace (for example a student trial)")
+    parser.add_argument("--clear-through", metavar="YYYY-MM-DD", help="With --launch, preview and confirm clearing app-created calendar events")
     args = parser.parse_args()
+    if args.clear_through and not args.launch:
+        parser.error("Use --launch with --clear-through; connect the app before clearing a calendar")
     try:
         if sys.platform not in ("win32", "darwin"):
             raise ValueError("This app supports Windows and macOS only.")
@@ -86,6 +89,8 @@ def main() -> int:
             command.append("--simulate")
         if args.data_dir:
             command.extend(["--data-dir", str(args.data_dir.expanduser().resolve())])
+        if args.clear_through:
+            command.extend(["--clear-through", args.clear_through])
         # The interactive application has no install timeout and may remain open.
         return subprocess.run(command, cwd=ROOT, env=environment, check=False).returncode
     except (ValueError, OSError, subprocess.SubprocessError) as error:

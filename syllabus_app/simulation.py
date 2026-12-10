@@ -44,6 +44,11 @@ class SimulatedProvider:
         row = self.db.execute("SELECT version,payload FROM events WHERE target=? AND id=?", (target.key, event_id)).fetchone()
         return RemoteEvent(event_id, row[0], json.loads(row[1])) if row else None
 
+    def app_events(self, target: Target) -> list[RemoteEvent]:
+        self._check(target)
+        return [RemoteEvent(row[0], row[1], json.loads(row[2])) for row in
+                self.db.execute("SELECT id,version,payload FROM events WHERE target=?", (target.key,))]
+
     def create(self, target: Target, event_id: str, payload: dict[str, Any]) -> RemoteEvent:
         self._check(target, True)
         remote = RemoteEvent(event_id, new_id(), payload)

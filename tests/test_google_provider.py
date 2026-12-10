@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, cast
 from urllib.parse import unquote
@@ -13,6 +13,7 @@ import pytest
 from requests import Timeout
 
 from syllabus_app.application import add_manual
+from syllabus_app.calendar_clear import execute_clear, preview_clear
 from syllabus_app.domain import Course, confirm, revise
 from syllabus_app.google import ApiError, GoogleApi, GoogleProvider, remote_event
 from syllabus_app.store import Store
@@ -37,6 +38,10 @@ class CalendarServer:
                 return {"items": [{"id": "shared@example.invalid", "summary": "Shared", "accessRole": "writer", "timeZone": "America/Los_Angeles"}], "nextPageToken": "next"}
             return {"items": [{"id": self.account, "primary": True, "summary": "Primary", "accessRole": "owner", "timeZone": "America/New_York"},
                               {"id": "readonly", "summary": "Read only", "accessRole": "reader", "timeZone": "UTC"}]}
+        if method == "GET" and path.endswith("/events"):
+            assert params["privateExtendedProperty"] == "app=syllabus-calendar"
+            assert params["singleEvents"] == "false" and params["showDeleted"] == "false"
+            return {"items": deepcopy(list(self.events.values()))}
         event_id = body["id"] if method == "POST" else unquote(path.rsplit("/", 1)[1])
         old = self.events.get(event_id)
         if method == "GET":
@@ -133,6 +138,70 @@ def test_repeated_calendar_page_stops_without_writing(connected, monkeypatch):
     with pytest.raises(ProviderError, match="repeated a calendar page"):
         provider.calendars()
     assert calls == [("GET", "/users/me/calendarList")] * 2
+
+
+def test_google_clear_checks_ownership_protection_and_conditional_delete(connected):
+    store, course, server, provider, target = connected
+    item = approved(store, course)
+    send(store, provider)
+    remote_id = store.mapping(item.id, target.key)["remote_id"]
+    unrelated = deepcopy(server.events[remote_id])
+    unrelated.update(id="unrelated", extendedProperties={})
+    server.events["unrelated"] = unrelated
+    protected = deepcopy(server.events[remote_id])
+    protected.update(id="guests-added", attendees=[{"email": "guest@example.invalid"}])
+    server.events["guests-added"] = protected
+    plan = preview_clear(store, provider, date(2026, 12, 9))
+    assert len(plan.job["events"]) == 1 and len(plan.warnings) == 1
+    expected_version = server.events[remote_id]["etag"]
+    assert execute_clear(store, provider, plan)[0].status == "deleted"
+    assert set(server.events) == {"unrelated", "guests-added"}
+    deletes = [c for c in server.calls if c[0] == "DELETE"]
+    assert len(deletes) == 1 and deletes[0][4] == expected_version
+    assert not preview(store, provider).operations
+
+
+@pytest.mark.parametrize("change", [
+    {"attendees": [{"email": "guest@example.invalid"}]},
+    {"recurrence": ["RRULE:FREQ=DAILY"]},
+    {"extendedProperties": {"private": {"app": "different-app"}}},
+])
+def test_clear_rechecks_protection_after_confirmation(connected, change):
+    store, course, server, provider, target = connected
+    approved(store, course)
+    send(store, provider)
+    plan = preview_clear(store, provider, date(2026, 12, 9))
+    next(iter(server.events.values())).update(change)
+    assert execute_clear(store, provider, plan)[0].status == "skipped"
+    assert not any(call[0] == "DELETE" for call in server.calls)
+
+
+@pytest.mark.parametrize("failure", [None, "repeat", "malformed", "changed"])
+def test_app_event_listing_reads_empty_pages_and_rejects_unstable_results(connected, monkeypatch, failure):
+    store, course, server, provider, target = connected
+    approved(store, course)
+    send(store, provider)
+    raw = deepcopy(next(iter(server.events.values())))
+    calls = []
+    def paged(method, path, *, params=None, **kwargs):
+        assert method == "GET" and path.endswith("/events")
+        assert params is not None
+        assert params["privateExtendedProperty"] == "app=syllabus-calendar"
+        calls.append(params)
+        if "pageToken" not in params:
+            return {"items": [raw] if failure == "changed" else [], "nextPageToken": "second"}
+        if failure == "repeat":
+            return {"items": [], "nextPageToken": "second"}
+        if failure == "malformed":
+            return {"items": None}
+        return {"items": [{**raw, "etag": "changed"}] if failure == "changed" else [raw]}
+    monkeypatch.setattr(server, "call", paged)
+    if failure:
+        with pytest.raises(ProviderError):
+            provider.app_events(target)
+    else:
+        assert [r.id for r in provider.app_events(target)] == [raw["id"]]
+    assert len(calls) == 2
 
 
 @pytest.mark.parametrize("method", ["POST", "PATCH"])
