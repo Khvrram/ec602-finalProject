@@ -117,6 +117,13 @@ are not overdue deadlines.
 Removed work leaves the active list; its history remains under **My work > Removed work**.
 The identical file will not repopulate dismissed suggestions when imported again.
 
+Removed the wrong file? Open **Courses / colors > More course actions > Restore a
+removed syllabus**, check the preview (suggestions and drafts that return, schedule
+reopened), and approve. Work you removed yourself stays removed. The same menu can
+**Delete this course** (preview first; Google events are deleted only after you
+approve them in Sync changes) and **Re-confirm work** returned to review by a
+time zone or reminder change.
+
 ## Organize and confirm
 
 1. Open **My work / edit dates** and select an item. Check its date, time zone,
@@ -223,8 +230,8 @@ optional. Overdue lists unfinished confirmed assignments, group work and exams o
 Edit from this view, then confirm and Sync changes intended for Google.
 
 **Export calendar file:** enter an output path ending in `.ics` and approve saving.
-For example, `calendar.ics` saves in the project folder. It includes confirmed
-dated work across courses as a snapshot; importers may ignore colors/alarms or
+For example, `calendar.ics` saves in the project folder. With more than one course you choose all courses or one, with event counts shown.
+It includes confirmed dated work with its time zone as a snapshot; importers may ignore colors/alarms or
 duplicate repeated imports. Prefer direct Sync for managed updates.
 
 ## Troubleshooting
