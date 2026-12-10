@@ -10,6 +10,7 @@ import sys
 from typing import Any, Callable
 
 from syllabus_app.application import add_manual, correct_proposal, import_file, import_text, merge_candidate, save_correction, suggested_matches, weekly_view
+from syllabus_app.calendar_clear import ClearProvider, execute_clear, preview_clear
 from syllabus_app.domain import COLORS, Course, Kind, WorkItem, clean_text, confirm, revise, zone
 from syllabus_app.google import GoogleConnection
 from syllabus_app.google_auth import default_client_path
@@ -86,7 +87,7 @@ class Terminal:
         if isinstance(self.provider, SimulatedProvider):
             self.say("SIMULATION: Sync changes a local test calendar only. No Google events or notifications are sent.")
         else:
-            self.say("Google Calendar: changes are sent only after you approve a Sync preview. Local work is saved between sessions.")
+            self.say("Google Calendar: writes require an approved preview. Local work is saved between sessions.")
         actions = [self.courses, self.import_add, self.review, self.week, self.connections, self.sync, self.export_ics]
         try:
             if setup:
@@ -375,12 +376,18 @@ class Terminal:
 
     def connections(self) -> None:
         if isinstance(self.provider, SimulatedProvider):
-            action = self.choose("Simulation connection (no Google account)", ["Select writable test calendar", "Disconnect (preserve mappings)"])
+            action = self.choose("Simulation connection (no Google account)", ["Select writable test calendar", "Disconnect (preserve mappings)", "Clear app events through date"])
+            if action == 2:
+                self.clear_calendar()
+                return
             if action == 1:
                 self.store.set_setting("target", None)
                 return
         else:
-            action = self.choose("Google Calendar", ["Use saved login / choose calendar", "Sign in or reconnect", "Disconnect and remove saved authorization", "Reminder setup help"])
+            action = self.choose("Google Calendar", ["Use saved login / choose calendar", "Sign in or reconnect", "Disconnect and remove saved authorization", "Reminder setup help", "Clear app events through date"])
+            if action == 4:
+                self.clear_calendar()
+                return
             if action == 3:
                 self.say("Google delivers popup reminders after the terminal exits. Keep calendar.google.com open with Settings > Notification settings > Alerts, or enable Calendar notifications in your mobile app and OS. Browser desktop notifications also need site permission. Focus/Do Not Disturb can suppress delivery. Test on your device. See docs/google-calendar.md.")
                 return
@@ -405,6 +412,48 @@ class Terminal:
         target = targets[self.choose("Calendars", [f"{t.name} — {t.account} — {'writable' if t.writable else 'read-only'}" for t in targets])]
         if self.yes("Select this target; previous mappings will be retained"):
             select_target(self.store, self.provider, target.calendar_id)
+
+    def clear_calendar(self, cutoff: date | None = None) -> int:
+        if not isinstance(self.provider, ClearProvider):
+            raise ValueError("Connect and select a calendar through Connections before clearing it")
+        cutoff = cutoff or self.value("Clear through date (inclusive YYYY-MM-DD)", date.fromisoformat)
+        plan = preview_clear(self.store, self.provider, cutoff)
+        target, job = plan.target, plan.job
+        self.say(f"{'SIMULATION' if target.service == 'simulation' else 'GOOGLE CALENDAR'} — {target.name}\nAccount: {target.account}\nCalendar ID: {target.calendar_id}\nThrough {job['cutoff']} inclusive; event start dates in {target.timezone or 'UTC'}.")
+        self.say("Only app-created events are included. Local work remains; unchanged items will not be resent by Sync.")
+        if plan.previous:
+            self.say("Unfinished clear: resume its original cutoff or cancel remaining deletions.")
+            for entry in job["events"]:
+                if entry["status"] == "skipped":
+                    self.say(f"Previously skipped {entry['remote']['payload'].get('summary', entry['remote']['id'])}: {entry['message']}")
+        for warning in plan.warnings:
+            self.say(warning)
+        pending = [e for e in job["events"] if e["status"] in {"pending", "retry"}]
+        if not pending:
+            self.say("No eligible events to clear.")
+            return int(bool(plan.warnings))
+        for entry in pending:
+            remote = entry["remote"]
+            start = remote["payload"]["start"]
+            display_start = start.get("date")
+            if "dateTime" in start:
+                display_start = datetime.fromisoformat(start["dateTime"]).astimezone(zone(target.timezone or "UTC")).isoformat(timespec="minutes")
+            self.say(f"  DELETE {remote['payload'].get('summary', remote['id'])} | {display_start} | ID {remote['id']}")
+        self.say(f"{len(pending)} event(s) in this preview. Deletion removes their reminders too.")
+        if plan.previous and self.choose("Unfinished clear", ["Resume remaining deletions", "Cancel remaining deletions (verify earlier results only)"]) == 1:
+            results = execute_clear(self.store, self.provider, plan, cancel=True)
+        else:
+            phrase = f"DELETE {target.calendar_id} THROUGH {job['cutoff']}"
+            if self.ask(f"To delete exactly these events, type {phrase}", "") != phrase:
+                self.say("Cancelled; no deletion was requested.")
+                return 2
+            results = execute_clear(self.store, self.provider, plan)
+        for result in results:
+            self.say(f"{result.status.upper()}: {result.title} — {result.message}")
+        if self.store.clear_job(target.key):
+            self.say("Clear unfinished. Run the command again or use Connections to resume/cancel before Sync.")
+        return int(any(r.status in {"retry", "skipped"} for r in results) or bool(plan.warnings)
+                   or any(e["status"] == "skipped" for e in job["events"]))
 
     def sync(self) -> None:
         if not self.provider:
@@ -483,7 +532,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Review syllabus work and explicitly sync approved deadlines to Google Calendar")
     parser.add_argument("--data-dir", type=Path, help="Override the OS user-data directory")
     parser.add_argument("--simulate", action="store_true", help="Use a persistent local fake calendar; never contacts Google")
-    parser.add_argument("--setup", action="store_true", help="Run guided Google and course setup again")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--setup", action="store_true", help="Run guided Google and course setup again")
+    mode.add_argument("--clear-through", type=date.fromisoformat, metavar="YYYY-MM-DD", help="Preview and confirm clearing app-created events through this date")
     args = parser.parse_args()
     store = simulation = connection = None
     try:
@@ -501,12 +552,18 @@ def main() -> int:
                 print(str(error))
         terminal = Terminal(store, provider, connection=connection)
         try:
+            if args.clear_through is not None:
+                try:
+                    return terminal.clear_calendar(args.clear_through)
+                except (Back, EOFError, KeyboardInterrupt):
+                    print("Clear cancelled; any saved progress is retained for retry.")
+                    return 2
             terminal.run(setup=args.setup or (not args.simulate and not store.courses()))
         finally:
             if terminal.connection:
                 terminal.connection.close()
         return 0
-    except (ValueError, OSError, sqlite3.Error) as error:
+    except (ValueError, ProviderError, OSError, sqlite3.Error) as error:
         print(f"Could not open the application: {error}", file=sys.stderr)
         return 1
     finally:

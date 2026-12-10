@@ -1,10 +1,11 @@
 """SQLite state, optimistic revisions, and atomic import/reconciliation boundaries."""
 
+from contextlib import contextmanager
 from dataclasses import replace
 import json
 from pathlib import Path
 import sqlite3
-from typing import Any
+from typing import Any, Generator
 
 from syllabus_app.domain import Course, MeetingProposal, Source, WorkItem, encode, revise
 
@@ -234,9 +235,57 @@ class Store:
         """Compare-and-swap prevents a stale preview/process replacing an operation."""
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
+            if self.clear_job(target):
+                raise StaleState("Finish or cancel the pending calendar clear before Sync")
             if self.mapping(item_id, target) != expected or (revision is not None and self.item(item_id).revision != revision):
                 raise StaleState("Sync state changed; preview again")
             self.db.execute("INSERT INTO mappings VALUES (?, ?, ?) ON CONFLICT(item_id,target) DO UPDATE SET data=excluded.data", (item_id, target, json.dumps(value, sort_keys=True)))
+
+    def clear_job(self, target: str) -> dict[str, Any] | None:
+        return self.setting("calendar_clear:" + target)
+
+    @contextmanager
+    def clear_transaction(self, target: str, expected: dict[str, Any] | None) -> Generator[None, None, None]:
+        """Serialize a clear/cancel step, including its bounded provider request."""
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            if self.clear_job(target) != expected:
+                raise StaleState("Calendar clear progress changed; reopen its preview")
+            yield
+
+    def save_clear_job(self, target: str, job: dict[str, Any], previous: dict[str, Any] | None) -> None:
+        """Journal intent/results while holding clear_transaction."""
+        if not self.db.in_transaction:
+            raise RuntimeError("Calendar clear changes require a transaction")
+        if self.clear_job(target) != previous:
+            raise StaleState("Calendar clear progress changed; reopen its preview")
+        if previous is None:
+            selected = self.setting("target")
+            if not selected or any(selected[k] != job["target"][k] for k in ("service", "account", "calendar_id")):
+                raise StaleState("Calendar selection changed; preview the clear again")
+            mappings = [m for _, key, m in self.mappings() if key == target]
+            if any(m.get("pending") for m in mappings):
+                raise StaleState("Resolve pending Sync operations before clearing the calendar")
+            for entry in job["events"]:
+                if entry["mapping"] is not None and (self.mapping(entry["item_id"], target) != entry["mapping"]
+                        or self.item(entry["item_id"]).revision != entry["revision"]):
+                    raise StaleState("Calendar mapping changed; preview the clear again")
+        old = {e["remote"]["id"]: e for e in previous["events"]} if previous else {}
+        for entry in job["events"]:
+            before = old.get(entry["remote"]["id"], {})
+            if entry["status"] != "deleted" or before.get("status") == "deleted" or entry["mapping"] is None:
+                continue
+            mapping = self.mapping(entry["item_id"], target)
+            if mapping is None or mapping != entry["mapping"]:
+                raise StaleState("Calendar mapping changed; retry to record the deletion")
+            cleared = {**mapping, "pending": None, "deleted": True, "version": None,
+                       "last_payload": None, "link": "", "cleared_revision": entry["revision"],
+                       "outcome": "cleared through " + job["cutoff"]}
+            self.db.execute("UPDATE mappings SET data=? WHERE item_id=? AND target=?",
+                            (json.dumps(cleared, sort_keys=True), entry["item_id"], target))
+        unfinished = any(e["status"] in {"pending", "retry"} for e in job["events"])
+        self.db.execute("INSERT INTO settings VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET data=excluded.data",
+                        ("calendar_clear:" + target, json.dumps(job if unfinished else None)))
 
     def setting(self, key: str) -> Any:
         row = self.db.execute("SELECT data FROM settings WHERE key=?", (key,)).fetchone()

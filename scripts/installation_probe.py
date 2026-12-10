@@ -94,6 +94,26 @@ def main() -> int:
     assert "TRIAL Caf\u00e9" in result.stdout and "Final exam" in result.stdout
     assert "Saved work is ready" in result.stdout and "Could not" not in result.stdout
     print("PASS installed terminal entrypoint, Unicode/spaced paths and saved weekly review")
+    clear_command = [str(entrypoint), "--simulate", "--data-dir", str(directory), "--clear-through", "2026-09-01"]
+    cancelled = subprocess.run(clear_command, input="\n", text=True, encoding="utf-8", capture_output=True,
+                               env={**os.environ, "PYTHONUTF8": "1"}, timeout=60)
+    assert cancelled.returncode == 2 and "Cancelled; no deletion" in cancelled.stdout
+    cleared = subprocess.run(clear_command, input=f"DELETE {target.calendar_id} THROUGH 2026-09-01\n",
+                             text=True, encoding="utf-8", capture_output=True, check=True,
+                             env={**os.environ, "PYTHONUTF8": "1"}, timeout=60)
+    assert cleared.stdout.count("DELETED:") == 1 and "Verified absent" in cleared.stdout
+    repeated = subprocess.run(clear_command, input="", text=True, encoding="utf-8", capture_output=True,
+                              check=True, env={**os.environ, "PYTHONUTF8": "1"}, timeout=60)
+    assert "No eligible events" in repeated.stdout
+    store = Store(directory / "work.sqlite3")
+    provider = SimulatedProvider(directory / "simulation.sqlite3")
+    try:
+        assert len(store.items()) == 3 and len(provider.app_events(target)) == 2
+        assert not preview(store, provider).operations
+    finally:
+        provider.close()
+        store.close()
+    print("PASS installed clear command: cancellation, inclusive cutoff, verified deletion and no recreation")
     return 0
 
 

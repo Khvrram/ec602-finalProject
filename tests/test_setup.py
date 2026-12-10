@@ -46,6 +46,27 @@ def test_failed_install_does_not_start_application(tmp_path: Path, monkeypatch, 
     assert not (tmp_path / "work.sqlite3").exists()
 
 
+def test_launch_forwards_calendar_clear_without_installing(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(setup_app, "ROOT", tmp_path)
+    for name in ("pyproject.toml", "uv.lock"):
+        (tmp_path / name).touch()
+    python = setup_app.python_path(tmp_path / ".venv")
+    python.parent.mkdir(parents=True)
+    python.touch()
+    monkeypatch.setattr(sys, "argv", ["setup_app.py", "--launch", "--simulate", "--data-dir", str(tmp_path / "work space"), "--clear-through", "2026-12-09"])
+    monkeypatch.setattr(setup_app, "build_environment", lambda **kwargs: {})
+    def unexpected_install(environment):
+        pytest.fail("A clear launch must not reinstall or run setup")
+    monkeypatch.setattr(setup_app, "install", unexpected_install)
+    calls = []
+    def launch(command, **kwargs):
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 2)
+    monkeypatch.setattr(subprocess, "run", launch)
+    assert setup_app.main() == 2  # Preserve the application's cancellation status.
+    assert calls == [[str(python), "-m", "syllabus_app.terminal", "--simulate", "--data-dir", str(tmp_path / "work space"), "--clear-through", "2026-12-09"]]
+
+
 def test_build_environment_does_not_follow_an_unrelated_venv(monkeypatch) -> None:
     monkeypatch.setattr(sys, "platform", "win32")
     for key in ("VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT", "UV_PYTHON", "PYTHONPATH", "PYTHONHOME"):

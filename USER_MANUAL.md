@@ -203,6 +203,40 @@ client. It does not remove Google's events or reminders. Clean up unwanted event
 through Sync before disconnecting. Other local workspaces using that client
 share its saved login. Disconnect does not sign your browser out.
 
+## Clear older calendar events
+
+Use **Connections > Clear app events through date**, or run from the project folder:
+
+```text
+# Windows
+py setup_app.py --launch --clear-through 2026-12-09
+# macOS
+python3 setup_app.py --launch --clear-through 2026-12-09
+```
+
+Replace the example date with your cutoff. For an installed command, use
+`syllabus-calendar --clear-through YYYY-MM-DD`. Include your usual `--data-dir`
+if you use a separate workspace; add `--simulate` only for a practice calendar.
+Connect and select the intended calendar first.
+
+The preview lists only this app's events whose **start date is on or before the
+cutoff**, in the selected calendar's time zone. All-day dates stay date-only.
+It can find app events from an older workspace too. Check the account, calendar,
+dates and count, then type the exact `DELETE <calendar ID> THROUGH <date>` phrase.
+Enter or `/back` cancels. Unrelated events and future starts are excluded; events
+with guests, recurrence, changed ownership or conflicting versions are skipped
+and reported. Successful deletions are checked by reading the event back.
+
+Local work remains. Ordinary Sync will not recreate unchanged cleared items in
+this workspace. To restore one deliberately, edit it, confirm it and Sync.
+Other calendars and workspaces retain their own state.
+
+If interrupted, rerun the command or open the same menu. Resume the saved cutoff,
+or **Cancel remaining deletions** to verify earlier results without further
+deletes. Resolve that saved clear before Sync on the same target. A skipped event
+needs a fresh preview and confirmation. Deleting an event also removes its
+scheduled reminders; this command has no automatic undo.
+
 ## Reminders
 
 The app sets one Google reminder per item. Timed work defaults to 24 hours before

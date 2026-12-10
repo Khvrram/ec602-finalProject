@@ -20,6 +20,7 @@ Setup installs isolated uv tooling, Python 3.13 and locked dependencies, then gu
 | Option | Purpose |
 | --- | --- |
 | `--launch` | Reopen saved work without reinstalling |
+| `--launch --clear-through YYYY-MM-DD` | Preview and confirm clearing older app-created events; see the [manual](../USER_MANUAL.md#clear-older-calendar-events) |
 | `--install-only` | Install without opening the wizard |
 | `--simulate --data-dir "practice workspace"` | Practice in a separate local workspace, without Google |
 
