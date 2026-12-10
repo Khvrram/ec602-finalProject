@@ -1657,6 +1657,8 @@ class Terminal:
             return plan
         send_cleared_again(self.store, plan.target, cleared)
         self.say(f"{len(cleared)} cleared item(s) will appear as new events in the preview below.")
+        if self.provider is None:
+            raise ValueError("Connect Google Calendar first")
         return preview(self.store, self.provider)
 
     def sync_lines(self, plan: Any) -> list[str]:

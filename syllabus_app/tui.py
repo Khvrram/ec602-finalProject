@@ -555,7 +555,13 @@ class InteractiveTerminal(Terminal):
         changed = self.work_form(template, heading="Merge into saved work" if old else "Review imported work")
         course = self.store.course(candidate.course_id)
         if not self.confirm_not_duplicate(
-            course, changed.title, changed.day, changed.start, ignore=old and old.id, kind=changed.kind, end=changed.end
+            course,
+            changed.title,
+            changed.day,
+            changed.start,
+            ignore=old.id if old else None,
+            kind=changed.kind,
+            end=changed.end,
         ):
             return
         saved = accept_corrected_proposal(self.store, candidate, changed, old)
