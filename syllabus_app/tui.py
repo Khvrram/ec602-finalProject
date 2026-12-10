@@ -18,8 +18,8 @@ from textual.message import Message
 from textual.widgets import Footer, Header, Input, LoadingIndicator, RichLog, Static
 from textual.worker import Worker, WorkerState
 
-from syllabus_app.application import accept_corrected_proposal, add_manual, import_file, import_text, merge_candidate, save_correction, suggested_matches, suggested_merge
-from syllabus_app.domain import Kind, WorkItem, clean_text, confirm, new_id, revise
+from syllabus_app.application import accept_corrected_proposal, add_manual, confirm_item, import_file, import_text, merge_candidate, save_correction, suggested_matches, suggested_merge
+from syllabus_app.domain import Kind, WorkItem, clean_text, new_id, revise
 from syllabus_app.google_auth import cancel_authorization
 from syllabus_app.meeting_review import review_meetings
 from syllabus_app.terminal import Back, Terminal, input_path, run_session
@@ -78,7 +78,7 @@ class InteractiveTerminal(Terminal):
     def context(self) -> None:
         courses = self.store.courses()
         selected = self.store.setting("course")
-        course = self.store.course(selected) if selected else None
+        course = self.store.course_or_none(selected)
         target = self.store.setting("target")
         items = [item for item in self.store.items() if item.review_status != "removed"]
         ready = sum(item.review_status == "confirmed" for item in items)
@@ -320,13 +320,13 @@ class InteractiveTerminal(Terminal):
                                   day=day, start=start, end=end, all_day=start is None, date_status="needs_review" if day else "needs_date",
                                   review_status="draft", important=bool(values["important"]), tags=tags, done=bool(values["done"]),
                                   reminder_minutes=reminder_minutes)
-                return confirm(changed, course) if day else replace(changed, revision=changed.revision + 1)
+                return confirm_item(self.store, changed, course) if day else replace(changed, revision=changed.revision + 1)
             except ValueError as exc:
                 error = literal(str(exc))
 
     def edit_menu(self, item: WorkItem) -> None:
         if item.review_status == "removed":
-            if self.yes("Restore this removed item as a draft for review? Sync is separate."):
+            if self.confirm_restore(item) and self.yes("Restore this removed item as a draft for review? Sync is separate."):
                 self.store.save_item(revise(item), item.revision)
                 self.say("Restored locally as a draft. Review and confirm before Sync.")
             return
@@ -334,7 +334,7 @@ class InteractiveTerminal(Terminal):
         suggested = "confirm the current date and reminder" if can_confirm and item.review_status != "confirmed" else "keep the saved details"
         action = self.choose("Work actions", [f"Suggested — {suggested}", "Custom / fix", "Mark not done" if item.done else "Mark done", "Remove this item", "Review remote conflict", "Back"], default=0)
         if action == 0 and can_confirm and item.review_status != "confirmed":
-            approved = confirm(item, self.store.course(item.course_id))
+            approved = confirm_item(self.store, item, self.store.course(item.course_id))
             self.store.save_item(approved, item.revision)
             self.say("Confirmed locally. Choose Sync changes when ready.")
         elif action == 1:
@@ -344,7 +344,7 @@ class InteractiveTerminal(Terminal):
             self.say("Saved locally. Sync changes sends the update to Google.")
         elif action == 2:
             changed = replace(item, done=not item.done, review_status="draft")
-            changed = confirm(changed, self.store.course(item.course_id)) if item.day else revise(changed)
+            changed = confirm_item(self.store, changed, self.store.course(item.course_id)) if item.day else revise(changed)
             self.show(changed)
             if self.yes("Save this completion change? Sync is required to change its Google reminder."):
                 self.store.save_item(changed, item.revision)

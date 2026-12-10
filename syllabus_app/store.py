@@ -5,13 +5,17 @@ from dataclasses import dataclass, replace
 import json
 from pathlib import Path
 import sqlite3
-from typing import Any, Generator
+from typing import Any, Callable, Generator
 
-from syllabus_app.domain import Course, MeetingProposal, Source, WorkItem, encode, revise
+from syllabus_app.domain import Course, MeetingProposal, Source, WorkItem, approval_view, clean_text, eligible, encode, revise
 
 
 class StaleState(ValueError):
     """The saved state changed after a preview; read and review it again."""
+
+
+class StoreBusy(ValueError, sqlite3.OperationalError):
+    """Another window holds the database; nothing was changed. Try again."""
 
 
 @dataclass(frozen=True)
@@ -23,90 +27,226 @@ class SourceRemoval:
     keep: tuple[WorkItem, ...]
 
 
+SCHEMA_VERSION = 4
+MANUAL_VERSION_BASE = 1_000_000
+TABLES = """
+    CREATE TABLE IF NOT EXISTS courses (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS sources (
+        id TEXT PRIMARY KEY, course_id TEXT NOT NULL REFERENCES courses(id),
+        digest TEXT NOT NULL, version INTEGER NOT NULL, data TEXT NOT NULL,
+        UNIQUE(course_id, digest), UNIQUE(course_id, version)
+    );
+    CREATE TABLE IF NOT EXISTS items (
+        id TEXT PRIMARY KEY, course_id TEXT NOT NULL REFERENCES courses(id),
+        revision INTEGER NOT NULL CHECK(revision > 0), data TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS candidates (
+        id TEXT PRIMARY KEY, source_id TEXT NOT NULL REFERENCES sources(id),
+        data TEXT NOT NULL, decision TEXT NOT NULL DEFAULT 'pending',
+        item_id TEXT REFERENCES items(id)
+    );
+    CREATE TABLE IF NOT EXISTS mappings (
+        item_id TEXT NOT NULL REFERENCES items(id), target TEXT NOT NULL,
+        data TEXT NOT NULL, PRIMARY KEY(item_id, target)
+    );
+    CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, data TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS meeting_proposals (
+        source_id TEXT PRIMARY KEY REFERENCES sources(id), data TEXT NOT NULL,
+        reviewed INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS removed_sources (
+        source_id TEXT PRIMARY KEY REFERENCES sources(id), record TEXT
+    );
+"""
+BUSY = "Another Syllabus Calendar window is saving or syncing. Wait a moment and try again."
+
+
+@dataclass(frozen=True)
+class CourseDeletion:
+    course: Course
+    items: tuple[WorkItem, ...]  # Live work that will be removed.
+    synced: int  # How many of those have a Google event awaiting an approved deletion.
+    candidates: tuple[WorkItem, ...]  # Suggestions that will be dismissed.
+    syllabi: int
+
+
+@dataclass(frozen=True)
+class SourceRestoration:
+    source: Source
+    candidates: tuple[WorkItem, ...]  # Suggestions that return to the inbox.
+    items: tuple[WorkItem, ...]  # Work removed with the syllabus that returns as drafts.
+    reopen_schedule: bool
+    legacy: bool  # Removed before removals were recorded: every dismissed suggestion returns.
+
+
+class BusyAwareConnection(sqlite3.Connection):
+    """Reports a database held by another window in words the student can act on."""
+
+    def execute(self, *args: Any, **kwargs: Any) -> sqlite3.Cursor:
+        try:
+            return super().execute(*args, **kwargs)
+        except sqlite3.OperationalError as error:
+            if "locked" in str(error):
+                raise StoreBusy(BUSY) from error
+            raise
+
+    def commit(self) -> None:
+        try:
+            super().commit()
+        except sqlite3.OperationalError as error:
+            if "locked" in str(error):
+                raise StoreBusy(BUSY) from error
+            raise
+
+
 class Store:
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(path, timeout=5)
+        self.db = sqlite3.connect(path, timeout=5, factory=BusyAwareConnection)
         self.db.row_factory = sqlite3.Row
-        self.db.execute("PRAGMA foreign_keys = ON")
-        version = self.db.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (0, 1, 2, 3):
+        self.unreadable: dict[tuple[str, str], str] = {}
+        try:
+            self.db.execute("PRAGMA foreign_keys = ON")
+            self._migrate(path)
+        except sqlite3.OperationalError as error:
             self.db.close()
+            if isinstance(error, StoreBusy):
+                raise
+            raise ValueError(f"Could not open the saved work: {error}") from error
+        except BaseException:
+            self.db.close()
+            raise
+
+    def _begin(self) -> None:
+        self.db.execute("BEGIN IMMEDIATE")
+
+    def _migrate(self, path: Path) -> None:
+        """Bring an older database forward in one transaction, after copying it aside."""
+        version = self.db.execute("PRAGMA user_version").fetchone()[0]
+        if version > SCHEMA_VERSION:
             raise ValueError(f"Database schema {version} is newer than this application supports")
-        self.db.executescript("""
-            BEGIN;
-            CREATE TABLE IF NOT EXISTS courses (id TEXT PRIMARY KEY, data TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS sources (
-                id TEXT PRIMARY KEY, course_id TEXT NOT NULL REFERENCES courses(id),
-                digest TEXT NOT NULL, version INTEGER NOT NULL, data TEXT NOT NULL,
-                UNIQUE(course_id, digest), UNIQUE(course_id, version)
-            );
-            CREATE TABLE IF NOT EXISTS items (
-                id TEXT PRIMARY KEY, course_id TEXT NOT NULL REFERENCES courses(id),
-                revision INTEGER NOT NULL CHECK(revision > 0), data TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS candidates (
-                id TEXT PRIMARY KEY, source_id TEXT NOT NULL REFERENCES sources(id),
-                data TEXT NOT NULL, decision TEXT NOT NULL DEFAULT 'pending',
-                item_id TEXT REFERENCES items(id)
-            );
-            CREATE TABLE IF NOT EXISTS mappings (
-                item_id TEXT NOT NULL REFERENCES items(id), target TEXT NOT NULL,
-                data TEXT NOT NULL, PRIMARY KEY(item_id, target)
-            );
-            CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, data TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS meeting_proposals (
-                source_id TEXT PRIMARY KEY REFERENCES sources(id), data TEXT NOT NULL,
-                reviewed INTEGER NOT NULL DEFAULT 0
-            );
-            CREATE TABLE IF NOT EXISTS removed_sources (
-                source_id TEXT PRIMARY KEY REFERENCES sources(id)
-            );
-            PRAGMA user_version = 3;
-            COMMIT;
-        """)
+        if version == SCHEMA_VERSION:
+            return  # Nothing to write, so a second window is never locked out at startup.
+        if self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' LIMIT 1").fetchone():
+            self.backup(path.with_name(f"{path.name}.v{version}.bak"))
+        with self.db:
+            self._begin()
+            for statement in TABLES.split(";"):
+                if statement.strip():
+                    self.db.execute(statement)
+            columns = {row[1] for row in self.db.execute("PRAGMA table_info(removed_sources)")}
+            if "record" not in columns:  # v4: what a syllabus removal changed, so it can be undone.
+                self.db.execute("ALTER TABLE removed_sources ADD COLUMN record TEXT")
+            self.db.execute("CREATE INDEX IF NOT EXISTS items_by_course ON items(course_id)")
+            self.db.execute("CREATE INDEX IF NOT EXISTS candidates_by_source ON candidates(source_id)")
+            self.db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+    def backup(self, destination: Path) -> None:
+        """Consistent copy of the whole database; an existing file is replaced."""
+        destination.unlink(missing_ok=True)
+        copy = sqlite3.connect(destination)
+        try:
+            self.db.backup(copy)
+        finally:
+            copy.close()
 
     def close(self) -> None:
         self.db.close()
 
-    def courses(self) -> list[Course]:
-        return [Course.from_data(json.loads(row[0])) for row in self.db.execute("SELECT data FROM courses ORDER BY rowid")]
+    def _read[T](self, kind: str, identity: str, data: str, parse: Callable[[Any], T]) -> T | None:
+        """Parse one saved record. A bad one is left in place, noted in `unreadable`, and skipped."""
+        try:
+            record = parse(json.loads(data))
+        except (ValueError, TypeError, KeyError, AttributeError) as error:
+            self.unreadable[(kind, identity)] = str(error)
+            return None
+        self.unreadable.pop((kind, identity), None)
+        return record
+
+    def unreadable_note(self) -> str | None:
+        count = len(self.unreadable)
+        if not count:
+            return None
+        return (f"{count} saved record{' was' if count == 1 else 's were'} skipped because "
+                f"{'it' if count == 1 else 'they'} could not be read; the rest of your work is unaffected")
+
+    def courses(self, *, include_deleted: bool = False) -> list[Course]:
+        rows = self.db.execute("SELECT id,data FROM courses ORDER BY rowid").fetchall()
+        found = [course for row in rows if (course := self._read("course", row[0], row[1], Course.from_data))]
+        return [c for c in found if include_deleted or not c.deleted]
+
+    def course_or_none(self, course_id: str | None) -> Course | None:
+        """The selectable course with this id; missing, unreadable and deleted courses give None."""
+        row = self.db.execute("SELECT data FROM courses WHERE id=?", (course_id,)).fetchone() if course_id else None
+        course = self._read("course", course_id or "", row[0], Course.from_data) if row else None
+        return None if course is None or course.deleted else course
+
+    def find_course(self, name: str, term: str, year: int, *, except_id: str = "") -> Course | None:
+        """A live course with this name, term and year (compared without case or edge spaces)."""
+        wanted = (clean_text(name, 100).casefold(), clean_text(term, 100).casefold(), year)
+        return next((c for c in self.courses() if c.id != except_id
+                     and (c.name.casefold(), c.term.casefold(), c.year) == wanted), None)
+
+    def _reject_duplicate(self, course: Course) -> None:
+        if self.find_course(course.name, course.term, course.year, except_id=course.id):
+            raise ValueError(f"A course named {course.name} for {course.term} {course.year} already exists. "
+                             "Select it, or use a different name, term or year.")
 
     def course(self, course_id: str) -> Course:
         row = self.db.execute("SELECT data FROM courses WHERE id=?", (course_id,)).fetchone()
         if row is None:
             raise ValueError("Course not found")
-        return Course.from_data(json.loads(row[0]))
+        course = self._read("course", course_id, row[0], Course.from_data)
+        if course is None:
+            raise ValueError("This course could not be read; select another course")
+        return course
 
     def add_course(self, course: Course) -> None:
         with self.db:
+            self._begin()
+            self._reject_duplicate(course)
             self.db.execute("INSERT INTO courses VALUES (?, ?)", (course.id, encode(course)))
 
-    def update_course(self, course: Course, previous: Course) -> None:
-        """Changing presentation/defaults invalidates approval on every live item."""
+    def update_course(self, course: Course, previous: Course) -> int:
+        """Save course settings; return how many confirmed items went back to review.
+
+        Only a change to what the student approved (time zone, display length or
+        reminder defaults that alter an item's timing or alarm) revokes approval.
+        Names and colors change the next Sync's event without re-approval.
+        """
         if course.id != previous.id:
             raise ValueError("Course identity cannot change")
         with self.db:
-            self.db.execute("BEGIN IMMEDIATE")
+            self._begin()
             if self.course(course.id) != previous:
                 raise StaleState("Course changed; reopen it before saving")
+            if course == previous:
+                return 0
+            if (course.name, course.term, course.year) != (previous.name, previous.term, previous.year):
+                self._reject_duplicate(course)  # Courses that already duplicate each other can still be edited.
             self.db.execute("UPDATE courses SET data=? WHERE id=?", (encode(course), course.id))
+            demoted = 0
             for item in self.items(course.id):
-                if item.review_status != "removed":
+                if eligible(item) and approval_view(item, previous) != approval_view(item, course):
                     self._write_item(revise(item), item.revision)
+                    demoted += 1
+            return demoted
 
     def items(self, course_id: str | None = None) -> list[WorkItem]:
         if course_id is None:
-            rows = self.db.execute("SELECT data FROM items ORDER BY rowid")
+            rows = self.db.execute("SELECT id,data FROM items ORDER BY rowid").fetchall()
         else:
-            rows = self.db.execute("SELECT data FROM items WHERE course_id=? ORDER BY rowid", (course_id,))
-        return [WorkItem.from_data(json.loads(row[0])) for row in rows]
+            rows = self.db.execute("SELECT id,data FROM items WHERE course_id=? ORDER BY rowid", (course_id,)).fetchall()
+        return [item for row in rows if (item := self._read("item", row[0], row[1], WorkItem.from_data))]
 
     def item(self, item_id: str) -> WorkItem:
         row = self.db.execute("SELECT data FROM items WHERE id=?", (item_id,)).fetchone()
         if row is None:
             raise ValueError("Work item not found")
-        return WorkItem.from_data(json.loads(row[0]))
+        item = self._read("item", item_id, row[0], WorkItem.from_data)
+        if item is None:
+            raise ValueError("This work item could not be read; it was left unchanged")
+        return item
 
     def _write_item(self, item: WorkItem, expected_revision: int | None) -> None:
         if expected_revision is None:
@@ -127,10 +267,28 @@ class Store:
         with self.db:
             self._write_item(item, expected_revision)
 
+    def save_items(self, changes: list[tuple[WorkItem, int]]) -> None:
+        """Save reviewed revisions together; any stale item rolls the whole batch back."""
+        with self.db:
+            self._begin()
+            for item, expected_revision in changes:
+                self._write_item(item, expected_revision)
+
+    def add_manual_item(self, item: WorkItem, source: Source) -> None:
+        """A manual entry's provenance, accepted proposal row and item commit together or not at all."""
+        if item.course_id != source.course_id or any(e.source_id != source.id for e in item.evidence):
+            raise ValueError("Manual evidence must refer to its source and course")
+        with self.db:
+            self._begin()
+            source = self._insert_source(source)
+            self._write_item(item, None)
+            self.db.execute("INSERT INTO candidates(id,source_id,data,decision,item_id) VALUES (?, ?, ?, 'accepted', ?)",
+                            (item.id, source.id, encode(item), item.id))
+
     def save_manual_revision(self, item: WorkItem, previous: WorkItem, source: Source) -> None:
         """A correction and its provenance either both commit or neither commits."""
         with self.db:
-            self.db.execute("BEGIN IMMEDIATE")
+            self._begin()
             if item.course_id != source.course_id or item.id != previous.id:
                 raise ValueError("A correction must retain the course and item identity")
             self._insert_source(source)
@@ -138,7 +296,11 @@ class Store:
 
     def _insert_source(self, source: Source) -> Source:
         """Called inside the caller's transaction so evidence and state stay atomic."""
-        version = self.db.execute("SELECT COALESCE(MAX(version),0)+1 FROM sources WHERE course_id=?", (source.course_id,)).fetchone()[0]
+        # Imported files count 1, 2, 3...; manual entries and corrections use a separate range so they never
+        # consume the numbers students see ("syllabus.pdf - version 2").
+        low, high = (1, MANUAL_VERSION_BASE) if source.page_ocr else (MANUAL_VERSION_BASE, 1 << 62)
+        version = self.db.execute("SELECT COALESCE(MAX(version),?)+1 FROM sources WHERE course_id=? AND version>=? AND version<?",
+                                  (low - 1, source.course_id, low, high)).fetchone()[0]
         source = replace(source, version=version)
         self.db.execute("INSERT INTO sources VALUES (?, ?, ?, ?, ?)", (source.id, source.course_id, source.digest, version, encode(source)))
         return source
@@ -148,6 +310,15 @@ class Store:
         if row is None:
             raise ValueError("Source not found")
         return Source.from_data(json.loads(row[0]))
+
+    def source_names(self, item: WorkItem) -> dict[str, str]:
+        """File names behind an item's evidence, for readable event descriptions."""
+        names = {}
+        for source_id in dict.fromkeys(e.source_id for e in item.evidence):
+            row = self.db.execute("SELECT data FROM sources WHERE id=?", (source_id,)).fetchone()
+            if row:
+                names[source_id] = Source.from_data(json.loads(row[0])).name
+        return names
 
     def find_source(self, course_id: str, digest: str) -> Source | None:
         row = self.db.execute("SELECT id FROM sources WHERE course_id=? AND digest=?", (course_id, digest)).fetchone()
@@ -174,6 +345,15 @@ class Store:
         roots = self.original_sources(item)
         return item.review_status != "removed" or not roots or any(not self.source_removed(s) for s in roots)
 
+    def meeting_conflicts(self, item: WorkItem, existing: list[WorkItem], *, overlap_only: bool = True) -> list[WorkItem]:
+        """Live classes the proposed one collides with: overlapping times, or any class that day."""
+        def overlaps(old: WorkItem) -> bool:
+            if not (old.start and old.end and item.start and item.end):
+                return True
+            return old.start < item.end and item.start < old.end
+        return [old for old in existing if old.id != item.id and old.kind == "meeting" and old.day == item.day
+                and self.blocks_meeting(old) and (not overlap_only or overlaps(old))]
+
     def preview_source_removal(self, source_id: str) -> SourceRemoval:
         self.require_active_source(source_id)
         source = self.source(source_id)
@@ -194,10 +374,13 @@ class Store:
     def remove_source(self, plan: SourceRemoval) -> None:
         """Dismiss one import atomically; keep identities/mappings for approved Sync."""
         with self.db:
-            self.db.execute("BEGIN IMMEDIATE")
+            self._begin()
             if self.preview_source_removal(plan.source.id) != plan:
                 raise StaleState("Syllabus or work changed; preview removal again")
-            self.db.execute("INSERT INTO removed_sources VALUES (?)", (plan.source.id,))
+            record = {"dismissed": [c.id for c in plan.candidates],
+                      "meeting_reviewed": int(plan.meeting_state[1]) if plan.meeting_state else None,
+                      "removed": [[i.id, i.revision + 1] for i in plan.remove]}
+            self.db.execute("INSERT INTO removed_sources VALUES (?, ?)", (plan.source.id, json.dumps(record)))
             self.db.execute("UPDATE candidates SET decision='discarded' WHERE source_id=? AND decision='pending'", (plan.source.id,))
             self.db.execute("UPDATE meeting_proposals SET reviewed=1 WHERE source_id=?", (plan.source.id,))
             for item in plan.remove:
@@ -205,10 +388,88 @@ class Store:
             for item in plan.keep:
                 self._write_item(revise(item), item.revision)
 
+    def preview_course_deletion(self, course_id: str) -> CourseDeletion:
+        course = self.course(course_id)
+        if course.deleted:
+            raise ValueError("This course is already deleted")
+        live = tuple(i for i in self.items(course_id) if i.review_status != "removed")
+        synced = sum(1 for i in live if any(m for t, m in self._mappings_of(i.id) if not m.get("deleted")))
+        return CourseDeletion(course, live, synced, tuple(self.candidates(course_id)),
+                              len(self.imported_sources(course_id)))
+
+    def _mappings_of(self, item_id: str) -> list[tuple[str, dict[str, Any]]]:
+        return [(t, m) for i, t, m in self.mappings() if i == item_id]
+
+    def delete_course(self, plan: CourseDeletion) -> None:
+        """Hide a course and remove its work locally. Mappings stay so Sync can propose event deletion."""
+        with self.db:
+            self._begin()
+            try:
+                current = self.preview_course_deletion(plan.course.id)
+            except ValueError as error:
+                raise StaleState("The course was already deleted; preview again") from error
+            if current != plan:
+                raise StaleState("The course or its work changed; preview the deletion again")
+            for item in plan.items:
+                self._write_item(revise(item, review_status="removed"), item.revision)
+            self.db.execute("UPDATE candidates SET decision='discarded' WHERE decision='pending' AND source_id IN "
+                            "(SELECT id FROM sources WHERE course_id=?)", (plan.course.id,))
+            self.db.execute("UPDATE meeting_proposals SET reviewed=1 WHERE source_id IN "
+                            "(SELECT id FROM sources WHERE course_id=?)", (plan.course.id,))
+            self.db.execute("UPDATE courses SET data=? WHERE id=?", (encode(replace(plan.course, deleted=True)), plan.course.id))
+            if self.setting("course") == plan.course.id:
+                self.db.execute("INSERT INTO settings VALUES ('course', 'null') ON CONFLICT(key) DO UPDATE SET data='null'")
+
+    def removed_sources(self, course_id: str) -> list[Source]:
+        rows = self.db.execute("SELECT s.data FROM sources s JOIN removed_sources r ON r.source_id=s.id "
+                               "WHERE s.course_id=? ORDER BY s.version", (course_id,)).fetchall()
+        return [source for row in rows if (source := self._read("source", "removed", row[0], Source.from_data))]
+
+    def preview_source_restore(self, source_id: str) -> SourceRestoration:
+        """Exactly what undoing a syllabus removal will change; reads only."""
+        row = self.db.execute("SELECT record FROM removed_sources WHERE source_id=?", (source_id,)).fetchone()
+        if row is None:
+            raise ValueError("This syllabus is not removed")
+        source = self.source(source_id)
+        record = json.loads(row[0]) if row[0] else None
+        proposals = self.db.execute("SELECT id,data FROM candidates WHERE source_id=? AND decision='discarded' ORDER BY rowid",
+                                    (source_id,)).fetchall()
+        candidates = tuple(item for cid, data in proposals
+                           if (record is None or cid in record["dismissed"])
+                           and (item := self._read("proposal", cid, data, WorkItem.from_data)))
+        items = []
+        for item_id, revision in (record["removed"] if record else []):
+            saved = self.db.execute("SELECT data FROM items WHERE id=?", (item_id,)).fetchone()
+            item = self._read("item", item_id, saved[0], WorkItem.from_data) if saved else None
+            if item and item.review_status == "removed" and item.revision == revision:
+                items.append(item)
+        meeting = self.db.execute("SELECT reviewed FROM meeting_proposals WHERE source_id=?", (source_id,)).fetchone()
+        reopen = bool(meeting and meeting[0] and record and record["meeting_reviewed"] == 0)
+        return SourceRestoration(source, candidates, tuple(items), reopen, record is None)
+
+    def restore_source(self, plan: SourceRestoration) -> None:
+        """Undo a syllabus removal atomically; work removed on purpose stays removed."""
+        with self.db:
+            self._begin()
+            try:
+                current = self.preview_source_restore(plan.source.id)
+            except ValueError as error:
+                raise StaleState("Syllabus was already restored; preview the restore again") from error
+            if current != plan:
+                raise StaleState("Syllabus or work changed; preview the restore again")
+            source_id = plan.source.id
+            self.db.execute("DELETE FROM removed_sources WHERE source_id=?", (source_id,))
+            for candidate in plan.candidates:
+                self.db.execute("UPDATE candidates SET decision='pending' WHERE id=? AND decision='discarded'", (candidate.id,))
+            if plan.reopen_schedule:
+                self.db.execute("UPDATE meeting_proposals SET reviewed=0 WHERE source_id=?", (source_id,))
+            for item in plan.items:
+                self._write_item(revise(item), item.revision)
+
     def import_candidates(self, source: Source, items: tuple[WorkItem, ...], meetings: MeetingProposal | None = None) -> Source:
         """Source and inbox are one transaction, including duplicate detection."""
         with self.db:
-            self.db.execute("BEGIN IMMEDIATE")
+            self._begin()
             existing = self.find_source(source.course_id, source.digest)
             if existing:
                 self.require_active_source(existing.id)
@@ -241,7 +502,7 @@ class Store:
     def save_meetings(self, proposal: MeetingProposal, items: tuple[WorkItem, ...], expected_items: list[WorkItem], course: Course, *, previously_reviewed: bool = False) -> None:
         """Save exactly the reviewed new sessions, or roll back the entire batch."""
         with self.db:
-            self.db.execute("BEGIN IMMEDIATE")
+            self._begin()
             self.require_active_source(proposal.source_id)
             row = self.db.execute("SELECT data,reviewed FROM meeting_proposals WHERE source_id=?", (proposal.source_id,)).fetchone()
             if row is None or bool(row[1]) != previously_reviewed or row[0] != encode(proposal):
@@ -251,21 +512,21 @@ class Store:
             for item in items:
                 if item.course_id != course.id or item.kind != "meeting" or item.review_status != "confirmed":
                     raise ValueError("Save only confirmed class sessions for this course")
-                if any(old.kind == "meeting" and old.day == item.day and self.blocks_meeting(old) for old in expected_items):
-                    raise StaleState("A class session already exists on this date; review it instead")
+                if self.meeting_conflicts(item, expected_items):
+                    raise StaleState("A class session already exists at this time; review it instead")
                 self._write_item(item, None)
             self.db.execute("UPDATE meeting_proposals SET reviewed=1 WHERE source_id=?", (proposal.source_id,))
 
     def candidates(self, course_id: str) -> list[WorkItem]:
         rows = self.db.execute(
-            "SELECT c.data FROM candidates c JOIN sources s ON c.source_id=s.id WHERE s.course_id=? AND c.decision='pending' ORDER BY c.rowid",
+            "SELECT c.id,c.data FROM candidates c JOIN sources s ON c.source_id=s.id WHERE s.course_id=? AND c.decision='pending' ORDER BY c.rowid",
             (course_id,),
-        )
-        return [WorkItem.from_data(json.loads(row[0])) for row in rows]
+        ).fetchall()
+        return [item for row in rows if (item := self._read("proposal", row[0], row[1], WorkItem.from_data))]
 
     def correct_candidate(self, previous: WorkItem, corrected: WorkItem, source: Source) -> None:
         with self.db:
-            self.db.execute("BEGIN IMMEDIATE")
+            self._begin()
             if (corrected.id != previous.id or corrected.course_id != previous.course_id
                     or source.course_id != previous.course_id or corrected.revision != 1
                     or corrected.review_status != "draft"):
@@ -280,7 +541,7 @@ class Store:
 
     def decide_candidate(self, candidate: WorkItem, item: WorkItem | None, expected_revision: int | None = None, *, correction: Source | None = None) -> None:
         with self.db:
-            self.db.execute("BEGIN IMMEDIATE")
+            self._begin()
             row = self.db.execute("SELECT data, decision FROM candidates WHERE id=?", (candidate.id,)).fetchone()
             if row is None or row[1] != "pending" or row[0] != encode(candidate):
                 raise StaleState("Import proposal changed or was already reviewed")
@@ -304,7 +565,7 @@ class Store:
     def save_mapping(self, item_id: str, target: str, value: dict[str, Any], expected: dict[str, Any] | None, revision: int | None = None) -> None:
         """Compare-and-swap prevents a stale preview/process replacing an operation."""
         with self.db:
-            self.db.execute("BEGIN IMMEDIATE")
+            self._begin()
             if self.clear_job(target):
                 raise StaleState("Finish or cancel the pending calendar clear before Sync")
             if self.mapping(item_id, target) != expected or (revision is not None and self.item(item_id).revision != revision):
@@ -323,7 +584,7 @@ class Store:
     def clear_transaction(self, target: str, expected: dict[str, Any] | None) -> Generator[None, None, None]:
         """Serialize one journal write against the saved clear job (compare-and-swap)."""
         with self.db:
-            self.db.execute("BEGIN IMMEDIATE")
+            self._begin()
             if self.clear_job(target) != expected:
                 raise StaleState("Calendar clear progress changed; reopen its preview")
             yield

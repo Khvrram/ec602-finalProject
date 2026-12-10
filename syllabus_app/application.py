@@ -7,10 +7,11 @@ from pathlib import Path
 import re
 
 from syllabus_app.sources import read_file
-from syllabus_app.domain import Course, Evidence, Kind, MeetingProposal, Page, Source, WorkItem, clean_text, confirm, local_instant, new_id, revise, zone
+from syllabus_app.domain import Course, Evidence, Kind, MeetingProposal, Page, Source, WorkItem, clean_text, confirm, day_start, local_instant, new_id, revise, zone
 from syllabus_app.extraction import extract
 from syllabus_app.meetings import extract_meetings
 from syllabus_app.store import Store
+from syllabus_app.sync import stale_event_message
 
 
 def import_pages(store: Store, course: Course, name: str, content: bytes, pages: list[Page]) -> Source:
@@ -31,8 +32,22 @@ def import_pages(store: Store, course: Course, name: str, content: bytes, pages:
     return store.import_candidates(source, result.items, meetings)
 
 
+def normalize_pasted(text: str) -> str:
+    """Same words, same identity: newline style, run-on spaces and edge blank lines do not matter."""
+    pages = []
+    for page in text.replace("\r\n", "\n").replace("\r", "\n").split("\f"):
+        lines = [" ".join(line.split()) for line in page.split("\n")]
+        pages.append("\n".join(lines).strip("\n"))
+    return "\f".join(pages).strip()
+
+
 def import_text(store: Store, course: Course, text: str, name: str = "Pasted announcement") -> Source:
-    return import_pages(store, course, name, text.encode(), [Page(t) for t in text.split("\f")])
+    # Lone surrogates cannot be stored; replace them before hashing.
+    text = "".join("\ufffd" if "\ud800" <= c <= "\udfff" else c for c in text)
+    # Identity ignores layout; extraction still reads the text as pasted (with plain newlines).
+    identity = normalize_pasted(text).encode()
+    pages = [Page(t) for t in text.replace("\r\n", "\n").replace("\r", "\n").split("\f")]
+    return import_pages(store, course, name, identity, pages)
 
 
 def import_file(store: Store, course: Course, path: Path) -> Source:
@@ -54,6 +69,17 @@ def import_file(store: Store, course: Course, path: Path) -> Source:
     return import_pages(store, course, path.name, content, pages)
 
 
+def selected_zone(store: Store) -> str | None:
+    """Time zone of the selected calendar, when one is chosen and reports it."""
+    target = store.setting("target")
+    return target.get("timezone") if target else None
+
+
+def confirm_item(store: Store, item: WorkItem, course: Course) -> WorkItem:
+    """Confirm against the selected calendar so unrepresentable reminders fail now, not at Sync."""
+    return confirm(item, course, selected_zone(store))
+
+
 def add_manual(store: Store, course: Course, title: str, day: str | None = None, start: str | None = None, end: str | None = None, kind: Kind = "assignment", *, important: bool = False, tags: tuple[str, ...] = (), done: bool = False, reminder_minutes: int | None = None, reviewed: bool = False) -> WorkItem:
     source_id = new_id()
     item = WorkItem(
@@ -64,10 +90,9 @@ def add_manual(store: Store, course: Course, title: str, day: str | None = None,
         evidence=(Evidence(source_id, None, f"User supplied: {title}; date {day or 'Needs date'}; time {start or 'all-day'} {end or ''}", inference="Manual entry; no source date inferred"),),
     )
     if reviewed and day:
-        item = replace(confirm(item, course), revision=1)
+        item = replace(confirm_item(store, item, course), revision=1)
     source = Source(source_id, course.id, hashlib.sha256(repr(item).encode()).hexdigest(), "Manual entry", 1, ())
-    store.import_candidates(source, (item,))
-    store.decide_candidate(item, item)
+    store.add_manual_item(item, source)
     return item
 
 
@@ -157,13 +182,39 @@ def merge_candidate(store: Store, candidate: WorkItem, existing: WorkItem, accep
         raise ValueError("Removed work cannot be restored by an import; restore and review it first")
     evidence = tuple(dict.fromkeys((*existing.evidence, *candidate.evidence)))
     changes: dict = {"evidence": evidence}
-    if accept_fields:
+    if accept_fields and candidate.day:
         # Organization, title corrections and identity are deliberately preserved.
+        # An undated proposal never replaces a saved date with nothing.
+        sources = [e.source_id for e in (*candidate.evidence, *existing.evidence)]
+        if existing.day and sources and (existing.day, existing.start, existing.end) != (candidate.day, candidate.start, candidate.end):
+            replaced = Evidence(
+                sources[0], None, f"Accepted proposed date/time {candidate.day} {candidate.start or 'all-day'}",
+                inference=f"Replaced saved date/time {existing.day} {existing.start or 'all-day'} {existing.end or ''}".strip())
+            changes["evidence"] = (*evidence, replaced)
         changes.update(day=candidate.day, start=candidate.start, end=candidate.end,
                        all_day=candidate.all_day, date_status=candidate.date_status, warnings=candidate.warnings)
     merged = revise(existing, **changes)
     store.decide_candidate(candidate, merged, existing.revision)
     return merged
+
+
+def reconfirmable(store: Store, course: Course) -> list[WorkItem]:
+    """Dated work that was approved before an edit returned it to review."""
+    return [i for i in store.items(course.id)
+            if i.review_status == "draft" and i.date_status == "resolved" and i.day]
+
+
+def reconfirm_work(store: Store, course: Course, items: list[WorkItem]) -> tuple[list[WorkItem], list[str]]:
+    """Confirm previously reviewed, dated work again, keeping every date unchanged."""
+    approved: list[tuple[WorkItem, int]] = []
+    skipped: list[str] = []
+    for item in items:
+        try:
+            approved.append((confirm_item(store, item, course), item.revision))
+        except ValueError as error:
+            skipped.append(f"{item.title}: {error}")
+    store.save_items(approved)
+    return [item for item, _ in approved], skipped
 
 
 @dataclass(frozen=True)
@@ -181,6 +232,21 @@ class WeekView:
     overdue: tuple[WorkItem, ...]
     needs_dates: tuple[WorkItem, ...]
     sync_failures: tuple[SyncFailure, ...] = ()
+    needs_review: tuple[WorkItem, ...] = ()
+    warnings: tuple[str, ...] = ()
+
+
+# Only deadlines can be overdue. Classes and special dates are calendar facts, not tasks.
+OVERDUE_KINDS = ("assignment", "group", "exam")
+
+
+def due_instant(item: WorkItem, course: Course) -> datetime:
+    """When the work ends: its end time, or the start of a point deadline; all-day ends at midnight."""
+    if item.day is None or (not item.all_day and item.start is None):
+        raise ValueError("Work needs a date and, unless all-day, a start time")
+    if item.all_day:
+        return day_start((date.fromisoformat(item.day) + timedelta(days=1)).isoformat(), course.timezone)
+    return local_instant(item.day, item.end or item.start or "00:00", course.timezone)
 
 
 def weekly_view(store: Store, now: datetime, timezone: str, selected_day: date | None = None, include_done: bool = True) -> WeekView:
@@ -192,7 +258,7 @@ def weekly_view(store: Store, now: datetime, timezone: str, selected_day: date |
         raise ValueError("Choose a review week between years 2 and 9998")
     start = selected - timedelta(days=selected.weekday())
     end = start + timedelta(days=7)
-    week, overdue, needs = [], [], []
+    week, overdue, needs, review, warnings = [], [], [], [], []
     courses = {c.id: c for c in store.courses()}
     for item in store.items():
         if item.review_status == "removed" or (item.done and not include_done):
@@ -200,25 +266,38 @@ def weekly_view(store: Store, now: datetime, timezone: str, selected_day: date |
         if not item.day or item.date_status == "needs_date":
             needs.append(item)
             continue
-        course = courses[item.course_id]
-        try:
-            if item.all_day:
-                display_day = date.fromisoformat(item.day)
-                due = local_instant((display_day + timedelta(days=1)).isoformat(), "00:00", course.timezone)
-            else:
-                assert item.start is not None
-                due = local_instant(item.day, item.start, course.timezone)
-                display_day = due.astimezone(zone(timezone)).date()
-        except ValueError:
-            needs.append(item)
+        if item.course_id not in courses:
+            warnings.append(f"{item.title}: its course could not be read, so the item is hidden here")
             continue
+        course = courses[item.course_id]
+        display_day, due = date.fromisoformat(item.day), None
+        try:
+            due = due_instant(item, course)
+            if not item.all_day:
+                display_day = local_instant(item.day, item.start or "00:00", course.timezone).astimezone(zone(timezone)).date()
+        except ValueError as error:
+            # Keep the item visible in its own week instead of hiding it as undated.
+            warnings.append(f"{item.title} ({item.day}): {error}")
         if start <= display_day < end:
             week.append(item)
-        if item.kind != "meeting" and item.date_status == "resolved" and not item.done and due.astimezone(UTC) <= now.astimezone(UTC):
+        if item.review_status == "draft":
+            review.append(item)
+        elif (due and item.kind in OVERDUE_KINDS and item.date_status == "resolved" and not item.done
+              and due.astimezone(UTC) < now.astimezone(UTC)):
             overdue.append(item)
-    order = lambda i: (courses[i.course_id].name, i.day or "", i.start or "", i.title)
-    failures = [SyncFailure(store.item(item_id), target, mapping["outcome"])
-                for item_id, target, mapping in store.mappings()
-                if mapping.get("pending") or mapping.get("outcome", "").startswith(("retry", "conflict"))]
+    order = lambda i: (courses[i.course_id].name if i.course_id in courses else "", i.day or "", i.start or "", i.title)
+    failures = []
+    known = {item.id: item for item in store.items()}
+    for item_id, target, mapping in store.mappings():
+        if item_id not in known:
+            continue
+        item, outcome = known[item_id], mapping.get("outcome", "")
+        if mapping.get("pending") or outcome.startswith(("retry", "conflict")):
+            failures.append(SyncFailure(item, target, outcome))
+        elif message := stale_event_message(item, mapping):
+            failures.append(SyncFailure(item, target, message))
+    if note := store.unreadable_note():
+        warnings.append(note)
     return WeekView(start, end, tuple(sorted(week, key=order)), tuple(sorted(overdue, key=order)),
-                    tuple(sorted(needs, key=order)), tuple(sorted(failures, key=lambda f: order(f.item))))
+                    tuple(sorted(needs, key=order)), tuple(sorted(failures, key=lambda f: order(f.item))),
+                    tuple(sorted(review, key=order)), tuple(warnings))

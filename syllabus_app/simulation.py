@@ -13,7 +13,7 @@ import re
 import sqlite3
 from typing import Any
 
-from syllabus_app.domain import new_id, zone
+from syllabus_app.domain import MAX_REMINDER_MINUTES, new_id, zone
 from syllabus_app.sync import Conflict, NotFound, ProviderError, RemoteEvent, Target
 
 # Google accepts lowercase a-v and 0-9, 5 to 1024 characters.
@@ -62,7 +62,7 @@ def validate_event(payload: dict[str, Any]) -> None:
     if len(overrides) > 5:
         raise bad("at most five reminders are allowed")
     for override in overrides:
-        if override.get("method") not in {"popup", "email"} or not 0 <= override.get("minutes", -1) <= 40320:
+        if override.get("method") not in {"popup", "email"} or not 0 <= override.get("minutes", -1) <= MAX_REMINDER_MINUTES:
             raise bad("reminder method or minutes out of range")
 
 

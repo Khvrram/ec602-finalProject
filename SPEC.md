@@ -66,15 +66,18 @@ course/zone/color/reminder settings; offer full source details. Save the confirm
 batch atomically. Dated rows retain explicit times. Classes use ordinary work-item
 sync and export rules but never become overdue deadlines.
 
-Identical imports must not duplicate sessions. Existing same-date classes, including
-removed ones, remain for explicit review. New sources do not overwrite edits or
+Identical imports must not duplicate sessions. Existing classes with overlapping times
+on the same date, including removed ones, remain for explicit review; a different,
+non-overlapping time is proposed. Restoring a class onto a date that has one needs confirmation. New sources do not overwrite edits or
 remove earlier sessions. Reimporting a pre-feature source can backfill meeting proposals.
 Previously reviewed/discarded schedules can be reviewed again without duplicate
 sessions. Classes belonging only to a removed import do not block a replacement.
 
 ## Local state and review
 
-Use validated, typed records and transactional SQLite persistence. Keep stable
+Use validated, typed records and transactional SQLite persistence. Stored text is normalised,
+one unreadable record is quarantined and reported, and an older database is copied
+to a `.bak` file before it is migrated. Keep stable
 course/item IDs, source provenance, revisions, organization and sync mappings
 across restarts. Course colors persist independently of importance; Google's
 11-color palette may repeat and must have text labels.
@@ -85,10 +88,13 @@ across restarts. Course colors persist independently of importance; Google's
 | Save and confirm in a dated form | Validate and confirm locally in one action; no calendar write |
 | Keep/correct/merge proposal | Explicit decision; retain source evidence and identity |
 | Confirm | Require a date and valid representation; accept year, zone and reminder |
-| Edit item or course defaults | New revision; affected live work returns to review |
+| Edit item | New revision; the item returns to review |
+| Edit course | No-op when unchanged; only work whose time zone, display length or reminder changed returns to review (bulk re-confirm available); names and colors update at the next Sync |
 | Needs date | No automatic date, overdue status, reminder or send |
 | Remove | Retain local history/mappings for separately approved deletion |
 | Remove syllabus | Preview and confirm dismissal of its suggestions and derived work; preserve shared work as drafts and unrelated courses |
+| Restore syllabus | Preview and confirm; returns its dismissed suggestions, schedule and removed work as drafts; keeps work removed on purpose |
+| Delete course | Preview and confirm; hides the course and removes its work locally, keeping mappings for separately approved Sync deletion |
 | Done / not done | Preserve the task; update completion and alarm plan after confirmation/Sync |
 
 Date states are `needs_date`, `needs_review`, `resolved`; review states are `draft`,
@@ -163,10 +169,13 @@ suppresses managed alarms on the next approved Sync. Google must deliver notific
 with Python closed; saved settings alone do not prove delivery.
 
 Weekly review spans Monday 00:00 to the next Monday in the selected display zone.
-Group by course; show importance, completion and sync errors. Overdue means unfinished
-resolved work after its due instant (after the local date for all-day items). Keep
-Needs dates separate and allow edits from the view. ICS exports confirmed dated work
-with stable UIDs; it does not establish Google mappings or guarantee importer behavior.
+Group by course; show importance, completion and sync errors, including events
+whose work is no longer approved. Overdue means unfinished confirmed assignments,
+group work and exams strictly after their end (after the local date for all-day
+items); classes and special dates are never overdue. Keep Needs review (dated
+drafts) and Needs dates separate and allow edits from the view. ICS exports confirmed dated work
+with stable UIDs, course time zones, opaque timed events and relative alarms, for all
+courses or one chosen course; it does not establish Google mappings or guarantee importer behavior.
 
 ## Acceptance
 

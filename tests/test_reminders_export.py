@@ -74,9 +74,11 @@ def test_selected_week_boundaries_overdue_timezone_done_and_undated(state):
     view = weekly_view(store, now, "UTC", date(2026, 12, 10), False)
     assert (view.start, view.end) == (date(2026, 12, 7), date(2026, 12, 14))
     assert set(view.week) == {prior, last} and outside not in view.week and done not in view.week
-    assert set(view.overdue) == {prior, date_only}  # All-day ends at exactly 05:00 UTC.
+    assert set(view.overdue) == {prior}  # All-day ends at exactly 05:00 UTC; overdue is strictly after.
+    later = weekly_view(store, now.replace(second=1), "UTC", date(2026, 12, 10), False)
+    assert set(later.overdue) == {prior, date_only}
     assert view.needs_dates == (undated,)
-    future = weekly_view(store, now, "UTC", date(2027, 1, 1))
+    future = weekly_view(store, now.replace(second=1), "UTC", date(2027, 1, 1))
     assert not future.week and set(future.overdue) == {prior, date_only}
 
 
@@ -107,9 +109,11 @@ def test_ics_snapshot_dates_utc_uid_sequence_escaping_folding_and_alarms(state, 
     unfolded = content.replace("\r\n ", "")
     assert count == 2 and "Unconfirmed" not in content and "No date" not in content
     assert f"UID:{item.id}@syllabus-calendar.local" in unfolded and f"SEQUENCE:{item.revision}" in unfolded
-    assert "DTSTART:20261210T230000Z" in unfolded and "DTEND:20261210T231500Z" in unfolded
+    assert "DTSTART;TZID=America/New_York:20261210T180000" in unfolded and "DTEND;TZID=America/New_York:20261210T181500" in unfolded
+    assert "TZID:America/New_York" in unfolded and "BEGIN:VTIMEZONE" in unfolded
     assert "DTSTART;VALUE=DATE:20261211" in unfolded and "DTEND;VALUE=DATE:20261212" in unfolded
-    assert "TRIGGER;VALUE=DATE-TIME:20261210T140000Z" in unfolded  # Previous day 09:00 Eastern.
+    assert "TRIGGER:-PT1440M" in unfolded  # Timed work: 24 hours before its start.
+    assert "TRIGGER:-PT900M" in unfolded  # All-day: 09:00 the previous day.
     assert "Résumé\\, review\\;" in unfolded and "group\\,one" in unfolded
     assert all(len(line.encode("utf-8")) <= 75 for line in content.split("\r\n"))
     path = tmp_path / "calendar.ics"

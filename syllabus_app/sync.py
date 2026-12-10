@@ -180,7 +180,7 @@ def event_defaults(item: WorkItem, workspace: str) -> dict[str, Any]:
 
 
 def stamped_payload(item: WorkItem, store: Store, target: Target, workspace: str) -> dict[str, Any]:
-    payload = event_payload(item, store.course(item.course_id), target.timezone)
+    payload = event_payload(item, store.course(item.course_id), target.timezone, store.source_names(item))
     defaults = event_defaults(item, workspace)
     payload["transparency"] = defaults["transparency"]
     payload["extendedProperties"]["private"]["workspace"] = workspace
@@ -206,6 +206,17 @@ def unrecorded_warning(store: Store, provider: Provider, target: Target) -> str 
     return (f"{count} event(s) made by this app already exist on this calendar but are not recorded by this "
             "workspace (another computer or Google account, or an older workspace). Syncing creates new copies; "
             "Clear lists them separately.")
+
+
+def stale_event_message(item: WorkItem, mapping: dict[str, Any] | None) -> str | None:
+    """Describe a calendar event whose local work is no longer approved for sending."""
+    if (not mapping or mapping.get("deleted") or mapping.get("pending") or not mapping.get("version")
+            or item.review_status == "removed" or eligible(item)):
+        return None
+    state = "has no date" if not item.day else "is a draft again"
+    fix = "add and confirm a date" if not item.day else "confirm it"
+    return (f"{item.title} is on the calendar but now {state}; {fix} to update the event, "
+            "or remove the item to delete the event")
 
 
 def preview(store: Store, provider: Provider) -> Preview:
@@ -236,6 +247,8 @@ def preview(store: Store, provider: Provider) -> Preview:
             if mapping and str(mapping.get("outcome", "")).startswith("conflict"):
                 detail = str(mapping["outcome"]).partition(": ")[2] or mapping["outcome"]
                 warnings.append(f"{item.title}: {detail} (use Review remote conflict)")
+            elif message := stale_event_message(item, mapping):
+                warnings.append(message)
             continue
         operations.append(Operation(item.id, item.title, item.revision, kind, payload, mapping))
     if not any(key == target.key for _, key, _ in store.mappings()):
