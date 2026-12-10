@@ -173,6 +173,25 @@ def merge_candidate(store: Store, candidate: WorkItem, existing: WorkItem, accep
     return merged
 
 
+def reconfirmable(store: Store, course: Course) -> list[WorkItem]:
+    """Dated work that was approved before an edit returned it to review."""
+    return [i for i in store.items(course.id)
+            if i.review_status == "draft" and i.date_status == "resolved" and i.day]
+
+
+def reconfirm_work(store: Store, course: Course, items: list[WorkItem]) -> tuple[list[WorkItem], list[str]]:
+    """Confirm previously reviewed, dated work again, keeping every date unchanged."""
+    approved: list[tuple[WorkItem, int]] = []
+    skipped: list[str] = []
+    for item in items:
+        try:
+            approved.append((confirm(item, course), item.revision))
+        except ValueError as error:
+            skipped.append(f"{item.title}: {error}")
+    store.save_items(approved)
+    return [item for item, _ in approved], skipped
+
+
 @dataclass(frozen=True)
 class SyncFailure:
     item: WorkItem

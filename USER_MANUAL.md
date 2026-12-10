@@ -128,7 +128,7 @@ The identical file will not repopulate dismissed suggestions when imported again
    [Sync](#send-update-and-remove-events) sends confirmed changes to Google.
 
 Change course colors under **Courses / colors > Edit selected course / color / defaults**;
-save, then reconfirm affected work. Colors represent courses; importance and
+save. A color or name change updates events at the next Sync; a time zone or reminder change returns affected work to draft, and **Courses > More course actions > Re-confirm work** approves it again. Colors represent courses; importance and
 completion are separate.
 
 Undated work appears in My work and Weekly review's **Needs dates**, without

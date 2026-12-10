@@ -85,7 +85,8 @@ across restarts. Course colors persist independently of importance; Google's
 | Save and confirm in a dated form | Validate and confirm locally in one action; no calendar write |
 | Keep/correct/merge proposal | Explicit decision; retain source evidence and identity |
 | Confirm | Require a date and valid representation; accept year, zone and reminder |
-| Edit item or course defaults | New revision; affected live work returns to review |
+| Edit item | New revision; the item returns to review |
+| Edit course | No-op when unchanged; only work whose time zone, display length or reminder changed returns to review (bulk re-confirm available); names and colors update at the next Sync |
 | Needs date | No automatic date, overdue status, reminder or send |
 | Remove | Retain local history/mappings for separately approved deletion |
 | Remove syllabus | Preview and confirm dismissal of its suggestions and derived work; preserve shared work as drafts and unrelated courses |

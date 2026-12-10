@@ -7,7 +7,7 @@ from pathlib import Path
 import sqlite3
 from typing import Any, Generator
 
-from syllabus_app.domain import Course, MeetingProposal, Source, WorkItem, encode, revise
+from syllabus_app.domain import Course, MeetingProposal, Source, WorkItem, approval_view, eligible, encode, revise
 
 
 class StaleState(ValueError):
@@ -82,18 +82,28 @@ class Store:
         with self.db:
             self.db.execute("INSERT INTO courses VALUES (?, ?)", (course.id, encode(course)))
 
-    def update_course(self, course: Course, previous: Course) -> None:
-        """Changing presentation/defaults invalidates approval on every live item."""
+    def update_course(self, course: Course, previous: Course) -> int:
+        """Save course settings; return how many confirmed items went back to review.
+
+        Only a change to what the student approved (time zone, display length or
+        reminder defaults that alter an item's timing or alarm) revokes approval.
+        Names and colors change the next Sync's event without re-approval.
+        """
         if course.id != previous.id:
             raise ValueError("Course identity cannot change")
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             if self.course(course.id) != previous:
                 raise StaleState("Course changed; reopen it before saving")
+            if course == previous:
+                return 0
             self.db.execute("UPDATE courses SET data=? WHERE id=?", (encode(course), course.id))
+            demoted = 0
             for item in self.items(course.id):
-                if item.review_status != "removed":
+                if eligible(item) and approval_view(item, previous) != approval_view(item, course):
                     self._write_item(revise(item), item.revision)
+                    demoted += 1
+            return demoted
 
     def items(self, course_id: str | None = None) -> list[WorkItem]:
         if course_id is None:
@@ -126,6 +136,13 @@ class Store:
     def save_item(self, item: WorkItem, expected_revision: int | None = None) -> None:
         with self.db:
             self._write_item(item, expected_revision)
+
+    def save_items(self, changes: list[tuple[WorkItem, int]]) -> None:
+        """Save reviewed revisions together; any stale item rolls the whole batch back."""
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            for item, expected_revision in changes:
+                self._write_item(item, expected_revision)
 
     def save_manual_revision(self, item: WorkItem, previous: WorkItem, source: Source) -> None:
         """A correction and its provenance either both commit or neither commits."""

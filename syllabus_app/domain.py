@@ -279,6 +279,15 @@ def confirm(item: WorkItem, course: Course) -> WorkItem:
     return approved
 
 
+def approval_view(item: WorkItem, course: Course) -> Any:
+    """What the student approves when confirming: timing and reminder, not labels or color."""
+    try:
+        payload = event_payload(item, course)
+    except ValueError:
+        return None
+    return payload["start"], payload["end"], payload["reminders"]
+
+
 def eligible(item: WorkItem) -> bool:
     return item.review_status == "confirmed" and item.date_status == "resolved" and item.day is not None
 

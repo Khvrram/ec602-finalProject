@@ -123,7 +123,7 @@ def test_color_override_does_not_follow_import_or_importance(local) -> None:
     custom = replace(course, color="11")
     store.update_course(custom, course)
     changed = store.item(item.id)
-    assert changed.review_status == "draft"
+    assert changed.review_status == "confirmed"  # A color change needs a Sync update, not re-approval.
     marked = revise(changed, important=True)
     store.save_item(marked, changed.revision)
     import_text(store, custom, "Project details date TBA.")

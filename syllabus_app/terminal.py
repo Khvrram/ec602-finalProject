@@ -9,7 +9,7 @@ import sqlite3
 import sys
 from typing import Any, Callable
 
-from syllabus_app.application import add_manual, correct_proposal, import_file, import_text, merge_candidate, save_correction, suggested_matches, weekly_view
+from syllabus_app.application import add_manual, correct_proposal, import_file, import_text, merge_candidate, reconfirm_work, reconfirmable, save_correction, suggested_matches, weekly_view
 from syllabus_app.calendar_clear import ClearProvider, execute_clear, preview_clear
 from syllabus_app.domain import COLORS, Course, Kind, Source, WorkItem, clean_text, confirm, revise, zone
 from syllabus_app.google import GoogleConnection
@@ -172,7 +172,7 @@ class Terminal:
         self.say("Setup finished. Add work, import a syllabus, or paste an announcement from the main menu. Review class meetings and deadlines before Sync. Google sends reminders after the app closes; check notification permissions in Connections > Reminder setup help.")
 
     def courses(self) -> None:
-        action = self.choose("Courses", ["Create course (no syllabus required)", "Select course", "Edit selected course / color / defaults", "Syllabi / remove imports"])
+        action = self.choose("Courses", ["Create course (no syllabus required)", "Select course", "Edit selected course / color / defaults", "Syllabi / remove imports", "More course actions (re-confirm work, restore syllabus, delete course)"])
         if action == 0:
             name = self.value("Course name/code", lambda s: clean_text(s, 100))
             term = self.value("Term", lambda s: clean_text(s, 100), "Fall")
@@ -203,10 +203,41 @@ class Terminal:
             timed = self.number("Timed reminder minutes before (-1 off)", -1, 40320, str(old.timed_reminder_minutes))
             all_day = self.yes("All-day reminders at 09:00 on the previous day", old.all_day_reminders)
             updated = replace(old, name=clean_text(name, 100), term=clean_text(term, 100), year=year, timezone=timezone, color=color, point_minutes=point, timed_reminder_minutes=timed, all_day_reminders=all_day)
-            if self.yes("Save course changes and return its work to review"):
-                self.store.update_course(updated, old)
-        else:
+            if updated == old:
+                self.say("No changes.")
+            elif self.yes("Save course changes"):
+                self.say(self.course_saved_message(self.store.update_course(updated, old)))
+        elif action == 3:
             self.syllabi()
+        else:
+            self.course_tools()
+
+    @staticmethod
+    def course_saved_message(demoted: int) -> str:
+        if not demoted:
+            return "Course saved. Confirmed work stays confirmed; Sync changes sends any name or color update."
+        return (f"Course saved. {demoted} confirmed items moved back to draft because their time or reminder changed. "
+                "Use Courses > More course actions > Re-confirm work to approve them again.")
+
+    def course_tools(self) -> None:
+        action = self.choose("More course actions", ["Re-confirm work returned to review"])
+        if action == 0:
+            self.reconfirm_work()
+
+    def reconfirm_work(self) -> None:
+        course = self.course()
+        items = reconfirmable(self.store, course)
+        if not items:
+            self.say("No work is waiting for re-confirmation.")
+            return
+        self.say(f"RE-CONFIRM {len(items)} items in {course.name}; their dates and times stay exactly as saved.")
+        for item in items:
+            self.say("  " + self.label(item))
+        if not self.yes(f"Confirm these {len(items)} items again (no calendar write; Sync is separate)"):
+            self.say("Nothing changed.")
+            return
+        approved, skipped = reconfirm_work(self.store, course, items)
+        self.say(f"Confirmed {len(approved)} items." + "".join(f"\n  Needs attention: {message}" for message in skipped))
 
     def syllabi(self) -> None:
         course = self.course()
