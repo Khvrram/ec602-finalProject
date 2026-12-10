@@ -14,7 +14,9 @@
         {"key": "ec602-midterm", "title": "Midterm exam", "kind": "exam", "date": "2026-10-20", "start_time": null, "end_time": null, "page": 2, "needs_review": true, "evidence": "The dated schedule row identifies the midterm as in class.", "inference": "Date/year are explicit in the row. Class hours may be suggested separately but are not an explicit event time; confirm before using them."},
         {"key": "ec602-final", "title": "Final exam", "kind": "exam", "date": "2026-12-15", "start_time": "15:00", "end_time": "17:00", "page": 2, "needs_review": true, "evidence": "The schedule introduction gives the final exam month/day and time range.", "inference": "Year comes from the Fall 2026 course context; confirm OCR, year and time zone."}
       ],
-      "undated_candidates": [],
+      "undated_candidates": [
+        {"key": "ec602-final-project", "title": "Final project", "kind": "assignment", "date": null, "page": 2, "date_status": "needs_date", "evidence": "The course materials list the final project with its brief to be posted later in the term.", "inference": "No date or time is given; keep it as an undated item and do not invent one."}
+      ],
       "excluded": [
         {"pages": [1, 2, 3], "category": "print_metadata", "reason": "November 19 print timestamp and page counters describe the saved file, not work due."},
         {"pages": [1, 2, 3], "category": "repeated_headers", "reason": "Repeated course/page headings identify the document; they do not define separate work items."},
@@ -33,7 +35,9 @@
         {"key": "ec602-midterm", "title": "Midterm exam", "kind": "exam", "date": "2026-10-20", "start_time": null, "end_time": null, "page": 2, "needs_review": true, "evidence": "The dated schedule row identifies the midterm as in class.", "inference": "Date/year are explicit. Do not silently reuse the general class hours as the exam time."},
         {"key": "ec602-final", "title": "Final exam", "kind": "exam", "date": "2026-12-15", "start_time": "15:00", "end_time": "17:00", "page": 2, "needs_review": true, "evidence": "The schedule introduction repeats the final exam date and time range.", "inference": "Year comes from the Fall 2026 context; confirm OCR, year and time zone."}
       ],
-      "undated_candidates": [],
+      "undated_candidates": [
+        {"key": "ec602-final-project", "title": "Final project", "kind": "assignment", "date": null, "page": 2, "date_status": "needs_date", "evidence": "The course materials list the final project with its brief to be posted later in the term.", "inference": "No date or time is given; keep it as an undated item and do not invent one."}
+      ],
       "excluded": [
         {"pages": [1, 2, 3], "category": "print_metadata", "reason": "December 7 print timestamps and page counters are not deadlines."},
         {"pages": [1, 2, 3], "category": "repeated_headers", "reason": "Repeated course/page headings are document structure, not new work or duplicate events."},

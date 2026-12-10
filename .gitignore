@@ -27,3 +27,8 @@ token*.json
 *.ics
 .coverage
 htmlcov/
+.claude/
+app.log
+app.log.*
+*.bak
+practice/

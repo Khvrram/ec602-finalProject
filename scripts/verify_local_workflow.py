@@ -91,7 +91,7 @@ def check_sources(store: Store, files: list[Path]) -> None:
         print(
             f"PASS {path.name}: {len(record['dated_candidates'])} dated, {len(record['undated_candidates'])} undated; page routes/evidence match; repeat import preserved identity"
         )
-    if len(store.items()) != 5:
+    if len(store.items()) != 6:  # EC602 exams and its undated final project, plus three EC719 items
         raise ValueError("The two snapshots duplicated work or a source item was lost")
 
 
@@ -114,8 +114,8 @@ def check_reviewed_sources(directory: Path) -> None:
         if store.items() != expected:
             raise ValueError("Review state did not survive restart")
         view = weekly_view(store, datetime(2026, 12, 8, tzinfo=UTC), "America/New_York", date(2026, 12, 15))
-        if len(view.week) != 1 or len(view.needs_dates) != 3:
-            raise ValueError("Weekly review lost the final exam or invented EC719 dates")
+        if len(view.week) != 1 or len(view.needs_dates) != 4:
+            raise ValueError("Weekly review lost the final exam or invented dates for undated items")
         target = select_target(store, provider, "primary")
         plan = preview(store, provider)
         if len(plan.operations) != 2:
@@ -139,7 +139,7 @@ def check_reviewed_sources(directory: Path) -> None:
             if event.payload["reminders"]["overrides"] != alarms:
                 raise ValueError("Done/reminder state was not delivered")
         print(
-            "PASS real-source review: organization/confirm/restart, course color, done/reminder, week, two simulated events; three EC719 items stay undated; repeat sync empty"
+            "PASS real-source review: organization/confirm/restart, course color, done/reminder, week, two simulated events; the four undated items stay undated; repeat sync empty"
         )
     finally:
         provider.close()
