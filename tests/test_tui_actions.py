@@ -15,7 +15,7 @@ from syllabus_app.store import Store
 from syllabus_app.sync import select_target
 from syllabus_app.tui import CalendarApp
 from syllabus_app.tui_widgets import PromptPane
-from test_tui import choose, escape_to_home, fill, quit_app, wait_prompt, workspace
+from test_tui import choose, escape_to_home, fill, quit_app, wait_for, wait_prompt, workspace
 
 
 def drive(tmp_path: Path, journey, size=(100, 38), **options):
@@ -348,8 +348,11 @@ def test_large_sync_preview_is_fully_reachable_with_summary_and_buttons_pinned(t
         await wait_prompt(app, pilot, "60 create")
         pane = app.query_one(PromptPane)
         body = app.query_one("#review-body", VerticalScroll)
+        submit = app.query_one("#submit", Button)
+        await wait_for(pilot, lambda: body.max_scroll_y > 40 and submit.region.bottom <= app.size.height,
+                       "the preview to be laid out")
         assert body.max_scroll_y > 40  # The whole preview, not just the last lines, lives here.
-        assert app.query_one("#submit", Button).region.bottom <= app.size.height
+        assert submit.region.bottom <= app.size.height
         assert pane.region.y <= 5  # The target/summary header is pinned at the top of the screen.
         text = str(app.query_one("#review-text", Static).render())
         assert text.count("CREATE:") == 60 and "SIMULATION ONLY" in text.splitlines()[0]

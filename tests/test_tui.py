@@ -48,7 +48,24 @@ async def wait_prompt(app, pilot, title=None, *, home=False, error=False):
         return bool(request and (not home or request.prompt.home) and (title is None or title in request.prompt.title)
                     and (not error or request.prompt.error))
     await until(app, ready, title or "the home menu")
+    await settle(pilot)  # the prompt is mounted; let its layout and queued messages finish before assertions
     return app.active_request
+
+
+async def settle(pilot):
+    await pilot.wait_for_scheduled_animations()
+    await pilot.pause()
+
+
+async def wait_for(pilot, condition, what, timeout=15):
+    """Poll a layout/state condition after `settle`, with a generous deadline instead of a fixed sleep."""
+    async def poll():
+        while not condition():
+            await pilot.pause(0.02)
+    try:
+        await asyncio.wait_for(poll(), timeout)
+    except TimeoutError:
+        raise AssertionError(f"Timed out waiting for {what}") from None
 
 
 async def choose(app, pilot, label):
