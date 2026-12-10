@@ -35,7 +35,7 @@ ENGLISH_WORDS = frozenset(
 )
 FOREIGN_WORDS = frozenset(
     "de la el los las del por para que con una le les des du et est der die das und nicht ist il di che per "
-    "em os um uma não são".split()
+    "em os um uma não são ein eine von mit auf sind wird nach bei oder auch zu".split()
 )
 LANGUAGE_NOTE = (
     "This text does not look like English, and dates in other languages are not recognized. "
@@ -46,12 +46,16 @@ LANGUAGE_NOTE = (
 def language_note(pages: list[Page]) -> str | None:
     """A hint when a text with enough words is probably not English (the extractor reads English only)."""
     text = " ".join(page.text for page in pages)
+    letters = [c for c in text if c.isalpha()]
+    # CJK, Cyrillic, Arabic and similar scripts have no spaces or no Latin words to count.
+    other_script = sum(ord(c) >= 0x370 and not 0x1E00 <= ord(c) <= 0x1EFF for c in letters)
+    if len(letters) >= 8 and other_script >= 0.3 * len(letters):
+        return LANGUAGE_NOTE
     words = [w.casefold() for w in re.findall(r"[^\W\d_]{2,}", text)]
     if len(words) < 4:
         return None
     english = sum(w in ENGLISH_WORDS for w in words) / len(words)
     foreign = sum(w in FOREIGN_WORDS for w in words) / len(words)
-    letters = [c for c in text if c.isalpha()]
     accented = sum(not c.isascii() for c in letters) / max(len(letters), 1)
     return LANGUAGE_NOTE if english < 0.1 and (foreign >= 0.15 or accented >= 0.05) else None
 
@@ -76,7 +80,7 @@ def import_pages(store: Store, course: Course, name: str, content: bytes, pages:
         tuple(p.ocr for p in pages),
         tuple(dict.fromkeys((*page_notes, *result.warnings, *([hint] if hint else [])))),
     )
-    meetings = extract_meetings(pages, course.id, source_id, course.year, course.timezone)
+    meetings = extract_meetings(pages, course.id, source_id, course.year, course.timezone, course.term)
     # Persist a completed scan even when no meetings were found; repeat imports avoid OCR.
     meetings = meetings or MeetingProposal(source_id, course.id, (), (), (), False)
     return store.import_candidates(source, result.items, meetings)
@@ -91,11 +95,17 @@ def normalize_pasted(text: str) -> str:
     return "\f".join(pages).strip()
 
 
+def pasted_identity(text: str) -> bytes:
+    """The bytes a pasted text is known by (lone surrogates replaced, layout ignored)."""
+    text = "".join("\ufffd" if "\ud800" <= c <= "\udfff" else c for c in text)
+    return normalize_pasted(text).encode()
+
+
 def import_text(store: Store, course: Course, text: str, name: str = "Pasted announcement") -> Source:
     # Lone surrogates cannot be stored; replace them before hashing.
     text = "".join("\ufffd" if "\ud800" <= c <= "\udfff" else c for c in text)
     # Identity ignores layout; extraction still reads the text as pasted (with plain newlines).
-    identity = normalize_pasted(text).encode()
+    identity = pasted_identity(text)
     pages = [Page(t) for t in text.replace("\r\n", "\n").replace("\r", "\n").split("\f")]
     return import_pages(store, course, name, identity, pages)
 

@@ -38,7 +38,7 @@ def test_website_noise_and_no_content_from_links() -> None:
     [
         ("Quiz due 03/04/2026.", "Ambiguous"),
         ("Worksheet due February 30, 2026.", "Invalid date"),
-        ("Report due 11/19/26.", "four-digit"),
+        ("Report due 11/19/31.", "four-digit"),
         ("Presentations November 20-22.", "range"),
         ("Project due November 20 to November 22, 2026.", "range"),
         ("Report due tomorrow.", "Needs date"),

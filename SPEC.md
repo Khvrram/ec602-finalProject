@@ -41,6 +41,10 @@ keep the interface responsive; quitting waits for an active operation to finish.
   are details.
 - Support UTF-8 text/Markdown and pasted announcements. A website PDF contains
   captured pages only; its links do not supply content or authorize network access.
+- Never drop a stated deadline silently: a due cue with a date but no recognised work word becomes a proposal
+  titled from the text before the cue with a warning; an offset from a stated date ("one week after Oct 5")
+  is computed with a "Computed from ..." warning; a timed and an untimed mention of the same work and day are
+  one proposal (the timed one, both pieces of evidence).
 - Recognize English coursework and month-name, ISO and slash dates. Keep ambiguous,
   invalid, ranged, relative or uncertain OCR dates unresolved. A slash date such as
   `10/7` is ambiguous unless a weekday, a date row above or the document settles it:
@@ -65,7 +69,9 @@ keep the interface responsive; quitting waits for an active operation to finish.
 
 ## Class meetings
 
-Prefer dated rows in an explicit class schedule. Otherwise propose labeled weekly
+Prefer dated rows in an explicit class schedule. Weekly-pattern days that have no row between two rows at most
+21 days apart (and are not listed as no-class) are added as `Class (Day)` with a visible check, one session per
+day; a year-less row date follows the course term (January-May in a Fall term is next year). Otherwise propose labeled weekly
 class/lecture times; exam-only schedules do not suppress that fallback. Recognize
 English weekdays and common codes such as `T R`, `TR`, `T TR`, `TuTh` and `MWF`;
 `R` means Thursday. Exclude office/student/TA hours and appointments by context.

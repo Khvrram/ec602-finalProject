@@ -314,10 +314,13 @@ def test_dated_rows_only_and_explicit_row_times_win(workspace) -> None:
     )
     assert proposal and proposal.dated
     items = expand_meetings(proposal, course, (1, 3), "13:30", "15:15", date(2026, 9, 1), date(2026, 9, 10), set())
+    # The row times win; Thu Sep 3 has no row, so it is filled from the weekly pattern with a warning (#146).
     assert [(i.day, i.start, i.end) for i in items] == [
         ("2026-09-01", "14:00", "16:00"),
+        ("2026-09-03", "13:30", "15:15"),
         ("2026-09-08", "13:30", "15:15"),
     ]
+    assert any("no row in the dated schedule" in w for w in proposal.warnings)
 
 
 def test_deadline_only_schedule_does_not_become_class(workspace) -> None:
