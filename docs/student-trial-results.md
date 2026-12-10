@@ -1,69 +1,56 @@
-# Student trial results template
+# Student trial results
 
-**Status: NOT RUN.** Copy this form for a real session. Empty cells are unknown.
+**NOT RUN.** Copy for a real session. Blank fields are unknown; preserve initial
+failures and label missing checks **not run**. Send privately to Khurram; redact
+credentials, account details and unrelated coursework/calendar content before posting.
 
-- Anonymous participant ID:
-- Trial scope: Mac acceptance + outside-student trial / outside-student trial on Windows / other (describe):
-- Participant did not implement the app: yes / no:
-- Date and observer:
-- Observation method: in person / screen sharing / written account; assistance given during setup:
-- Commit/PR tested:
-- OS version / architecture / Python:
-- uv version:
-- Installation route and time needed:
-- Google calendar client (browser/app/device; omit account address):
-- Primary or other writable calendar:
+## Session
 
-## Native platform checks
-
-Fill the Mac rows for a combined Mac/student session. Windows results do not
-replace Mac evidence. Use **not run** for missing evidence; retain initial failures.
-
-| Check | Pass / fail / not run | Actual result / final output / error |
-| --- | --- | --- |
-| Clean install from recorded revision | | |
-| Shared tests/type checks (`scripts/check.py`) | | |
-| Fresh wheel, real OCR and installed CLI (`scripts/verify_install.py`) | | |
-| Original PDF identity/routes (`scripts/verify_samples.py`) | | |
-| Original PDFs and no-syllabus workflow (`scripts/verify_local_workflow.py`) | | |
-| Google OAuth browser completes | | |
-| Quit/relaunch, same target and saved native authorization | | |
+- Participant ID (public), needs, and confirmation they did not implement the app:
+- Scope: Mac acceptance + student feedback / Windows student feedback:
+- Date, observer and method (in person / screen sharing / written account):
+- Commit, OS/chip, Python and uv versions:
+- Installation route/time and assistance:
+- Calendar client/device; primary or another writable calendar:
 
 ## Student workflow
 
-| Task | Unassisted / assisted / failed / not run | Observation and assistance given |
+| Task | Unassisted / assisted / failed / not run | Actual result, error or help given |
 | --- | --- | --- |
 | Install and launch | | |
-| Import and correct source work | | |
-| Class preview/details, office-hour exclusion and cancellations | | |
-| Dated sessions take priority; reimport does not duplicate classes | | |
-| Importance, tags and reminders | | |
+| Import/correct work | | |
+| Class preview, office-hour exclusion and cancellations | | |
+| Dated-session priority; repeat import without duplicates | | |
+| Importance, tags, reminders and course colors | | |
 | Needs dates and restart | | |
-| No-syllabus report gets later date | | |
-| Course colors and weekly review | | |
-| Google selection, preview and visible events | | |
-| Native saved-login reuse after restart | | |
-| Repeat Sync has no duplicates | | |
-| Closed-terminal reminder arrives | | |
-| Done cancels; edit updates same event | | |
-| Reimport preserves local corrections | | |
-| Only trial events cleaned up | | |
+| Later date merged into the same no-syllabus task | | |
+| Weekly review | | |
+| Google target/preview and visible events | | |
+| Saved login after restart | | |
+| Repeat Sync without duplicates | | |
+| Reminder with Python closed | | |
+| Done cancels alarm; edits update the same event | | |
+| Reimport retains corrections | | |
+| Trial-event cleanup | | |
 
-- Reminder expected time and time zone:
-- Reminder observed time, client/device, terminal-closed confirmation:
-- Calendar remained open; computer awake; Alerts/desktop setting and relevant OS/browser permissions:
-- If missed, retry setup and actual result (keep the first failure):
-- Student's words: what was clear, what was confusing, what they would change:
-- Observer's explanation of any assistance:
-- Blocking defects and linked GitHub issues:
-- Retest commit/date, affected tasks and actual results:
-- Native Mac OAuth / Keychain reconnect evidence, if applicable:
-- Deadline counts before cleanup (4 saved items, 2 Google events); class-session counts separately:
-- Cleanup result:
-- Unrelated events/settings unchanged, if observed (no private details):
-- Decision for #7 (Mac gate) and evidence still missing:
-- Decision for #8 (usability) and evidence still missing:
-- Acceptance decision and remaining gates:
+- Reminder: expected/observed time and zone; client, permissions, Calendar open and computer awake:
+- Missed attempts and retry results:
+- Student's words: what was clear, confusing, or worth changing:
+- Before cleanup: four saved items/two Google events; class counts separately:
+- Cleanup and unrelated-event observations:
+- Blockers, issue links and retest commit/results:
+- Decision for #7/#8 and evidence still missing:
 
-Do not include credential JSON, tokens, email addresses, raw coursework, or
-unrelated calendar screenshots. Redact these before posting the report to GitHub.
+## Native platform evidence
+
+Mac rows are required for the combined trial; Windows cannot replace Mac evidence.
+
+| Check | Pass / fail / not run | Output or error |
+| --- | --- | --- |
+| Clean install from recorded revision | | |
+| Tests/type checks (`scripts/check.py`) | | |
+| Installed package and real OCR (`scripts/verify_install.py`) | | |
+| Original PDF identities/routes (`scripts/verify_samples.py`) | | |
+| Original-source/no-syllabus workflow (`scripts/verify_local_workflow.py`) | | |
+| Google OAuth completes | | |
+| Saved Keychain authorization and same target after restart | | |

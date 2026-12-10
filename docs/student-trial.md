@@ -1,45 +1,75 @@
 # Outside-student trial
 
-Recruit a student who did not implement the app. Allow about an hour plus installation. A Mac student can provide both [#7's platform evidence](https://github.com/Khvrram/ec602-finalProject/issues/7) and [#8's usability feedback](https://github.com/Khvrram/ec602-finalProject/issues/8). Neither trial has run yet.
+Recruit a student who did not implement the app. A Mac student can cover both
+[#7](https://github.com/Khvrram/ec602-finalProject/issues/7) and
+[#8](https://github.com/Khvrram/ec602-finalProject/issues/8). These human trials are
+still pending. Allow about an hour plus installation.
 
-Start with the [Mac](trial-macos.md) or [Windows](trial-windows.md) guide. Use the [manual](../USER_MANUAL.md) for help and the [results form](student-trial-results.md) for observations.
-
-## Prepare the handoff
-
-Khurram should provide the reviewed revision with passing CI, invite the student's Google account under **Google Auth platform > Audience > Test users**, and privately supply the appropriate Desktop client JSON. For Mac source checks, also provide the three original PDFs privately, with permission. Missing source/account checks must be recorded as not run.
-
-Observe with the student's agreement, or request detailed written results. Let them try before helping; record every hint and distinguish unassisted, assisted, failed and not run. Identify the actual student and their needs privately; use participant ID `P01` in public results. Simulation is useful practice but cannot supply live Google/reminder evidence.
+Start with the [Mac](trial-macos.md) or [Windows](trial-windows.md) guide. Return the
+[results form](student-trial-results.md); use the [manual](../USER_MANUAL.md) when needed.
 
 ## Student tasks
 
-1. **Setup:** follow your platform guide in a fresh workspace. Create `TRIAL 101` with the intended year and your actual IANA time zone. If the wizard created it, select it instead of creating another.
-2. **Import and review:** import `examples/student-trial.txt`. Inspect and keep all three proposals. Edit Assignment Alpha to a date/time at least ten minutes ahead, with end `-`; set Important `yes`, tag `trial`, Done `no`, reminder `1`. Confirm it. Leave Final exam as a draft and Project outline in Needs dates.
-3. **No syllabus and restart:** create `TRIAL 102` and manually add an undated `Project report`. Quit and reopen the same workspace; find both undated items. Paste an announcement giving the report an explicit future date. Match it to the saved report, accept the date and confirm all-day. There should still be one report.
-4. **Organization:** choose course colors `9` (Blueberry) and `10` (Basil), then reconfirm affected items. Show Alpha's week and Needs dates in Weekly review. Explain Important versus Done in your own words.
-5. **Google:** connect your account and choose a writable calendar. Enable [Calendar Alerts](google-calendar.md#sync-and-reminders). If Alpha is now less than ten minutes away, move it and reconfirm. Preview the destination and two events, approve, then open their Google links. Verify dates/times, colors, tags and Alpha's one-minute reminder. Repeat Sync; expect no changes.
-6. **Notification:** quit Python before the alarm time. Keep Calendar open and the computer awake. Record expected and observed reminder times, client/device and actual result. If missed, retain that result, move Alpha into the future, confirm/Sync and retry.
-7. **Saved login and edits:** reopen the same workspace; use **Connections > Use saved login / choose calendar** and select the same target. Record any credential-store prompt or error. Mark Alpha Done, confirm/Sync and verify its alarm is removed. Mark Not done, change its date/time, confirm/Sync and verify the same event updates. Reimport the sample; local corrections should remain without new proposals.
-8. **Cleanup:** remove Alpha and the report through Saved work, preview/approve only their Google deletions, then repeat Sync and verify they are gone. Preserve the workspace until cleanup succeeds. Disconnect only afterward if desired.
+1. **Setup:** create `TRIAL 101` with the intended year and your IANA time zone.
+   If the wizard created it, select it rather than making another.
+2. **Import/review:** import `examples/student-trial.txt` and keep all three proposals.
+   Set Alpha at least ten minutes ahead, end `-`, Important `yes`, tag `trial`, Done
+   `no`, reminder `1`; confirm. Keep Final exam a draft and Project outline undated.
+3. **No syllabus/restart:** create `TRIAL 102` with a manual undated `Project report`.
+   Quit/reopen the same workspace. Paste a report announcement with an explicit
+   future date, match it to the saved report, accept the date and confirm all-day.
+   Expect one report, with the same identity.
+4. **Organization:** set course colors 9 and 10; reconfirm affected work. Show
+   Alpha's week and Needs dates. Explain Important versus Done in your own words.
+5. **Google:** connect/select a writable calendar. Move/reconfirm Alpha if now less
+   than ten minutes away. Approve the two-event preview, open the links, and verify
+   dates, colors, tags and the alarm. Repeat Sync: no changes.
+6. **Reminder:** follow the [notification test](../USER_MANUAL.md#reminders) with
+   Python closed. Record expected/actual times and client/device. Retain missed
+   attempts before moving Alpha, confirming/Syncing and retrying.
+7. **Saved login/edits:** restart and reuse the saved login/target. Record credential-store
+   prompts. Mark Alpha Done, confirm/Sync and check alarm removal. Mark Not done,
+   change its time, confirm/Sync and verify the same event updates. Reimport the
+   sample: corrections remain and no new proposals appear.
+8. **Cleanup:** remove Alpha/report through reviewed deletion Sync, repeat Sync
+   and verify absence. Keep the workspace until cleanup succeeds; disconnect afterward.
 
-Before cleanup, expect four saved items and two Google events: Alpha and the report are sent; the draft exam and undated outline are not. Local removed records remain as history. Deleting a database does not remove Google events.
+Before cleanup: **four saved items, two Google events**. The draft exam and undated
+outline must not be sent. Deleting a workspace does not delete Google events.
 
 ## Class-meeting checks
 
-In a separate course `CLASS TRIAL`, paste:
+In a separate `CLASS TRIAL` course, paste:
 
 ```text
 Class times: every T TR 13:30-15:15
 Professor office hours: Wednesday 09:00-10:00
 ```
 
-Open **Review > Class meetings**. Expect Tuesday/Thursday and no Wednesday office hours. Confirm a short future semester range and exclude one matching day. Check all dates/times, the course color and 15-minute reminder. Use `details` to inspect evidence. Cancel once and verify no sessions were saved; repeat and save. Sync, verify Google sessions, and repeat Sync/reimport without duplicates.
+Review Class meetings: expect Tuesday/Thursday, no Wednesday office hours. Confirm
+an inclusive short future range, exclude one matching day, and check every date,
+color and 15-minute reminder. Open `details`; cancel once and verify nothing saved,
+then repeat and save. Sync, verify events, and repeat Sync/reimport without duplicates.
 
-Then paste a dated `Class schedule` with two future dates and one `No class` row, using a fresh short range. Expect only listed noncanceled dates, not weekly expansion. Retained existing dates must not duplicate. Remove all trial classes through reviewed deletion Sync and verify cleanup. Report confusing prompts or privately tested syllabus wording that fails; no original file is required in public feedback.
+Next paste a dated `Class schedule` with two future dates and one `No class` row.
+Expect only listed noncanceled dates, not weekly expansion. Existing dates must not
+duplicate. Remove all trial classes through reviewed Sync and verify cleanup.
 
-## Additional native Mac acceptance for #7
+## Return results
 
-The [Mac guide](trial-macos.md) adds clean installation, actual OCR and original-source checks. Record actual OS/chip, OAuth, saved Keychain authorization, closed-terminal reminder and cleanup. CI covers installation on both architectures; one student's device supplies native observations only for its own architecture/client.
+Send observations, assistance, failures and the student's own feedback privately to
+Khurram. Redact credentials and unrelated calendar content before GitHub publication.
+Open blocker tickets and repeat affected tasks on the fixed build. Close #7 only
+with native evidence; #8 also requires feedback, blocking retests and the #7 gate.
 
-## Return and review
+## Reference: owner preparation
 
-Send the [results form](student-trial-results.md) privately to Khurram. Include the student's own words, assistance, failures and suggested changes; positive feedback is not required. Redact credentials, account details and unrelated calendar content before posting evidence to GitHub. Open tickets for blockers and repeat affected tasks on the fixed build. Close #7 only with its evidence; close #8 after feedback, blocking retests and the remaining #7 gate are satisfied.
+Provide a reviewed revision with passing CI, invite the Google account, and privately
+supply the platform's Desktop client JSON. For original-source checks, provide the
+PDFs with permission; missing checks remain **not run**.
+
+Observe with consent or request written results. Let the student try first; record
+hints and distinguish unassisted, assisted, failed and not run. Identify the person
+and needs privately; use `P01` publicly. Simulation and agent trials do not establish
+human feedback or notification delivery. A Mac session covers only that device's
+architecture/client; follow its [native checks](trial-macos.md#native-checks).

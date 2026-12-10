@@ -1,8 +1,10 @@
 # Windows student trial
 
-Use Windows 11 x64. This supplies outside-student feedback; a Mac trial remains separately required. Allow about an hour including the reminder wait.
+Use Windows 11 x64. This supplies outside-student feedback; native Mac acceptance
+remains separate.
 
-Ask Khurram for the reviewed revision, `google-desktop-windows.json` and confirmation your Google account is invited. Download/extract that revision or clone it; record its full SHA. Install Python 3.9+ if `py --version` is unavailable.
+Ask Khurram for a reviewed revision, Google test-user invitation and
+`google-desktop-windows.json`. Record the revision; install Python 3.9+ if needed.
 
 From PowerShell in the project folder:
 
@@ -10,19 +12,24 @@ From PowerShell in the project folder:
 py setup_app.py --data-dir "output/student trial windows"
 ```
 
-Follow guided setup and create `TRIAL 101`. Google can be connected later. Follow [Google setup](google-calendar.md#connect) for the client path and your own account's consent. Reopen the same workspace with:
+Follow setup and [Google connection](google-calendar.md#connect) with your own account.
+Reopen with:
 
 ```powershell
 py setup_app.py --launch --data-dir "output/student trial windows"
 ```
 
-Complete the [shared tasks and class checks](student-trial.md#student-tasks). Test saved-login reuse after restart. For the reminder, quit Python, keep Calendar open in Alerts mode and keep the computer awake. Record actual receipt/time and any missed attempt.
+Complete the [shared tasks and class checks](student-trial.md#student-tasks), including
+saved-login reuse and the closed-terminal reminder. Return the
+[results form](student-trial-results.md) privately, including assistance and missed
+attempts. Remove trial events through reviewed Sync before discarding the workspace.
 
-If requested, collect account-free technical checks:
+## Reference: technical checks
+
+If requested, run these account-free checks. Git checks need a checkout; report
+ZIP limitations.
 
 ```powershell
 .setup-venv/Scripts/uv.exe run --locked --no-sync python scripts/check.py
 .setup-venv/Scripts/uv.exe run --locked --no-sync python scripts/verify_install.py
 ```
-
-Git checks require a checkout; report that limitation for ZIP installs. Send the [results form](student-trial-results.md) privately to Khurram with OS, revision, assistance, feedback, reminder observations and cleanup. Remove trial events through reviewed Sync before discarding the workspace or disconnecting.

@@ -1,49 +1,37 @@
 # Syllabus to Calendar
 
-A Python terminal app for reviewing coursework and syncing approved deadlines and classes
-to Google Calendar. Import PDFs or text, paste announcements, or add work
-manually. Organize it with importance, tags, course colors, done status,
-reminders, and a weekly review.
+A Python terminal app that turns syllabi and announcements into reviewed Google
+Calendar deadlines and classes. Includes tags, importance, course colors, done
+status, reminders and weekly review. No syllabus is required.
 
-**[Read the user manual](USER_MANUAL.md)** · [Installation](docs/installation.md) · [Google setup](docs/google-calendar.md)
+## Start
 
-## Quick start
-
-Targets: Windows 11 x64 and macOS 15+ (Apple Silicon or Intel), using Python 3.13.
-Download and extract this repository (or clone it). Python 3.9+ is needed to start
-setup; it installs the app's Python 3.13 and dependencies automatically.
-See [installation](docs/installation.md) for prerequisites, including Intel Macs.
+Download and extract the [repository](https://github.com/Khvrram/ec602-finalProject/archive/refs/heads/main.zip).
+From its folder, run:
 
 ```text
-# Windows, from the project folder
+# Windows
 py setup_app.py
 # macOS
 python3 setup_app.py
 ```
 
-## First use
+Requires Python 3.9+ to start; setup installs the app's Python 3.13 and dependencies.
+Targets: Windows 11 x64 and macOS 15+.
+[Intel Macs need build tools](docs/installation.md#additional-intel-mac-prerequisites).
+Add `--launch` to the same command to reopen saved work.
 
-1. Follow guided Google/course setup. You can skip Google until credentials are ready.
-2. **Import / Add work:** import a syllabus, paste an announcement, or add a task manually.
-3. **Review:** confirm deadlines and **Class meetings**, including semester dates and holidays. Dated sessions take priority; weekly times are the fallback.
-4. **Connections:** follow [Google setup](docs/google-calendar.md) and choose a writable calendar. **Sync:** review and approve the changes.
+1. Follow Google/course setup; Google can be connected later.
+2. **Import / Add work:** import a PDF or text file, paste an update, or add manually.
+3. **Review:** correct and confirm deadlines and class meetings.
+4. **Sync:** check the destination and approve changes. Your primary calendar works.
 
-Your primary Google calendar is supported. Undated work stays in **Needs dates**
-until you supply and confirm a date. Reopen with the same setup command plus `--launch`.
+**[User manual](USER_MANUAL.md)** · [Installation](docs/installation.md) · [Google setup](docs/google-calendar.md)
 
-## Run checks
+## Project details
 
-```text
-uv run --locked --no-sync python scripts/check.py
-```
+[Tests and contributing](CONTRIBUTING.md) · [Report](REPORT.md) ·
+[Delivery checklist](docs/delivery.md) · [GitHub board](https://github.com/Khvrram/ec602-finalProject/issues/11)
 
-This runs the tests, type checks, and Git checks. See [CONTRIBUTING.md](CONTRIBUTING.md)
-for the review workflow and [installation](docs/installation.md) for the isolated `uv` path after auto setup.
-
-## Project links
-
-[Mac trial](docs/trial-macos.md) · [Windows trial](docs/trial-windows.md) ·
-[Report](REPORT.md) · [Delivery checklist](docs/delivery.md) ·
-[GitHub board](https://github.com/Khvrram/ec602-finalProject/issues/11)
-
-Native Mac login/reminder and outside-student trials are still pending.
+[Parsing limits](https://github.com/Khvrram/ec602-finalProject/issues/40) and native
+Mac/outside-student acceptance remain open. Review extracted work against the source.
