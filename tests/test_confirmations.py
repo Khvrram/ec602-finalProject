@@ -94,8 +94,10 @@ def test_create_course_no_and_back_are_acknowledged(ws):
     store, _ = ws
     out = run(store, ["1", "1", "NEWCO", "", "2026", "", "n", "8"])
     assert len(store.courses()) == 1 and "Course not saved — nothing was changed." in out
-    out = run(store, ["1", "1", "NEWCO", "/back", "8"])
+    # /back steps back one question (term -> name), then leaves the form for the Courses menu, then the main menu.
+    out = run(store, ["1", "1", "NEWCO", "/back", "/back", "/back", "8"])
     assert len(store.courses()) == 1 and "Cancelled. Previously saved work is preserved." in out
+    assert out.count("Course name/code [NEWCO]") == 1 and "Back at the Courses menu." in out
 
 
 def test_select_course_highlights_current_and_reports(ws):

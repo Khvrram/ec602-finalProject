@@ -48,6 +48,17 @@ async def choose(app, pilot, label):
     await pilot.press("enter")
 
 
+async def escape_to_home(app, pilot):
+    """Esc steps back one level at a time (form, then menu, then Home): press it until Home is showing."""
+    for _ in range(6):
+        request = app.active_request
+        if request and request.prompt.home:
+            return
+        await pilot.press("escape")
+        await wait_prompt(app, pilot)
+    raise AssertionError("Esc never reached the home menu")
+
+
 async def fill(app, pilot, **values):
     for key, value in values.items():
         app.query_one("#" + key, Input).value = value
@@ -343,8 +354,6 @@ def test_remove_syllabus_cancel_approve_and_recover_class_schedule(tmp_path):
             await fill(app, pilot, answer="2026-09-03")
             await wait_prompt(app, pilot, "Confirm extra holidays")
             await fill(app, pilot, answer="-")
-            await wait_prompt(app, pilot, "Class reminder")
-            await pilot.press("enter")
             request = await wait_prompt(app, pilot, "Confirm weekdays")
             assert request.prompt.value == "Tuesday Thursday"
             await pilot.press("enter")
@@ -353,6 +362,8 @@ def test_remove_syllabus_cancel_approve_and_recover_class_schedule(tmp_path):
             await pilot.press("enter")
             request = await wait_prompt(app, pilot, "Confirm class end")
             assert request.prompt.value == "19:15"
+            await pilot.press("enter")
+            await wait_prompt(app, pilot, "Class reminder")
             await pilot.press("enter")
             await wait_prompt(app, pilot, "Save 2 class sessions?")
             await choose(app, pilot, "Save the shown sessions")
@@ -493,7 +504,7 @@ def test_file_browser_uses_filename_and_missing_path_keeps_form(tmp_path):
 
 
 def test_quitting_during_work_waits_for_completion_without_hanging(tmp_path, monkeypatch):
-    import syllabus_app.tui as module
+    import syllabus_app.terminal as module
     from syllabus_app.application import import_file as real_import
     workspace(tmp_path)
     source = tmp_path / "source.txt"
@@ -512,7 +523,7 @@ def test_quitting_during_work_waits_for_completion_without_hanging(tmp_path, mon
                 await choose(app, pilot, "Import a syllabus")
                 await wait_prompt(app, pilot, "Choose a syllabus")
                 await fill(app, pilot, answer=str(source))
-                assert started.is_set()
+                assert await asyncio.to_thread(started.wait, 5)
                 await pilot.press("ctrl+q")
                 assert app.stopping.is_set() and not app.session_finished.is_set()
             finally:

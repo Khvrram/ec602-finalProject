@@ -404,9 +404,9 @@ def test_class_titles_have_no_redundant_prefix_for_generic_sessions(workspace) -
 def test_slash_schedule_end_to_end_through_the_plain_class_meetings_review(workspace) -> None:
     store, course = workspace
     import_text(store, course, SLASH_SCHEDULE)
-    transcript = run_plain(store, [Pick("Review"), Pick("Class meetings"), "1", "2026-09-01", "2026-12-20", "-", "15",
-                                   "", "", "", "yes", Pick("Quit")])
+    transcript = run_plain(store, [Pick("Review"), Pick("Class meetings"), Pick("Pasted announcement"), "2026-09-01",
+                                   "2026-12-20", "-", "", "", "15", "yes", Pick("Quit")])
     assert [(i.day, i.title, i.start, i.end) for i in sorted(store.items(), key=lambda i: i.day or "")] == [
         ("2026-09-03", "Class: Intro", "14:00", "15:15"), ("2026-09-08", "Class: Basics", "14:00", "15:15"),
         ("2026-09-10", "Class: Loops", "14:00", "15:15"), ("2026-09-15", "Class: Funcs", "14:00", "15:15")]
-    assert "Using dated sessions" in transcript
+    assert "Using dated sessions" in transcript and "Confirm weekdays" not in transcript

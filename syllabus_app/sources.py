@@ -5,7 +5,7 @@ never ends the session. A damaged page is skipped with a note and the rest is of
 """
 
 import codecs
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from statistics import median
 from typing import Any
@@ -30,15 +30,24 @@ MIN_USEFUL_CHARS = 20
 MIN_TEXT_PIXELS = 8  # Rendered rows of ink for a text line; table rules are thinner.
 
 
-def read_file(path: Path) -> list[Page]:
-    """Return each page's text and whether it needed OCR. Raises only ValueError."""
+class ReadCancelled(Exception):
+    """The student cancelled while a file was being read. Nothing was imported."""
+
+
+# Called before each page is read: (page number from 1, pages in the file, whether this page needs OCR).
+# It may raise ReadCancelled between pages; the reader then stops and releases the file.
+ReadProgress = Callable[[int, int, bool], None]
+
+
+def read_file(path: Path, progress: ReadProgress | None = None) -> list[Page]:
+    """Return each page's text and whether it needed OCR. Raises ValueError, or ReadCancelled from `progress`."""
     try:
         if path.suffix.lower() in TEXT_SUFFIXES:
             return read_text_file(path)
         if path.suffix.lower() != ".pdf":
             raise ValueError(UNSUPPORTED_HINT)
-        return read_pdf(path)
-    except ValueError:
+        return read_pdf(path, progress)
+    except (ValueError, ReadCancelled):
         raise
     except OSError as error:
         raise ValueError(f"Could not open {path.name}: {error.strerror or error}. Check the file and its permissions.") from error
@@ -140,7 +149,7 @@ def damaged(path: Path, error: BaseException) -> ValueError:
                       "Download or export the PDF again, or use a text copy.")
 
 
-def read_pdf(path: Path) -> list[Page]:
+def read_pdf(path: Path, progress: ReadProgress | None = None) -> list[Page]:
     reader = open_pdf(path)
     try:
         total = len(reader.pages)
@@ -148,7 +157,11 @@ def read_pdf(path: Path) -> list[Page]:
         raise damaged(path, error) from error
     if total == 0:
         raise ValueError(f"{path.name} has no pages. Export the PDF again.")
-    layers = [layer_text(reader, number) for number in range(total)]
+    layers: list[str | None] = []
+    for number in range(total):
+        if progress:
+            progress(number + 1, total, False)
+        layers.append(layer_text(reader, number))
     pages = [Page(text or "") for text in layers]
     candidates = [n for n, text in enumerate(layers) if text is None or len(text.strip()) < SCAN_TEXT_CHARS]
     if not candidates:
@@ -166,6 +179,8 @@ def read_pdf(path: Path) -> list[Page]:
                              "Import a text copy or split the file.")
         scanner = OcrScanner() if targets else None  # created only when a page needs OCR
         for n in targets:
+            if progress:
+                progress(n + 1, total, True)
             if scanner is not None:
                 pages[n] = ocr_page(renderer, n, layers[n], scanner)
     finally:

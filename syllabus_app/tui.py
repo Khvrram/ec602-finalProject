@@ -6,7 +6,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 from threading import Event
-from typing import Callable, cast
+from typing import Any, Callable, cast
 
 from rich.text import Text
 from textual import on
@@ -20,9 +20,10 @@ from textual.message import Message
 from textual.widgets import Footer, Header, Input, LoadingIndicator, RichLog, Static
 from textual.worker import Worker, WorkerState
 
-from syllabus_app.application import accept_corrected_proposal, add_manual, confirm_item, import_file, import_text, merge_candidate, save_correction, suggested_matches, suggested_merge
-from syllabus_app.domain import Kind, WorkItem, new_id, revise
+from syllabus_app.application import accept_corrected_proposal, add_manual, confirm_item, merge_candidate, save_correction, suggested_matches, suggested_merge
+from syllabus_app.domain import Course, Kind, Source, WorkItem, new_id, revise
 from syllabus_app.google_auth import cancel_authorization
+from syllabus_app.sources import ReadCancelled
 from syllabus_app.inputs import clean_title, parse_clock, parse_day_text, parse_reminder, parse_tags
 from syllabus_app.work_rules import saved_form, saved_note, toggled_done
 from syllabus_app.meeting_review import review_meetings
@@ -32,6 +33,19 @@ from syllabus_app.tui_widgets import Answer, Field, Prompt, PromptPane
 
 def literal(value: str) -> str:
     return "".join(c for c in value if c.isprintable() or c in "\n\t")
+
+
+def text_of(answer: Answer) -> str:
+    """A prompt that asks for text must get text; anything else is a defect to report, not to assume away."""
+    if not isinstance(answer, str):
+        raise TypeError("The interface returned a form where text was expected")
+    return answer
+
+
+def form_of(answer: Answer) -> dict[str, str | bool]:
+    if not isinstance(answer, dict):
+        raise TypeError("The interface returned text where a form was expected")
+    return answer
 
 
 class FieldError(ValueError):
@@ -65,6 +79,14 @@ class Question(Message):
         self.request = request
 
 
+class Busy(Message):
+    """What a long operation is doing right now; replaces the stale prompt while it runs."""
+
+    def __init__(self, text: str) -> None:
+        super().__init__()
+        self.text = literal(text)
+
+
 class Finished(Message):
     def __init__(self, code: int) -> None:
         super().__init__()
@@ -84,14 +106,31 @@ class InteractiveTerminal(Terminal):
     def __init__(self, *args, app: CalendarApp, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self.ui = app
+        self.memo: dict[str, tuple[tuple[int, int], Any]] = {}
 
     sync_menu = "Sync changes"
     saved_work_menu = "My work / edit dates"
     meetings_menu = "Class meetings"
     inbox_menu = "Review suggested work"
 
+    def data_key(self) -> tuple[int, int]:
+        """Changes whenever saved work changes, here (rows changed) or in another window (data_version)."""
+        db = self.store.db
+        return db.total_changes, db.execute("PRAGMA data_version").fetchone()[0]
+
+    def cached[T](self, name: str, compute: Callable[[], T]) -> T:
+        """Reuse a result until the saved data changes; `context()` runs before every prompt."""
+        key = self.data_key()
+        hit = self.memo.get(name)
+        if hit is None or hit[0] != key:
+            hit = self.memo[name] = (key, compute())
+        return hit[1]
+
     def counts(self) -> tuple[int, int, int, int]:
         """Confirmed, dated drafts, undated drafts and pending proposals for the selected course."""
+        return self.cached("counts", self.count_work)
+
+    def count_work(self) -> tuple[int, int, int, int]:
         selected = self.store.setting("course")
         items = [i for i in self.store.items(selected) if i.review_status != "removed"] if selected else []
         ready = sum(i.review_status == "confirmed" for i in items)
@@ -101,18 +140,24 @@ class InteractiveTerminal(Terminal):
         return ready, drafts, undated, pending
 
     def context(self) -> None:
-        selected = self.store.setting("course")
-        course = self.store.course_or_none(selected)
+        sidebar, status = self.cached("context", self.describe_context)
+        self.ui.post_message(Context(sidebar, status))
+
+    def describe_context(self) -> tuple[str, str]:
+        course = self.store.course_or_none(self.store.setting("course"))
         target = self.store.setting("target")
         ready, drafts, undated, pending = self.counts()
         calendar = target["name"] if target else "Choose a calendar"
         account = target["account"] if target else "Nothing is sent until Sync"
         mode = "PRACTICE · no Google writes" if self.ui.simulate else "GOOGLE CALENDAR"
         name = course.name if course else "Create a course"
-        self.ui.post_message(Context(
-            f"CURRENT COURSE\n{name}\n{course.term + ' ' + str(course.year) if course else ''}\n{course.timezone if course else ''}\n\n{mode}\n{calendar}\n{account}\n\nYOUR WORK (this course)\n{ready} confirmed\n{drafts} drafts with a date\n{undated} need a date\n{pending} import proposals\n\nEnter  choose / continue\nTab    next field\nEsc    back\nCtrl+Q quit",
-            f"{course.name if course else 'No course selected'}  •  {calendar}  •  {ready} ready, {drafts + undated} drafts, {pending} to review" + ("  •  PRACTICE" if self.ui.simulate else ""),
-        ))
+        when = f"{course.term} {course.year}" if course else ""
+        sidebar = (f"CURRENT COURSE\n{name}\n{when}\n{course.timezone if course else ''}\n\n{mode}\n{calendar}\n{account}\n\n"
+                   f"YOUR WORK (this course)\n{ready} confirmed\n{drafts} drafts with a date\n{undated} need a date\n"
+                   f"{pending} import proposals\n\nEnter  choose / continue\nTab    next field\nEsc    back\nCtrl+Q quit")
+        status = (f"{course.name if course else 'No course selected'}  •  {calendar}  •  {ready} ready, "
+                  f"{drafts + undated} drafts, {pending} to review" + ("  •  PRACTICE" if self.ui.simulate else ""))
+        return sidebar, status
 
     def request(self, prompt: Prompt) -> Answer:
         if self.ui.stopping.is_set():
@@ -130,9 +175,7 @@ class InteractiveTerminal(Terminal):
         return request.answer
 
     def ask(self, prompt: str, default: str | None = None) -> str:
-        answer = self.request(Prompt(literal(prompt), value=default or "", hint="Enter to continue · Esc to go back"))
-        assert isinstance(answer, str)
-        answer = answer.strip()
+        answer = text_of(self.request(Prompt(literal(prompt), value=default or "", hint="Enter to continue · Esc to go back"))).strip()
         if answer == "/back":
             raise Back
         return answer if answer or default is None else default
@@ -146,18 +189,20 @@ class InteractiveTerminal(Terminal):
                                      options=tuple(literal(option) for option in options), disabled=disabled,
                                      selected=selected, home=home, submit_label="Select",
                                      hint="↑ / ↓ choose · Enter select · Esc back · Ctrl+F search"))
-        assert isinstance(answer, str)
-        return int(answer)
+        return int(text_of(answer))
 
-    def value[T](self, prompt: str, parse: Callable[[str], T], default: str | None = None) -> T:
+    def value[T](self, prompt: str, parse: Callable[[str], T], default: str | None = None,
+                 blank: str | None = None) -> T:
         value, error = default or "", ""
+        hint = ("Enter keeps the suggested value, or edit it" if default else "Type a value, then Enter")
+        hint += (" · clear the field to leave it blank" if blank is not None else "") + " · Esc steps back"
         while True:
-            answer = self.request(Prompt(literal(prompt), value=value, error=error, hint="Use the suggested value, or edit it. Enter continues."))
-            assert isinstance(answer, str)
-            value = answer.strip()
+            value = text_of(self.request(Prompt(literal(prompt), value=value, error=error, hint=hint))).strip()
             if value == "/back":
                 raise Back
             try:
+                if not value and blank is not None:
+                    return parse(blank)  # a field the student emptied on purpose is blank, not "use the default"
                 return parse(value if value or default is None else default)
             except ValueError as exc:
                 error = literal(str(exc))
@@ -187,20 +232,18 @@ class InteractiveTerminal(Terminal):
     def file_path(self, prompt: str, default: str | None = None, *, save: bool = False) -> Path:
         value, error = default or "", ""
         while True:
-            answer = self.request(Prompt(prompt, "file", value=value, error=error, save_path=save,
-                                         hint="Include the filename. Spaces and quoted paths are accepted."))
-            assert isinstance(answer, str)
-            value = answer
+            value = text_of(self.request(Prompt(prompt, "file", value=value, error=error, save_path=save,
+                                                hint="Include the filename. Spaces and quoted paths are accepted.")))
             try:
                 return input_path(value, existing=not save)
             except (ValueError, OSError) as exc:
                 error = literal(str(exc))
 
     def paste(self) -> str:
-        answer = self.request(Prompt("Paste an announcement or schedule", "multiline", submit_label="Import text",
-                                     hint="Paste all lines here. Ctrl+S or Ctrl+Enter imports, or press Tab to the Import text button and Enter. Esc cancels."))
-        assert isinstance(answer, str)
-        return answer
+        return text_of(self.request(Prompt(
+            "Paste an announcement or schedule", "multiline", submit_label="Import text",
+            hint="Paste all lines here. Ctrl+S or Ctrl+Enter imports, or press Tab to the Import text button and Enter. "
+                 "Esc cancels.")))
 
     def class_decision(self, count: int) -> str:
         noun = "class session" if count == 1 else "class sessions"
@@ -225,18 +268,29 @@ class InteractiveTerminal(Terminal):
             actions.insert(0, ("Create a course (start here)", self.courses))
         return actions
 
+    file_prompt = "Choose a syllabus PDF or text file"
+
     def import_syllabus(self) -> None:
-        course = self.course()
-        path = self.file_path("Choose a syllabus PDF or text file")
-        self.say(f"Reading {path.name}. Scanned pages use OCR and can take about a minute; you can keep this window open.")
-        known = self.known_source(course, path.read_bytes())
-        self.show_import(import_file(self.store, course, path), known)
+        self.import_from_file(self.course())
 
     def announcement(self) -> None:
-        course = self.course()
-        text = self.paste()
-        known = self.known_source(course, text.encode())
-        self.show_import(import_text(self.store, course, text), known)
+        self.import_pasted(self.course())
+
+    cancel_hint = "press Esc to cancel"
+
+    def read_source(self, course: Course, path: Path) -> Source | None:
+        self.ui.start_cancellable()
+        try:
+            return super().read_source(course, path)
+        finally:
+            self.ui.cancellable.clear()
+
+    def read_progress(self, page: int, total: int, ocr: bool) -> None:
+        if self.ui.cancel_read.is_set():
+            raise ReadCancelled
+        super().read_progress(page, total, ocr)
+        self.ui.post_message(Busy(f"Reading page {page} of {total}" + (" with OCR" if ocr else "")
+                                  + " — press Esc to cancel (nothing is saved)"))
 
     def inbox(self) -> None:
         course = self.course()
@@ -384,111 +438,143 @@ class InteractiveTerminal(Terminal):
         self.say(f"Saved and confirmed {saved.title} locally. " + saved_note(self.store, saved) if item.day
                  else f"Saved {saved.title} in Needs dates. Add a date through My work when it is known.")
 
-    def work_form(self, old: WorkItem | None, *, heading: str | None = None) -> WorkItem:
-        course = self.store.course(old.course_id) if old else self.course()
-        self.say(f"Date/time uses {course.timezone}. A blank end displays a timed deadline for {course.point_minutes} minutes.\nDefault reminder: {'off' if course.timed_reminder_minutes == -1 else str(course.timed_reminder_minutes) + ' minutes before'} for timed work; {'09:00 the previous day' if course.all_day_reminders else 'off'} for all-day work. Done disables its reminder after Sync.")
-        values: dict[str, str | bool] = {
+    KINDS = (("Exam", "exam"), ("Assignment / deadline", "assignment"), ("Other special date", "other"),
+             ("Group work", "group"), ("Class meeting", "meeting"))
+
+    @staticmethod
+    def form_values(old: WorkItem | None) -> dict[str, str | bool]:
+        return {
             "title": old.title if old else "", "kind": old.kind if old else "exam",
             "day": old.day or "" if old else "", "start": old.start or "" if old else "", "end": old.end or "" if old else "",
             "important": old.important if old else False, "tags": ", ".join(old.tags) if old else "",
-            "done": old.done if old else False, "reminder": "default" if not old or old.reminder_minutes is None else str(old.reminder_minutes),
+            "done": old.done if old else False,
+            "reminder": "default" if not old or old.reminder_minutes is None else str(old.reminder_minutes),
         }
+
+    def form_fields(self, values: dict[str, str | bool]) -> tuple[Field, ...]:
+        return (
+            Field("title", "Title", values["title"]), Field("kind", "Type", values["kind"], self.KINDS),
+            Field("day", "Date (YYYY-MM-DD)", values["day"]), Field("start", "Start (HH:MM, optional)", values["start"]),
+            Field("end", "End (HH:MM, optional)", values["end"]), Field("important", "Important", values["important"]),
+            Field("tags", "Tags (comma-separated)", values["tags"]), Field("done", "Done", values["done"]),
+            Field("reminder", "Reminder (default / minutes / -1 off)", values["reminder"]),
+        )
+
+    def parse_form(self, values: dict[str, str | bool], old: WorkItem | None, course: Course) -> WorkItem:
+        """Turn the submitted form into saved-form work; a FieldError names the field to fix."""
+        def text(key: str) -> str:
+            return str(values[key]).strip()
+
+        def checked[T](key: str, parse: Callable[[str], T]) -> T:
+            try:
+                return parse(text(key))
+            except ValueError as exc:
+                raise FieldError(key, str(exc)) from None
+        title = checked("title", clean_title)
+        day = checked("day", lambda v: parse_day_text(v, "Date")) if text("day") not in {"", "-"} else None
+        start = checked("start", lambda v: parse_clock(v, "Start time")) if text("start") not in {"", "-"} else None
+        end = checked("end", lambda v: parse_clock(v, "End time")) if text("end") not in {"", "-"} else None
+        if not day and (start or end):
+            raise FieldError("day", "Add a date for these times, or clear the times to keep the item undated.")
+        if end and not start:
+            raise FieldError("start", "Add a start time before an end time.")
+        if start and end and end <= start:
+            raise FieldError("end", "End time must be later than the start time on the same day.")
+        reminder_minutes = checked("reminder", parse_reminder)
+        tags = checked("tags", parse_tags)
+        template = old or WorkItem(new_id(), course.id, "New work")
+        return saved_form(self.store, template, course, title=title, kind=cast(Kind, text("kind")), day=day, start=start,
+                          end=end, all_day=start is None, important=bool(values["important"]), tags=tags,
+                          done=bool(values["done"]), reminder_minutes=reminder_minutes)
+
+    def work_form(self, old: WorkItem | None, *, heading: str | None = None) -> WorkItem:
+        course = self.store.course(old.course_id) if old else self.course()
+        reminder = "off" if course.timed_reminder_minutes == -1 else f"{course.timed_reminder_minutes} minutes before"
+        self.say(f"Date/time uses {course.timezone}. A blank end displays a timed deadline for {course.point_minutes} minutes.\n"
+                 f"Default reminder: {reminder} for timed work; {'09:00 the previous day' if course.all_day_reminders else 'off'} "
+                 "for all-day work. Done disables its reminder after Sync.")
+        values = self.form_values(old)
         error, error_field = "", ""
         while True:
-            fields = (
-                Field("title", "Title", values["title"]),
-                Field("kind", "Type", values["kind"], (("Exam", "exam"), ("Assignment / deadline", "assignment"), ("Other special date", "other"), ("Group work", "group"), ("Class meeting", "meeting"))),
-                Field("day", "Date (YYYY-MM-DD)", values["day"]),
-                Field("start", "Start (HH:MM, optional)", values["start"]),
-                Field("end", "End (HH:MM, optional)", values["end"]),
-                Field("important", "Important", values["important"]),
-                Field("tags", "Tags (comma-separated)", values["tags"]),
-                Field("done", "Done", values["done"]),
-                Field("reminder", "Reminder (default / minutes / -1 off)", values["reminder"]),
-            )
-            answer = self.request(Prompt(heading or ("Edit work" if old else "Add exam or special date"), "form", fields=fields, error=error,
-                                         error_field=error_field,
-                                         hint=f"{course.name} · {course.timezone} · Blank date: Needs dates. Blank start: all-day. Tab moves fields; Enter on the last field or Ctrl+S saves locally.",
-                                         submit_label="Save and confirm" if str(values["day"]).strip() not in {"", "-"} else "Save without date"))
-            assert isinstance(answer, dict)
-            values = answer
+            dated = str(values["day"]).strip() not in {"", "-"}
+            values = form_of(self.request(Prompt(
+                heading or ("Edit work" if old else "Add exam or special date"), "form", fields=self.form_fields(values),
+                error=error, error_field=error_field,
+                hint=f"{course.name} · {course.timezone} · Blank date: Needs dates. Blank start: all-day. Tab moves fields; "
+                     "Enter on the last field or Ctrl+S saves locally. Esc closes an open dropdown first, then asks before "
+                     "discarding.",
+                submit_label="Save and confirm" if dated else "Save without date")))
             try:
-                def text(key: str) -> str:
-                    return str(values[key]).strip()
-
-                def checked[T](key: str, parse: Callable[[str], T]) -> T:
-                    try:
-                        return parse(text(key))
-                    except ValueError as exc:
-                        raise FieldError(key, str(exc)) from None
-                title = checked("title", clean_title)
-                day = checked("day", lambda v: parse_day_text(v, "Date")) if text("day") not in {"", "-"} else None
-                start = checked("start", lambda v: parse_clock(v, "Start time")) if text("start") not in {"", "-"} else None
-                end = checked("end", lambda v: parse_clock(v, "End time")) if text("end") not in {"", "-"} else None
-                if not day and (start or end):
-                    raise FieldError("day", "Add a date for these times, or clear the times to keep the item undated.")
-                if end and not start:
-                    raise FieldError("start", "Add a start time before an end time.")
-                if start and end and end <= start:
-                    raise FieldError("end", "End time must be later than the start time on the same day.")
-                reminder_minutes = checked("reminder", parse_reminder)
-                tags = checked("tags", parse_tags)
-                template = old or WorkItem(new_id(), course.id, "New work")
-                return saved_form(self.store, template, course, title=title, kind=cast(Kind, text("kind")), day=day, start=start,
-                                  end=end, all_day=start is None, important=bool(values["important"]), tags=tags,
-                                  done=bool(values["done"]), reminder_minutes=reminder_minutes)
+                return self.parse_form(values, old, course)
             except FieldError as exc:
                 error, error_field = literal(str(exc)), exc.field
             except ValueError as exc:
                 error, error_field = literal(str(exc)), ""
 
     def edit_menu(self, item: WorkItem) -> None:
-        course = self.store.course(item.course_id)
         if item.review_status == "removed":
-            if self.confirm_restore(item) and self.proceed("Restore this removed item as a draft for review? Sync is separate.",
-                                                           "Restore as draft", cancel="Keep removed",
-                                                           declined="Kept removed — nothing was changed."):
-                restored = revise(item)
-                self.store.save_item(restored, item.revision)
-                self.say(f"Restored {item.title} locally as a draft. Review and confirm it before Sync.")
+            self.restore_removed(item)
             return
         can_confirm = bool(item.day)
         suggested = "confirm the current date and reminder" if can_confirm and item.review_status != "confirmed" else "keep the saved details"
-        action = self.choose("Work actions", [f"Suggested — {suggested}", "Custom / fix", "Mark not done" if item.done else "Mark done", "Remove this item", "Review remote conflict", "Back"], default=0)
+        action = self.choose("Work actions", [f"Suggested — {suggested}", "Custom / fix", "Mark not done" if item.done else "Mark done",
+                                              "Remove this item", "Review remote conflict", "Back"], default=0)
+        course = self.store.course(item.course_id)
         if action == 0:
-            if can_confirm and item.review_status != "confirmed":
-                approved = confirm_item(self.store, item, course)
-                self.store.save_item(approved, item.revision)
-                self.say(f"Confirmed {item.title} locally. " + saved_note(self.store, approved))
-            else:
-                self.say("Kept the saved details; nothing changed." + ("" if can_confirm else " Choose Custom / fix to add a date."))
+            self.confirm_or_keep(item, course)
         elif action == 1:
-            changed = self.work_form(item)
-            if replace(changed, revision=item.revision) != item:
-                save_correction(self.store, item, changed)
-                self.say(f"Saved {changed.title}{' and confirmed it' if changed.review_status == 'confirmed' else ' as a draft'}. "
-                         + saved_note(self.store, changed))
-            else:
-                self.say("No changes to save.")
+            self.custom_edit(item)
         elif action == 2:
-            changed = toggled_done(self.store, item, course)
-            self.show(changed)
-            verb = "Mark done" if changed.done else "Mark not done"
-            if self.proceed(f"{verb}: {item.title}? Sync updates its Google reminder.", verb, cancel="Don't change",
-                            declined="Not changed — completion was not updated."):
-                self.store.save_item(changed, item.revision)
-                self.say(f"{'Marked done' if changed.done else 'Marked not done'}: {item.title}"
-                         + (" (still a draft; it was not confirmed)." if changed.review_status == "draft" else ".") + " " + saved_note(self.store, changed))
+            self.toggle_done(item, course)
         elif action == 3:
-            if self.proceed(f"Remove {item.title} locally?", "Remove item", cancel="Keep item",
-                            declined="Item kept — nothing was removed."):
-                removed = revise(item, review_status="removed")
-                self.store.save_item(removed, item.revision)
-                self.say(f"Marked {item.title} for removal. " + saved_note(self.store, removed))
+            self.remove_item(item)
         elif action == 4:
             self.remote_conflict(item)
         else:
             self.say("Back: nothing changed.")
+
+    def restore_removed(self, item: WorkItem) -> None:
+        if self.confirm_restore(item) and self.proceed("Restore this removed item as a draft for review? Sync is separate.",
+                                                       "Restore as draft", cancel="Keep removed",
+                                                       declined="Kept removed — nothing was changed."):
+            restored = revise(item)
+            self.store.save_item(restored, item.revision)
+            self.say(f"Restored {item.title} locally as a draft. Review and confirm it before Sync.")
+
+    def confirm_or_keep(self, item: WorkItem, course: Course) -> None:
+        if item.day and item.review_status != "confirmed":
+            approved = confirm_item(self.store, item, course)
+            self.store.save_item(approved, item.revision)
+            self.say(f"Confirmed {item.title} locally. " + saved_note(self.store, approved))
+        else:
+            self.say("Kept the saved details; nothing changed." + ("" if item.day else " Choose Custom / fix to add a date."))
+
+    def custom_edit(self, item: WorkItem) -> None:
+        changed = self.work_form(item)
+        if replace(changed, revision=item.revision) != item:
+            save_correction(self.store, item, changed)
+            self.say(f"Saved {changed.title}{' and confirmed it' if changed.review_status == 'confirmed' else ' as a draft'}. "
+                     + saved_note(self.store, changed))
+        else:
+            self.say("No changes to save.")
+
+    def toggle_done(self, item: WorkItem, course: Course) -> None:
+        changed = toggled_done(self.store, item, course)
+        self.show(changed)
+        verb = "Mark done" if changed.done else "Mark not done"
+        if self.proceed(f"{verb}: {item.title}? Sync updates its Google reminder.", verb, cancel="Don't change",
+                        declined="Not changed — completion was not updated."):
+            self.store.save_item(changed, item.revision)
+            self.say(f"{'Marked done' if changed.done else 'Marked not done'}: {item.title}"
+                     + (" (still a draft; it was not confirmed)." if changed.review_status == "draft" else ".")
+                     + " " + saved_note(self.store, changed))
+
+    def remove_item(self, item: WorkItem) -> None:
+        if self.proceed(f"Remove {item.title} locally?", "Remove item", cancel="Keep item",
+                        declined="Item kept — nothing was removed."):
+            removed = revise(item, review_status="removed")
+            self.store.save_item(removed, item.revision)
+            self.say(f"Marked {item.title} for removal. " + saved_note(self.store, removed))
 
 
 class CalendarApp(App[int]):
@@ -567,6 +653,12 @@ class CalendarApp(App[int]):
         self.session_worker: Worker[None] | None = None
         self.failure: BaseException | None = None
         self.output_lines: list[str] = []
+        self.cancellable = Event()  # set while a file import can be cancelled between pages
+        self.cancel_read = Event()
+
+    def start_cancellable(self) -> None:
+        self.cancel_read.clear()
+        self.cancellable.set()
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -646,6 +738,14 @@ class CalendarApp(App[int]):
             sidebar.update(event.sidebar)
             status.update(event.status)
 
+    @on(Busy)
+    async def busy(self, event: Busy) -> None:
+        status, host = self.find("#status"), self.find("#prompt-host")
+        if isinstance(status, Static) and self.active_request is None:
+            status.update("Cancelling after this page…" if self.cancel_read.is_set() else event.text)
+        if isinstance(host, Vertical) and self.active_request is None:
+            await host.remove_children()  # the answered prompt is stale while the work runs
+
     @on(Question)
     async def question(self, event: Question) -> None:
         request = event.request
@@ -684,6 +784,12 @@ class CalendarApp(App[int]):
 
     async def action_back(self) -> None:
         if self.screen is not self.screen_stack[0]:
+            return
+        if self.cancellable.is_set() and not self.cancel_read.is_set():
+            self.cancel_read.set()  # Esc during a file import stops it at the next page; nothing is saved.
+            status = self.find("#status")
+            if isinstance(status, Static):
+                status.update("Cancelling after this page…")
             return
         focused = self.focused
         if isinstance(focused, Input) and focused.id == "filter" and focused.value:
