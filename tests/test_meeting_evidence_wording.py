@@ -9,7 +9,7 @@ from syllabus_app.meetings import expand_meetings, extract_meetings
 
 def test_reviewed_weekdays_are_named_in_the_evidence():
     course = Course.create("DEMO", "Fall", 2026, "America/New_York")
-    proposal = extract_meetings([Page("Lecture: Monday and Wednesday 10:00-11:15 am", 1)], course.id, uuid4().hex, 2026)
+    proposal = extract_meetings([Page("Lecture: Monday and Wednesday 10:00-11:15 am")], course.id, uuid4().hex, 2026)
     assert proposal is not None
     items = expand_meetings(proposal, course, (0, 2), "10:00", "11:15", date(2026, 9, 1), date(2026, 9, 14), set())
     assert items
