@@ -1,11 +1,15 @@
 """Regression tests for the extraction cases still broken after #131 (issue #40, last comment)."""
 
+from contextlib import closing
+
 import pytest
 
+from syllabus_app.application import import_text
 from syllabus_app.dates import find_times
-from syllabus_app.domain import Page, new_id
+from syllabus_app.domain import Course, Page, new_id
 from syllabus_app.extraction import extract
 from syllabus_app.meetings import extract_meetings
+from syllabus_app.store import Store
 
 HEADER = "Course DEMO 101, Fall 2026\n"
 NY = "America/New_York"
@@ -225,3 +229,18 @@ def test_neighbouring_date_note_quotes_the_date_without_trailing_punctuation() -
 def test_project_work_day_is_not_a_project_deadline() -> None:
     text = HEADER + "2026-11-19 | Thu | Project work day (HW 7 due)"
     assert [t for t, _, _, _ in rows(text)] == ["HW 7"]
+
+
+def test_import_path_stores_the_converted_time_and_the_meeting_zone_warning(tmp_path) -> None:
+    text = ("Lecture: Tue/Thu 09:00-10:15 Pacific\n"
+            "Laboratory sessions Fridays 1:00-3:50 pm\n"
+            "Assignment Alpha due November 19, 2026 at 17:00 PT.\n")
+    with closing(Store(tmp_path / "work.sqlite3")) as store:
+        course = Course.create("DEMO", "Fall", 2026, NY)
+        store.add_course(course)
+        import_text(store, course, text)
+        item = next(c for c in store.candidates(course.id) if c.title == "Assignment Alpha")
+        assert (item.day, item.start) == ("2026-11-19", "20:00")
+        proposal = store.meeting_proposals(course.id)[0]
+        assert {p.label for p in proposal.patterns} == {"Lecture", "Lab"}
+        assert any("Pacific" in w for w in proposal.warnings)
