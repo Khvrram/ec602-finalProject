@@ -422,15 +422,15 @@ def test_deleting_a_course_previews_then_removes_only_its_work_and_keeps_mapping
         provider.close()
 
 
-def test_plain_delete_course_previews_and_enter_alone_keeps_everything(workspace):
+def test_plain_delete_course_previews_and_no_keeps_everything_while_enter_deletes(workspace):
     store, course = workspace
     confirmed_work(store, course)
-    # Courses > More course actions > Delete this course > Enter at the confirmation.
-    transcript = run_plain(store, ["1", "5", "3", "", "8"])
-    assert "DELETE DEMO" in transcript and "5 saved items" in transcript and "Nothing changed" in transcript
+    # Courses > More course actions > Delete this course > answer the confirmation.
+    transcript = run_plain(store, ["1", "5", "3", "no", "8"])
+    assert "DELETE DEMO" in transcript and "5 saved items" in transcript and "Course kept" in transcript
     assert [c.id for c in store.courses()] == [course.id]
-    transcript = run_plain(store, ["1", "5", "3", "yes", "8"])
-    assert "Course deleted" in transcript and "no course selected" in transcript
+    transcript = run_plain(store, ["1", "5", "3", "", "8"])  # Enter performs the chosen deletion.
+    assert "Course DEMO deleted: 5 saved items removed" in transcript and "no course selected" in transcript
     assert store.courses() == [] and all(i.review_status == "removed" for i in store.items())
 
 
@@ -439,7 +439,7 @@ def test_edit_course_with_enter_through_every_prompt_reports_no_changes(workspac
     before = snapshot(confirmed_work(store, course) and store)
     # Courses > Edit selected course; Enter accepts all eight defaults; the all-day question defaults to yes.
     transcript = run_plain(store, ["1", "3", "", "", "", "", "", "", "", "", "8"])
-    assert "No changes." in transcript
+    assert "No changes to save." in transcript
     assert snapshot(store) == before
     assert store.course(course.id) == course
 

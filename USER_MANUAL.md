@@ -50,12 +50,24 @@ during setup, include the same path when reopening; for practice, also include
 `--simulate`.
 
 Use **↑/↓ and Enter** to choose, **Tab** to move between fields, and **Esc / Back**
-to cancel. Mouse selection works too. **Ctrl+F** searches a list; **Ctrl+Enter**
-submits a form or pasted text. Scroll the upper panel for source details/results.
-**Ctrl+Q** quits and keeps saved work; an operation already running finishes first.
+to cancel. Mouse selection works too. **Ctrl+F** searches a list (on short screens the
+search box appears when you press it; the first Esc clears it). **Ctrl+S** or
+**Ctrl+Enter** submits a form or pasted text; Enter on a form's last field also saves, and
+you can always Tab to the **Import text** button and press Enter. Esc on a form or paste
+box with typed text asks you to press Esc again before discarding it. Scroll the upper
+panel for source details/results. **Ctrl+Q** quits and keeps saved work; an
+operation already running finishes first. Below 60 columns by 16 rows the app asks you
+to enlarge the window; nothing is lost while you resize.
 
 **Suggested** is highlighted first: Enter accepts it. Press ↓ for **Custom / fix**.
-Google writes always require a separate Sync approval. For older terminals or
+After you choose an action (Remove, Save, Discard, Mark done, Select calendar...), its
+final confirmation has the action first and highlighted, so **Enter performs it**; the
+other choice (**Keep**, **Don't save**, ...) or Esc leaves everything unchanged, and the
+log always says what happened or that nothing was changed. The exceptions are
+questions where the safe answer is no: saving a second copy of an existing item, and
+**Sync changes** whenever the preview contains deletions (Enter then does *not* send).
+Sync's preview is a full-height scrollable screen (↑/↓/PgUp/PgDn); the target, account and totals
+stay pinned. Google writes always require a separate Sync approval. For older terminals or
 numbered prompts, add `--plain` to your launch command.
 
 ## Create a course and add work
@@ -67,14 +79,18 @@ numbered prompts, add `--plain` to your launch command.
    tags, importance and reminder. Choose **Save and confirm**, then **Sync changes**
    when ready. This also works for courses with no syllabus.
 3. **Import a syllabus:** use **Browse** or enter the full PDF/text/Markdown filename.
-   **Paste an announcement** accepts multiple lines; Ctrl+Enter imports them.
+   **Paste an announcement** accepts multiple lines; Ctrl+S or Ctrl+Enter imports them.
 4. **Review suggested work:** select a proposal and inspect its source/date.
-   Enter keeps it as a draft or accepts the shown merge. **Custom / fix** lets you
-   merge into a chosen saved item or edit/save a separate item in one form.
+   Enter keeps it as a draft or accepts the shown merge; **Save and confirm** (offered for a
+   valid dated proposal with no possible match) confirms it in one step. After each
+   decision the next proposal is offered ("Proposal 2 of 3"; Esc stops), and the review ends with
+   a summary and an offer to go to Sync. **Custom / fix** merges into a chosen saved item
+   (only highlighted when exactly one saved item plausibly matches) or edits/saves a
+   separate item (highlighted when nothing matches) in one form.
 5. [Confirm dated drafts](#organize-and-confirm) before Sync. Review imported
    classes separately under **Class meetings**.
 
-Dates use `YYYY-MM-DD`; times use 24-hour `HH:MM`. A blank date saves undated work.
+Dates use `YYYY-MM-DD` (month-first `12/18/2026` also works); times use 24-hour `HH:MM`. A blank date saves undated work.
 A blank start means all-day; a blank end displays a point deadline for 15 minutes
 by default. An end time must be later on the same day. All times use the shown course zone.
 
@@ -132,6 +148,8 @@ time zone or reminder change.
    anything, choose **Custom / fix**, edit the form, then **Save and confirm**.
    Tags are comma-separated; blank clears them. Invalid entries stay in the form.
 3. Use **Mark done / Mark not done** for completion, then approve the local change.
+   Completion never changes whether work is reviewed: a draft stays a draft and confirmed
+   work stays confirmed (this is the same in numbered mode).
    [Sync](#send-update-and-remove-events) sends confirmed changes to Google.
 
 Change course colors under **Courses / colors > Edit selected course / color / defaults**;
@@ -286,15 +304,22 @@ to the same command, keeping `--simulate` and the same `--data-dir`.
 <summary>Numbered / plain mode</summary>
 
 Add `--plain` to setup or launch. Piped input/output automatically uses this mode.
-Type a menu number, then Enter; Enter accepts bracketed defaults. Type `yes` to
-approve, or `/back` to cancel. Pasted text ends with `.` on a line by itself.
+Type a menu number, then Enter; Enter accepts bracketed defaults. Confirmations after an
+action you chose default to performing it (`[yes]`); answer `y`/`yes` or `n`/`no` in any case, or
+`/back` to cancel. Sync with deletions, restoring a second class onto a day that already has one, and
+including unrecorded app events in a calendar clear default to `[no]`. Pasted text ends with `.` on a
+line by itself (type `..` for a pasted line that is just a dot); leading spaces are kept.
+Piped output is UTF-8, so titles with symbols print instead of crashing.
 
 Plain menu equivalents: **Import / Add work** imports/pastes/adds manually;
 **Review / Organize / Needs dates** reviews proposals, edits and confirms work;
 **Connections**, **Sync** and **Export ICS** perform the corresponding home actions.
 Use **Courses > Syllabi / remove imports** to remove a wrong source.
-Plain manual entry stays a draft: reopen it under **Review > Saved work** and
-**Confirm date and representation** before Sync.
+Both modes follow the same state rules: a dated manual entry or edit is saved
+**and confirmed** in one step (you are asked to confirm it), an undated one stays a draft, and
+completion/organization changes keep the review state. Differences: numbered mode asks
+questions one at a time instead of showing one form, and proposals are reviewed one at a time
+(its **Correct proposal** edits the pending proposal without saving it as work).
 
 </details>
 

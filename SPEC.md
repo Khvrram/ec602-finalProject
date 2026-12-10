@@ -19,6 +19,10 @@ saved work without approving edits or writes. Errors must be actionable.
 Real terminals open a keyboard/mouse interface with searchable choices, file browsing,
 multiline paste and visible course/calendar status. Direct exam/special-date entry and
 editing share one form. Suggested review is highlighted first; Custom / fix is second.
+After the student chooses an action, its confirmation highlights that action (Enter performs it),
+and every decline, Esc or success prints what did or did not change; only questions whose safe
+answer is no (duplicates, Sync previews that delete, a second class on the same day, unrecorded events in Clear, Clear itself) default to no. Sync approval uses a
+scrollable full-height preview with the target and totals pinned.
 Use numbered prompts with `--plain` or when input/output is piped. Slow operations
 keep the interface responsive; quitting waits for an active operation to finish.
 
@@ -95,7 +99,7 @@ across restarts. Course colors persist independently of importance; Google's
 | Remove syllabus | Preview and confirm dismissal of its suggestions and derived work; preserve shared work as drafts and unrelated courses |
 | Restore syllabus | Preview and confirm; returns its dismissed suggestions, schedule and removed work as drafts; keeps work removed on purpose |
 | Delete course | Preview and confirm; hides the course and removes its work locally, keeping mappings for separately approved Sync deletion |
-| Done / not done | Preserve the task; update completion and alarm plan after confirmation/Sync |
+| Done / not done | Preserve the task and its review state (never confirms a draft); update the alarm plan after Sync |
 
 Date states are `needs_date`, `needs_review`, `resolved`; review states are `draft`,
 `confirmed`, `removed`. Only confirmed/resolved work creates or updates events.
