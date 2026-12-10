@@ -38,4 +38,3 @@ def test_ocr_text_reaches_review_as_an_exam_proposal(tmp_path: Path) -> None:
         assert [(item.kind, item.day, item.start) for item in proposals] == [("exam", "2026-12-15", "15:00")]
     finally:
         store.close()
-
