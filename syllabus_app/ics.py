@@ -2,16 +2,21 @@
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+import html
 import os
 from pathlib import Path
 import tempfile
+import unicodedata
 
 from syllabus_app.domain import Course, WorkItem, day_start, eligible, event_payload
 from syllabus_app.store import Store
 
 
 def escape(value: str) -> str:
-    return value.replace("\\", "\\\\").replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\\n").replace(";", "\\;").replace(",", "\\,")
+    """RFC 5545 TEXT: no control characters except HTAB, so a bad value can never inject properties."""
+    value = value.replace("\r\n", "\n").replace("\r", "\n")
+    value = "".join(c for c in value if c in "\n\t" or unicodedata.category(c) not in ("Cc", "Cf", "Cs"))
+    return value.replace("\\", "\\\\").replace("\n", "\\n").replace(";", "\\;").replace(",", "\\,")
 
 
 def fold(line: str) -> str:
@@ -49,7 +54,7 @@ def event_lines(item: WorkItem, course: Course, stamp: str) -> list[str]:
     event = event_payload(item, course)
     lines = ["BEGIN:VEVENT", f"UID:{item.id}@syllabus-calendar.local", f"DTSTAMP:{stamp}",
              f"SEQUENCE:{item.revision}", "SUMMARY:" + escape(event["summary"]),
-             "DESCRIPTION:" + escape(event["description"]), "CLASS:PRIVATE", "TRANSP:TRANSPARENT",
+             "DESCRIPTION:" + escape(html.unescape(event["description"])), "CLASS:PRIVATE", "TRANSP:TRANSPARENT",
              "PRIORITY:" + ("1" if item.important else "9"),
              "CATEGORIES:" + ",".join(escape(t) for t in (course.name, *item.tags))]
     for name, key in (("DTSTART", "start"), ("DTEND", "end")):

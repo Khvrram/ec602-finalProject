@@ -5,7 +5,9 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 import hashlib
+import html
 import json
+import re
 from typing import Any, Literal
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -34,9 +36,19 @@ def check_id(value: str) -> None:
         raise ValueError("Invalid local identity") from error
 
 
+# ANSI/VT escape sequences (CSI, OSC, and two-character escapes) found in pasted or OCR text.
+ANSI_SEQUENCE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[@-Z\\-_])")
+
+
+def scrub(value: str) -> str:
+    """Printable, single-spaced text: no escape sequences, controls, bidi marks or lone surrogates."""
+    value = ANSI_SEQUENCE.sub(" ", value)
+    return " ".join("".join(c for c in value if c.isprintable() or c.isspace()).split())
+
+
 def clean_text(value: str, limit: int = 300) -> str:
-    """Make terminal/source strings printable, including removal of ANSI controls."""
-    value = " ".join("".join(c for c in value if c.isprintable() or c.isspace()).split())
+    """Normalised text of 1 to `limit` characters; the caller must store the returned value."""
+    value = scrub(value)
     if not value or len(value) > limit:
         raise ValueError(f"Enter between 1 and {limit} printable characters")
     return value
@@ -99,8 +111,8 @@ class Course:
 
     def __post_init__(self) -> None:
         check_id(self.id)
-        clean_text(self.name, 100)
-        clean_text(self.term, 100)
+        object.__setattr__(self, "name", clean_text(self.name, 100))
+        object.__setattr__(self, "term", clean_text(self.term, 100))
         if not 1 <= self.year <= 9998:
             raise ValueError("Course year must be between 1 and 9998")
         zone(self.timezone)
@@ -134,6 +146,8 @@ class Evidence:
 
     def __post_init__(self) -> None:
         check_id(self.source_id)
+        object.__setattr__(self, "context", scrub(self.context))
+        object.__setattr__(self, "inference", scrub(self.inference))
         if self.page is not None and self.page < 1:
             raise ValueError("Source pages start at 1")
 
@@ -151,7 +165,8 @@ class Source:
     def __post_init__(self) -> None:
         check_id(self.id)
         check_id(self.course_id)
-        clean_text(self.name)
+        object.__setattr__(self, "name", clean_text(self.name))
+        object.__setattr__(self, "warnings", tuple(scrub(w) for w in self.warnings))
         if len(self.digest) != 64 or any(c not in "0123456789abcdef" for c in self.digest):
             raise ValueError("Source content requires a SHA-256 fingerprint")
         if self.version < 1:
@@ -182,6 +197,9 @@ class MeetingPattern:
     end: str | None
     evidence: Evidence
 
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "label", scrub(self.label))
+
 
 @dataclass(frozen=True)
 class DatedSession:
@@ -190,6 +208,9 @@ class DatedSession:
     start: str | None
     end: str | None
     evidence: Evidence
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "title", scrub(self.title))
 
 
 @dataclass(frozen=True)
@@ -233,7 +254,8 @@ class WorkItem:
     def __post_init__(self) -> None:
         check_id(self.id)
         check_id(self.course_id)
-        clean_text(self.title)
+        object.__setattr__(self, "title", clean_text(self.title))
+        object.__setattr__(self, "warnings", tuple(scrub(w) for w in self.warnings))
         if self.kind not in ("assignment", "exam", "other", "group", "meeting"):
             raise ValueError("Choose assignment, exam, other, group, or meeting")
         if self.date_status not in ("needs_date", "needs_review", "resolved"):
@@ -260,8 +282,7 @@ class WorkItem:
             raise ValueError("Resolve the date before confirming")
         if len(self.tags) > 20:
             raise ValueError("Use at most 20 tags")
-        for tag in self.tags:
-            clean_text(tag, 50)
+        object.__setattr__(self, "tags", tuple(clean_text(tag, 50) for tag in self.tags))
         if self.reminder_minutes is not None and not -1 <= self.reminder_minutes <= 40320:
             raise ValueError("Reminder must be default, off (-1), or 0–40320 minutes")
 
@@ -372,7 +393,9 @@ def event_payload(item: WorkItem, course: Course, calendar_timezone: str | None 
         if not item.end:
             description.append(f"Point deadline; calendar display duration: {course.point_minutes} minutes")
     return {
-        "summary": labels + item.title, "description": "\n".join(description),
+        "summary": labels + item.title,
+        # Google renders descriptions as HTML; imported text must display, never act as markup.
+        "description": html.escape("\n".join(description), quote=False),
         "start": start, "end": end, "colorId": course.color,
         "reminders": {"useDefault": False, "overrides": reminders(item, course, calendar_timezone)},
         "extendedProperties": {"private": {"app": "syllabus-calendar", "item": item.id}},

@@ -6,8 +6,8 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from syllabus_app.application import add_manual, confirm_item, weekly_view
-from syllabus_app.domain import Course, WorkItem, confirm, day_start, event_payload, new_id
+from syllabus_app.application import add_manual, confirm_item, import_text, weekly_view
+from syllabus_app.domain import Course, DatedSession, Evidence, Source, WorkItem, confirm, day_start, event_payload, new_id
 from syllabus_app.ics import build_calendar, export_calendar
 from syllabus_app.store import Store
 from syllabus_app.terminal import Terminal
@@ -92,6 +92,44 @@ def test_confirm_rejects_an_all_day_reminder_the_selected_calendar_cannot_repres
         confirm_item(store, draft, course)
     with pytest.raises(ValueError, match="0–40320"):
         add_manual(store, course, "Midnight 2", "2026-12-11", reminder_minutes=0, reviewed=True)
+
+
+HOSTILE = "\x1b[2J\x1b]0;pwned\x07 ‮evil‬ <a href=\"https://evil.example/login\">Click to re-authorize</a> & more"
+
+
+def test_text_is_stored_normalised_without_controls_bidi_or_escape_residue():
+    course_id = new_id()
+    item = WorkItem(new_id(), course_id, "  spaced \x1b[31m   red\x00 ", tags=("ok\x1b[2J", "a\nb"))
+    assert item.title == "spaced red" and item.tags == ("ok", "a b")
+    evidence = Evidence(new_id(), None, "line\x07 one‮\n\ttwo", inference="x\x00y")
+    assert (evidence.context, evidence.inference) == ("line one two", "xy")
+    session = DatedSession("2026-09-03", "Intro\x07 to\x1b[31m shell \x00", None, None, evidence)
+    assert session.title == "Intro to shell"
+    assert Course.create("A\x07B", "Fa\x1bll", 2026, "UTC").name == "AB"
+    assert Source(new_id(), course_id, "0" * 64, "syl\x07.pdf", 1, ()).name == "syl.pdf"
+
+
+def test_hostile_pasted_text_cannot_become_live_markup_or_terminal_control(workspace):
+    store, course = workspace
+    import_text(store, course, f"{HOSTILE}\nQuiz 1 due Oct 5, 2026 {HOSTILE}")
+    candidate = next(c for c in store.candidates(course.id) if c.day)
+    assert all(ord(ch) >= 32 or ch == "\n" for e in candidate.evidence for ch in e.context)
+    item = confirm(candidate, course)
+    payload = event_payload(item, course)
+    description = payload["description"]
+    assert "<a " not in description and "&lt;a href" in description
+    assert not any(ord(ch) < 32 and ch != "\n" for ch in description + payload["summary"])
+    assert not any(ch in description for ch in "‮‬")
+    output = []
+    Terminal(store, None, read=lambda prompt: "", write=output.append).show_event(payload)
+    assert description in "\n".join(output), "The preview shows exactly the outgoing text"
+
+
+def test_lone_surrogate_text_imports_after_scrubbing(workspace):
+    store, course = workspace
+    source = import_text(store, course, "Quiz 1 due Oct 5, 2026 \ud83d end")
+    assert source.version >= 1
+    assert any(c.day == "2026-10-05" for c in store.candidates(course.id))
 
 
 def test_weekly_view_keeps_an_item_whose_time_cannot_be_built_and_reports_it(workspace):

@@ -33,6 +33,7 @@ def import_pages(store: Store, course: Course, name: str, content: bytes, pages:
 
 
 def import_text(store: Store, course: Course, text: str, name: str = "Pasted announcement") -> Source:
+    text = "".join("�" if "\ud800" <= c <= "\udfff" else c for c in text)  # Lone surrogates cannot be stored.
     return import_pages(store, course, name, text.encode(), [Page(t) for t in text.split("\f")])
 
 
