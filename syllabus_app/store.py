@@ -314,9 +314,14 @@ class Store:
     def clear_job(self, target: str) -> dict[str, Any] | None:
         return self.setting("calendar_clear:" + target)
 
+    def advance_clear_job(self, target: str, job: dict[str, Any], previous: dict[str, Any] | None) -> None:
+        """Journal one clear step in its own short transaction (never held across provider I/O)."""
+        with self.clear_transaction(target, previous):
+            self.save_clear_job(target, job, previous)
+
     @contextmanager
     def clear_transaction(self, target: str, expected: dict[str, Any] | None) -> Generator[None, None, None]:
-        """Serialize a clear/cancel step, including its bounded provider request."""
+        """Serialize one journal write against the saved clear job (compare-and-swap)."""
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             if self.clear_job(target) != expected:
@@ -353,7 +358,7 @@ class Store:
                        "outcome": "cleared through " + job["cutoff"]}
             self.db.execute("UPDATE mappings SET data=? WHERE item_id=? AND target=?",
                             (json.dumps(cleared, sort_keys=True), entry["item_id"], target))
-        unfinished = any(e["status"] in {"pending", "retry"} for e in job["events"])
+        unfinished = any(e["status"] in {"pending", "retry", "deleting"} for e in job["events"])
         self.db.execute("INSERT INTO settings VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET data=excluded.data",
                         ("calendar_clear:" + target, json.dumps(job if unfinished else None)))
 
