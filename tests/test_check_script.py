@@ -12,6 +12,7 @@ def test_tools_run_through_the_current_interpreter(tmp_path: Path) -> None:
     commands = check.build_commands(tmp_path)
     assert [sys.executable, "-m", "ty", "check", "--python", sys.prefix] in commands
     assert [sys.executable, "-m", "ruff", "check"] in commands
+    assert [sys.executable, "-m", "ruff", "format", "--check"] in commands
     assert [sys.executable, "-m", "pytest", "-q", "--cov"] in commands
     assert not any(command[0] == "ty" for command in commands)
 
