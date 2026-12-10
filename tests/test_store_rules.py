@@ -12,7 +12,7 @@ import pytest
 from syllabus_app.application import add_manual, reconfirm_work, reconfirmable, weekly_view
 from syllabus_app.domain import Course, encode, new_id
 from syllabus_app.ics import build_calendar
-from syllabus_app.store import SCHEMA_VERSION, Store, StoreBusy
+from syllabus_app.store import SCHEMA_VERSION, StaleState, Store, StoreBusy
 from syllabus_app.terminal import Terminal
 
 
@@ -276,6 +276,101 @@ def test_manual_entry_leaves_one_accepted_proposal_and_one_item(workspace):
     assert store.item(item.id) == item and not store.candidates(course.id)
     decision = store.db.execute("SELECT decision,item_id FROM candidates").fetchone()
     assert tuple(decision) == ("accepted", item.id)
+
+
+# --- Duplicate, rename and delete courses (#100) ---
+
+def test_duplicate_course_name_term_year_is_rejected_even_when_spelled_differently(workspace):
+    store, course = workspace
+    for name, term, year in [("DEMO", "Fall", 2026), ("demo", "Fall", 2026), ("  DEMO ", "Fall", 2026)]:
+        with pytest.raises(ValueError, match="already exists"):
+            store.add_course(Course.create(name, term, year, "UTC"))
+    store.add_course(Course.create("DEMO", "Spring", 2026, "UTC"))
+    store.add_course(Course.create("DEMO", "Fall", 2027, "UTC"))
+    assert len(store.courses()) == 3
+
+
+def test_renaming_into_an_existing_course_is_rejected_but_a_plain_rename_works(workspace):
+    store, course = workspace
+    other = Course.create("OTHER", "Fall", 2026, "UTC")
+    store.add_course(other)
+    with pytest.raises(ValueError, match="already exists"):
+        store.update_course(replace(other, name="DEMO"), other)
+    store.update_course(replace(other, name="OTHER 2"), other)
+    assert store.course(other.id).name == "OTHER 2"
+
+
+def test_courses_that_already_duplicate_each_other_can_still_change_color(workspace):
+    store, course = workspace
+    twin = replace(course, id=new_id())
+    with store.db:  # Saved by an older build that allowed duplicates.
+        store.db.execute("INSERT INTO courses VALUES (?, ?)", (twin.id, encode(twin)))
+    assert store.update_course(replace(twin, color="9"), twin) == 0
+    assert store.course(twin.id).color == "9"
+
+
+def test_create_course_prompt_stops_at_a_duplicate_even_with_enter_everywhere(workspace):
+    store, course = workspace
+    # Courses > Create: name, term (Enter = Fall), year, ... the duplicate is reported before any save prompt.
+    transcript = run_plain(store, ["1", "1", "DEMO", "", "2026", "8"])
+    assert "already exists" in transcript and "Save this course" not in transcript
+    assert len(store.courses()) == 1
+
+
+def test_select_course_rows_are_distinguishable(workspace):
+    store, course = workspace
+    other = Course.create("DEMO", "Fall", 2026, "Europe/London")
+    store.add_course(replace(other, name="DEMO B"))
+    confirmed_work(store, course)
+    transcript = run_plain(store, ["1", "2", "1", "8"])
+    assert "America/New_York" in transcript and "Europe/London" in transcript
+    assert "5 work items" in transcript and "0 work items" in transcript
+
+
+def course_deletion_setup(tmp_path, store, course):
+    from syllabus_app.simulation import SimulatedProvider
+    from syllabus_app.sync import execute, preview, select_target
+    provider = SimulatedProvider(tmp_path / "remote.sqlite3")
+    target = select_target(store, provider, "primary")
+    other = Course.create("KEEP", "Fall", 2026, "UTC")
+    store.add_course(other)
+    kept = add_manual(store, other, "Keep me", "2026-12-20", reviewed=True)
+    items = confirmed_work(store, course)
+    assert all(r.status == "success" for r in execute(store, provider, preview(store, provider)))
+    return provider, target, other, kept, items
+
+
+def test_deleting_a_course_previews_then_removes_only_its_work_and_keeps_mappings(workspace, tmp_path):
+    from syllabus_app.sync import preview
+    store, course = workspace
+    provider, target, other, kept, items = course_deletion_setup(tmp_path, store, course)
+    try:
+        plan = store.preview_course_deletion(course.id)
+        assert len(plan.items) == 5 and plan.synced == 5
+        store.delete_course(plan)
+        assert [c.id for c in store.courses()] == [other.id]
+        assert store.setting("course") is None and store.course_or_none(course.id) is None
+        assert all(store.item(i.id).review_status == "removed" for i in items.values())
+        assert store.item(kept.id) == kept
+        assert all(store.mapping(i.id, target.key) for i in items.values()), "Mappings stay for approved deletion"
+        assert sorted(op.kind for op in preview(store, provider).operations) == ["delete"] * 5
+        assert len(provider.app_events(target)) == 6, "Nothing is deleted from the calendar until Sync is approved"
+        with pytest.raises(StaleState):
+            store.delete_course(plan)
+    finally:
+        provider.close()
+
+
+def test_plain_delete_course_previews_and_enter_alone_keeps_everything(workspace):
+    store, course = workspace
+    confirmed_work(store, course)
+    # Courses > More course actions > Delete this course > Enter at the confirmation.
+    transcript = run_plain(store, ["1", "5", "3", "", "8"])
+    assert "DELETE DEMO" in transcript and "5 saved items" in transcript and "Nothing changed" in transcript
+    assert [c.id for c in store.courses()] == [course.id]
+    transcript = run_plain(store, ["1", "5", "3", "yes", "8"])
+    assert "Course deleted" in transcript and "no course selected" in transcript
+    assert store.courses() == [] and all(i.review_status == "removed" for i in store.items())
 
 
 def test_edit_course_with_enter_through_every_prompt_reports_no_changes(workspace):

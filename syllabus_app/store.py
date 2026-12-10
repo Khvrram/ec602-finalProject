@@ -7,7 +7,7 @@ from pathlib import Path
 import sqlite3
 from typing import Any, Callable, Generator
 
-from syllabus_app.domain import Course, MeetingProposal, Source, WorkItem, approval_view, eligible, encode, revise
+from syllabus_app.domain import Course, MeetingProposal, Source, WorkItem, approval_view, clean_text, eligible, encode, revise
 
 
 class StaleState(ValueError):
@@ -58,6 +58,15 @@ TABLES = """
     );
 """
 BUSY = "Another Syllabus Calendar window is saving or syncing. Wait a moment and try again."
+
+
+@dataclass(frozen=True)
+class CourseDeletion:
+    course: Course
+    items: tuple[WorkItem, ...]  # Live work that will be removed.
+    synced: int  # How many of those have a Google event awaiting an approved deletion.
+    candidates: tuple[WorkItem, ...]  # Suggestions that will be dismissed.
+    syllabi: int
 
 
 @dataclass(frozen=True)
@@ -160,13 +169,27 @@ class Store:
         return (f"{count} saved record{' was' if count == 1 else 's were'} skipped because "
                 f"{'it' if count == 1 else 'they'} could not be read; the rest of your work is unaffected")
 
-    def courses(self) -> list[Course]:
+    def courses(self, *, include_deleted: bool = False) -> list[Course]:
         rows = self.db.execute("SELECT id,data FROM courses ORDER BY rowid").fetchall()
-        return [course for row in rows if (course := self._read("course", row[0], row[1], Course.from_data))]
+        found = [course for row in rows if (course := self._read("course", row[0], row[1], Course.from_data))]
+        return [c for c in found if include_deleted or not c.deleted]
 
     def course_or_none(self, course_id: str | None) -> Course | None:
+        """The selectable course with this id; missing, unreadable and deleted courses give None."""
         row = self.db.execute("SELECT data FROM courses WHERE id=?", (course_id,)).fetchone() if course_id else None
-        return self._read("course", course_id or "", row[0], Course.from_data) if row else None
+        course = self._read("course", course_id or "", row[0], Course.from_data) if row else None
+        return None if course is None or course.deleted else course
+
+    def find_course(self, name: str, term: str, year: int, *, except_id: str = "") -> Course | None:
+        """A live course with this name, term and year (compared without case or edge spaces)."""
+        wanted = (clean_text(name, 100).casefold(), clean_text(term, 100).casefold(), year)
+        return next((c for c in self.courses() if c.id != except_id
+                     and (c.name.casefold(), c.term.casefold(), c.year) == wanted), None)
+
+    def _reject_duplicate(self, course: Course) -> None:
+        if self.find_course(course.name, course.term, course.year, except_id=course.id):
+            raise ValueError(f"A course named {course.name} for {course.term} {course.year} already exists. "
+                             "Select it, or use a different name, term or year.")
 
     def course(self, course_id: str) -> Course:
         row = self.db.execute("SELECT data FROM courses WHERE id=?", (course_id,)).fetchone()
@@ -179,6 +202,8 @@ class Store:
 
     def add_course(self, course: Course) -> None:
         with self.db:
+            self._begin()
+            self._reject_duplicate(course)
             self.db.execute("INSERT INTO courses VALUES (?, ?)", (course.id, encode(course)))
 
     def update_course(self, course: Course, previous: Course) -> int:
@@ -196,6 +221,8 @@ class Store:
                 raise StaleState("Course changed; reopen it before saving")
             if course == previous:
                 return 0
+            if (course.name, course.term, course.year) != (previous.name, previous.term, previous.year):
+                self._reject_duplicate(course)  # Courses that already duplicate each other can still be edited.
             self.db.execute("UPDATE courses SET data=? WHERE id=?", (encode(course), course.id))
             demoted = 0
             for item in self.items(course.id):
@@ -346,6 +373,38 @@ class Store:
                 self._write_item(revise(item, review_status="removed"), item.revision)
             for item in plan.keep:
                 self._write_item(revise(item), item.revision)
+
+    def preview_course_deletion(self, course_id: str) -> CourseDeletion:
+        course = self.course(course_id)
+        if course.deleted:
+            raise ValueError("This course is already deleted")
+        live = tuple(i for i in self.items(course_id) if i.review_status != "removed")
+        synced = sum(1 for i in live if any(m for t, m in self._mappings_of(i.id) if not m.get("deleted")))
+        return CourseDeletion(course, live, synced, tuple(self.candidates(course_id)),
+                              len(self.imported_sources(course_id)))
+
+    def _mappings_of(self, item_id: str) -> list[tuple[str, dict[str, Any]]]:
+        return [(t, m) for i, t, m in self.mappings() if i == item_id]
+
+    def delete_course(self, plan: CourseDeletion) -> None:
+        """Hide a course and remove its work locally. Mappings stay so Sync can propose event deletion."""
+        with self.db:
+            self._begin()
+            try:
+                current = self.preview_course_deletion(plan.course.id)
+            except ValueError as error:
+                raise StaleState("The course was already deleted; preview again") from error
+            if current != plan:
+                raise StaleState("The course or its work changed; preview the deletion again")
+            for item in plan.items:
+                self._write_item(revise(item, review_status="removed"), item.revision)
+            self.db.execute("UPDATE candidates SET decision='discarded' WHERE decision='pending' AND source_id IN "
+                            "(SELECT id FROM sources WHERE course_id=?)", (plan.course.id,))
+            self.db.execute("UPDATE meeting_proposals SET reviewed=1 WHERE source_id IN "
+                            "(SELECT id FROM sources WHERE course_id=?)", (plan.course.id,))
+            self.db.execute("UPDATE courses SET data=? WHERE id=?", (encode(replace(plan.course, deleted=True)), plan.course.id))
+            if self.setting("course") == plan.course.id:
+                self.db.execute("INSERT INTO settings VALUES ('course', 'null') ON CONFLICT(key) DO UPDATE SET data='null'")
 
     def removed_sources(self, course_id: str) -> list[Source]:
         rows = self.db.execute("SELECT s.data FROM sources s JOIN removed_sources r ON r.source_id=s.id "

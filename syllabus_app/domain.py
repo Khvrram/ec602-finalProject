@@ -128,6 +128,7 @@ class Course:
     point_minutes: int = 15
     timed_reminder_minutes: int = 1440
     all_day_reminders: bool = True
+    deleted: bool = False  # Hidden from lists; its work is removed and Google events await approved Sync.
 
     def __post_init__(self) -> None:
         check_id(self.id)

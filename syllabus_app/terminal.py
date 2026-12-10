@@ -190,6 +190,10 @@ class Terminal:
             name = self.value("Course name/code", lambda s: clean_text(s, 100))
             term = self.value("Term", lambda s: clean_text(s, 100), "Fall")
             year = self.number("Course year (confirm source-year proposals)", 1, 9998)
+            if duplicate := self.store.find_course(name, term, year):
+                self.say(f"{duplicate.name} for {duplicate.term} {duplicate.year} already exists. "
+                         "Select it, or create this course with a different name, term or year.")
+                return
             timezone = self.value("IANA time zone", lambda s: canonical_zone(s).key, "America/New_York")
             course = Course.create(name, term, year, timezone)
             self.say(f"Color: {COLORS[course.color]}. Point deadlines display for 15 minutes.\nDefault reminders: timed 24 hours before; all-day 09:00 on the previous local day. Done work disables reminders on the next Sync.")
@@ -202,7 +206,7 @@ class Terminal:
             if not courses:
                 self.say("No courses yet. Create one without needing a syllabus.")
                 return
-            chosen = self.choose("Select course", [f"{c.name} — {c.term} {c.year}" for c in courses])
+            chosen = self.choose("Select course", [self.course_row(c) for c in courses])
             self.store.set_setting("course", courses[chosen].id)
         elif action == 2:
             old = self.course()
@@ -225,6 +229,10 @@ class Terminal:
         else:
             self.course_tools()
 
+    def course_row(self, course: Course) -> str:
+        live = sum(i.review_status != "removed" for i in self.store.items(course.id))
+        return f"{course.name} — {course.term} {course.year} · {course.timezone} · {COLORS[course.color]} · {live} work items"
+
     @staticmethod
     def course_saved_message(demoted: int) -> str:
         if not demoted:
@@ -233,11 +241,28 @@ class Terminal:
                 "Use Courses > More course actions > Re-confirm work to approve them again.")
 
     def course_tools(self) -> None:
-        action = self.choose("More course actions", ["Re-confirm work returned to review", "Restore a removed syllabus"])
+        action = self.choose("More course actions", ["Re-confirm work returned to review", "Restore a removed syllabus", "Delete this course"])
         if action == 0:
             self.reconfirm_work()
         elif action == 1:
             self.restore_syllabus()
+        else:
+            self.delete_course()
+
+    def delete_course(self) -> None:
+        course = self.course()
+        plan = self.store.preview_course_deletion(course.id)
+        self.say(f"DELETE {course.name} ({course.term} {course.year})\n"
+                 f"Remove {len(plan.items)} saved items, dismiss {len(plan.candidates)} suggestions and hide {plan.syllabi} syllabi. "
+                 f"Other courses are untouched.\n{plan.synced} items have Google events; those events stay until you approve their "
+                 "deletion in Sync changes.")
+        for item in plan.items:
+            self.say("Remove saved work: " + self.label(item))
+        if not self.yes(f"Delete {course.name} and apply exactly this preview"):
+            self.say("Nothing changed.")
+            return
+        self.store.delete_course(plan)
+        self.say("Course deleted. Open Sync changes to review calendar deletions; create or select another course to continue.")
 
     def restore_syllabus(self) -> None:
         course = self.course()
