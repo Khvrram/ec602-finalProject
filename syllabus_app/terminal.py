@@ -594,6 +594,8 @@ class Terminal:
     def verify_calendar(self) -> None:
         """Explicit check of sent events against Google (one list request) as part of every Sync."""
         assert self.provider is not None
+        if not hasattr(self.provider, "app_events"):
+            return  # a connection that cannot list events has nothing to compare
         try:
             report = check_calendar(self.store, self.provider)
         except ProviderError as error:
