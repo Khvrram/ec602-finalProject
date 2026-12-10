@@ -8,7 +8,7 @@ from textual.widgets import Button, Checkbox, Input, OptionList, RichLog, Static
 
 from syllabus_app.tui import CalendarApp
 from syllabus_app.tui_widgets import CandidateTree, FilePicker
-from test_tui import quit_app, wait_prompt, workspace
+from test_tui import quit_app, settle, wait_for, wait_prompt, workspace
 
 
 def run(tmp_path, size, journey):
@@ -18,7 +18,6 @@ def run(tmp_path, size, journey):
         app = CalendarApp(tmp_path, simulate=True)
         async with app.run_test(size=size) as pilot:
             await wait_prompt(app, pilot, home=True)
-            await pilot.pause(0.1)
             await journey(app, pilot)
             await quit_app(app, pilot)
     asyncio.run(main())
@@ -39,8 +38,8 @@ def test_add_exam_form_buttons_stay_on_screen(tmp_path, size):
     async def journey(app, pilot):
         await pilot.press("enter")
         await wait_prompt(app, pilot, "Add exam")
-        await pilot.pause(0.2)
         submit, back = app.query_one("#submit", Button), app.query_one("#back", Button)
+        await wait_for(pilot, lambda: submit.region.height and back.region.height, "the form buttons to be laid out")
         assert submit.region.height and submit.region.bottom <= app.size.height
         assert back.region.bottom <= app.size.height
         assert app.query_one("#title", Input).region.y >= 4
@@ -52,13 +51,14 @@ def test_add_exam_form_buttons_stay_on_screen(tmp_path, size):
 def test_too_small_window_asks_to_enlarge_instead_of_clipping(tmp_path):
     async def journey(app, pilot):
         await pilot.resize_terminal(40, 12)
-        await pilot.pause(0.3)
+        await wait_for(pilot, lambda: app.has_class("toosmall"), "the too-small notice")
+        await settle(pilot)
         assert app.has_class("toosmall")
         notice = str(app.query_one("#toosmall", Static).render())
         assert "enlarge the window" in notice and "now 40 by 12" in notice
         assert app.query_one("#body").region.height == 0 or not app.query_one("#body").display
         await pilot.resize_terminal(80, 24)
-        await pilot.pause(0.3)
+        await wait_for(pilot, lambda: not app.has_class("toosmall"), "the notice to go away")
         assert not app.has_class("toosmall")
     run(tmp_path, (80, 24), journey)
 
@@ -68,12 +68,17 @@ def test_resize_keeps_the_scroll_offset_of_the_log(tmp_path):
         for number in range(80):
             app.output_lines.append(f"line {number}")
             app.query_one("#activity", RichLog).write(f"line {number}")
-        await pilot.pause(0.2)
         log = app.query_one("#activity", RichLog)
+        # Each write queues a scroll to the end; let the last one land before scrolling up by hand.
+        await wait_for(pilot, lambda: len(log.lines) >= 80 and log.max_scroll_y > 30 and log.scroll_y == log.max_scroll_y,
+                       "the log lines to be laid out and scrolled to the end")
+        await settle(pilot)
         log.scroll_to(y=3, animate=False)
-        await pilot.pause(0.1)
+        await settle(pilot)
+        assert log.scroll_y == 3
         await pilot.resize_terminal(85, 24)
-        await pilot.pause(0.5)
+        await wait_for(pilot, lambda: app.size.width == 85, "the resized terminal")
+        await settle(pilot)
         assert log.scroll_y <= 10  # It did not jump to the bottom (67+).
     run(tmp_path, (80, 24), journey)
 
@@ -142,11 +147,11 @@ def test_file_picker_starts_in_a_sensible_folder_and_filters_candidates(tmp_path
                 self.push_screen(FilePicker(""))
         app = Host()
         async with app.run_test(size=(100, 36)) as pilot:
-            await pilot.pause(0.5)
+            await wait_for(pilot, lambda: isinstance(app.screen, FilePicker), "the file picker")
             picker = app.screen
             assert isinstance(picker, FilePicker) and picker.folder == home / "Downloads"
             tree = picker.query_one(CandidateTree)
-            await pilot.pause(0.5)
+            await wait_for(pilot, lambda: bool(tree.root.children), "the folder to load")
             names = sorted(p.name for p in tree.filter_paths([*(home / "Downloads").iterdir(), home / ".cache"]))
             assert names == ["syl.pdf"]
     asyncio.run(main())

@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 
+from plain import Pick, Script
 from syllabus_app.application import add_manual, weekly_view
 from syllabus_app.domain import Course, confirm, event_payload, revise
 from syllabus_app.ics import export_calendar, save_calendar
@@ -91,12 +92,11 @@ def test_week_displays_failed_removed_work_from_all_targets_and_can_edit(state):
     store.save_mapping(item.id, target.key, {"pending": {"kind": "delete"}, "outcome": "retry: offline"}, None)
     view = weekly_view(store, datetime(2026, 12, 8, tzinfo=UTC), "UTC")
     assert not view.week and view.sync_failures[0].item == removed
-    output = []
-    answers = iter(["UTC", "2026-12-08", "no", "yes", "1", "5", "yes"])
-    Terminal(store, read=lambda _: next(answers), write=output.append,
-             now=lambda: datetime(2026, 12, 8, tzinfo=UTC)).week()
+    script = Script(["UTC", "2026-12-08", "no", "yes", Pick("Report"), Pick("Restore removed work"), "yes"])
+    Terminal(store, read=script.read, write=script.write, now=lambda: datetime(2026, 12, 8, tzinfo=UTC)).week()
+    script.assert_consumed()
     assert store.item(item.id).review_status == "draft"
-    assert "retry: offline" in "\n".join(output)
+    assert "retry: offline" in script.text
 
 
 def test_ics_snapshot_dates_utc_uid_sequence_escaping_folding_and_alarms(state, tmp_path):

@@ -51,7 +51,7 @@ def test_plain_merge_hides_the_date_option_for_undated_proposals(workspace):
     saved = add_manual(store, course, "Project proposal", "2026-12-30", "09:00", "10:00", reviewed=True)
     undated_candidate(store, course)
     # Review > Import proposals > first > Match to existing > saved item > keep-my-fields > yes
-    transcript = run_plain(store, [Pick("Review"), Pick("Import proposals"), "1", Pick("Match to existing work"), "1", "1", "yes", Pick("Quit")])
+    transcript = run_plain(store, [Pick("Review"), Pick("Import proposals"), Pick("Project"), Pick("Match to existing work"), Pick("Project proposal"), Pick("Keep my"), "yes", Pick("Quit")])
     assert "Accept proposed date/time" not in transcript
     item = store.item(saved.id)
     assert (item.day, item.start, item.end, item.review_status) == ("2026-12-30", "09:00", "10:00", "draft")

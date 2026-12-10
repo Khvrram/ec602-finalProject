@@ -10,6 +10,7 @@ import setup_app
 from syllabus_app.domain import Course
 from syllabus_app.store import Store
 from syllabus_app.terminal import Terminal
+from plain import Pick, Script
 
 
 def make_project(path: Path) -> None:
@@ -267,14 +268,15 @@ def test_intel_mac_reports_only_what_is_missing(intel_mac, monkeypatch) -> None:
 def test_guided_setup_without_google_and_rerun_preserves_course(tmp_path: Path) -> None:
     store = Store(tmp_path / "work.sqlite3")
     try:
-        output = []
-        entries = iter(["no", "1", "DEMO", "Fall", "2026", "America/New_York", "yes", "8"])
-        Terminal(store, read=lambda _: next(entries), write=output.append).run(setup=True)
+        script = Script(["no", Pick("Create course"), "DEMO", "Fall", "2026", "America/New_York", "yes", Pick("Quit")])
+        Terminal(store, read=script.read, write=script.write).run(setup=True)
+        script.assert_consumed()
         original = store.courses()[0]
         assert store.setting("course") == original.id and store.setting("target") is None
-        assert "no syllabus" in "\n".join(output)
-        entries = iter(["no", "no", "8"])
-        Terminal(store, read=lambda _: next(entries), write=output.append).run(setup=True)
+        assert "no syllabus" in script.text
+        script = Script(["no", "no", Pick("Quit")])
+        Terminal(store, read=script.read, write=script.write).run(setup=True)
+        script.assert_consumed()
         assert store.courses() == [original]
     finally:
         store.close()
@@ -289,9 +291,9 @@ def test_failed_google_setup_still_allows_local_course(tmp_path: Path, monkeypat
     try:
         course = Course.create("EXISTING", "Fall", 2026, "UTC")
         store.add_course(course)
-        output = []
-        entries = iter(["yes", "no", "8"])
-        Terminal(store, read=lambda _: next(entries), write=output.append).run(setup=True)
-        assert store.courses() == [course] and "Google setup paused" in "\n".join(output)
+        script = Script(["yes", "no", Pick("Quit")])
+        Terminal(store, read=script.read, write=script.write).run(setup=True)
+        script.assert_consumed()
+        assert store.courses() == [course] and "Google setup paused" in script.text
     finally:
         store.close()

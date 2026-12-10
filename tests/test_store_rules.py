@@ -9,7 +9,7 @@ from dataclasses import replace
 
 import pytest
 
-from plain import Pick, run_plain
+from plain import Pick, Script, run_plain
 from syllabus_app.application import add_manual, reconfirm_work, reconfirmable, weekly_view
 from syllabus_app.domain import Course, confirm, encode, new_id, revise
 from syllabus_app.ics import build_calendar
@@ -313,10 +313,10 @@ def test_meeting_review_adds_the_non_overlapping_section_and_retains_the_overlap
     store, course = workspace
     save_sessions(store, course, LECTURE, "lecture.txt")
     import_text(store, course, SECTION, "section.txt")
-    output = []
-    answers = iter(["1", "2026-09-03", "2026-09-03", "-", "", "", "", "15", "yes"])
-    review_meetings(Terminal(store, read=lambda _: next(answers), write=output.append))
-    assert any("16:00" in line and "Class" in line for line in output)
+    script = Script([Pick("section.txt"), "2026-09-03", "2026-09-03", "-", "", "", "", "15", "yes"])
+    review_meetings(Terminal(store, read=script.read, write=script.write))
+    script.assert_consumed()
+    assert any("16:00" in line and "Class" in line for line in script.transcript)
     assert sorted((i.start, i.end) for i in store.items(course.id) if i.kind == "meeting") == [("13:30", "14:30"), ("16:00", "17:00")]
 
 

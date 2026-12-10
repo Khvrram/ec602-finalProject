@@ -9,9 +9,9 @@ import pytest
 from syllabus_app.application import add_manual
 from syllabus_app.domain import Course
 from syllabus_app.store import Store
-from syllabus_app.terminal import Terminal
 from syllabus_app.tui import CalendarApp
 from syllabus_app.work_rules import duplicate_of, keep_state, saved_form, toggled_done
+from plain import Pick, run_plain
 from test_tui import choose, fill, quit_app, wait_prompt
 
 
@@ -26,11 +26,13 @@ def seed(path: Path, *, confirmed: bool, dated: bool = True) -> str:
         return add_manual(store, course, "Report").id
 
 
-def plain(path: Path, answers: list[str]) -> None:
-    entries = iter(answers)
+def plain(path: Path, answers: list[str | Pick]) -> None:
     with closing(Store(path / "work.sqlite3")) as store:
-        Terminal(store, read=lambda _: next(entries), write=lambda _: None).run()
-        assert next(entries, None) is None
+        run_plain(store, answers)
+
+
+REVIEW, SAVED_WORK, QUIT = Pick("Review"), Pick("Saved work"), Pick("Quit")
+FIRST_ITEM = Pick("[DEMO/")  # the only saved item
 
 
 def state(path: Path, item_id: str | None = None) -> list[tuple]:
@@ -61,7 +63,7 @@ def test_mark_done_ends_in_the_same_state(tmp_path, confirmed):
     a, b = tmp_path / "plain", tmp_path / "ui"
     seed(a, confirmed=confirmed)
     seed(b, confirmed=confirmed)
-    plain(a, ["3", "2", "1", "7", "", "8"])
+    plain(a, [REVIEW, SAVED_WORK, FIRST_ITEM, Pick("Mark done"), "", QUIT])
 
     async def journey(app, pilot):
         await open_item(app, pilot)
@@ -80,7 +82,7 @@ def test_title_edit_of_dated_work_ends_in_the_same_state(tmp_path, confirmed):
     a, b = tmp_path / "plain", tmp_path / "ui"
     seed(a, confirmed=confirmed)
     seed(b, confirmed=confirmed)
-    plain(a, ["3", "2", "1", "1", "Renamed", "", "", "", "", "", "8"])
+    plain(a, [REVIEW, SAVED_WORK, FIRST_ITEM, Pick("Edit title"), "Renamed", "", "", "", "", "", QUIT])
 
     async def journey(app, pilot):
         await open_item(app, pilot)
@@ -96,7 +98,7 @@ def test_dated_manual_add_ends_in_the_same_state(tmp_path):
     a, b = tmp_path / "plain", tmp_path / "ui"
     seed(a, confirmed=True, dated=False)
     seed(b, confirmed=True, dated=False)
-    plain(a, ["2", "3", "Exam 2", "exam", "2026-12-21", "09:00", "", "", "8"])
+    plain(a, [Pick("Import / Add work"), Pick("Add manually"), "Exam 2", "exam", "2026-12-21", "09:00", "", "", QUIT])
 
     async def journey(app, pilot):
         await pilot.press("enter")
@@ -112,7 +114,7 @@ def test_undated_edit_stays_a_draft_in_both(tmp_path):
     a, b = tmp_path / "plain", tmp_path / "ui"
     seed(a, confirmed=False, dated=False)
     seed(b, confirmed=False, dated=False)
-    plain(a, ["3", "2", "1", "1", "Renamed", "", "", "", "8"])
+    plain(a, [REVIEW, SAVED_WORK, FIRST_ITEM, Pick("Edit title"), "Renamed", "", "", "", QUIT])
 
     async def journey(app, pilot):
         await open_item(app, pilot)

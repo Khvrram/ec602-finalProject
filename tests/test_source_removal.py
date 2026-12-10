@@ -6,7 +6,7 @@ from datetime import date
 
 import pytest
 
-from plain import Pick, run_plain
+from plain import Pick, Script, run_plain
 from syllabus_app.application import add_manual, import_text, merge_candidate, save_correction
 from syllabus_app.domain import Course, confirm, revise
 from syllabus_app.meeting_review import review_meetings
@@ -75,11 +75,11 @@ def test_remove_wrong_import_then_recover_lectures_and_sync(workspace, tmp_path)
             with pytest.raises(StaleState, match="removed from this course"):
                 import_text(reopened, course, WRONG, "renamed-syllabus.txt")
             assert reopened.meeting_proposals(course.id, include_reviewed=True) == [correct_schedule]
-            answers = iter(["1", "2026-09-01", "2026-09-03", "-", "", "", "", "15", "yes"])
-            output = []
-            review_meetings(Terminal(reopened, read=lambda _: next(answers), write=output.append))
-            assert any("previously reviewed; review again" in line for line in output)
-            assert any("17:30" in line and "19:15" in line for line in output)
+            script = Script([Pick("version"), "2026-09-01", "2026-09-03", "-", "", "", "", "15", "yes"])
+            review_meetings(Terminal(reopened, read=script.read, write=script.write))
+            script.assert_consumed()
+            assert any("previously reviewed; review again" in line for line in script.transcript)
+            assert any("17:30" in line and "19:15" in line for line in script.transcript)
             live = [i for i in reopened.items(course.id) if i.kind == "meeting" and i.review_status != "removed"]
             assert [(i.day, i.start, i.end) for i in live] == [
                 ("2026-09-01", "17:30", "19:15"), ("2026-09-03", "17:30", "19:15")]
@@ -89,8 +89,10 @@ def test_remove_wrong_import_then_recover_lectures_and_sync(workspace, tmp_path)
             assert not preview(reopened, provider).operations
             assert len(provider.app_events(target)) == 3
             # A second review must retain existing dates instead of adding duplicates.
-            answers = iter(["1", "2026-09-01", "2026-09-03", "-", "", "", "", "15", "yes"])
-            review_meetings(Terminal(reopened, read=lambda _: next(answers), write=output.append))
+            script = Script([Pick("version"), "2026-09-01", "2026-09-03", "-", "", "", "", "15"])  # nothing new to save
+            review_meetings(Terminal(reopened, read=script.read, write=script.write))
+            script.assert_consumed()
+            assert any("already" in line.lower() or "no new" in line.lower() for line in script.transcript), script.text
             assert not preview(reopened, provider).operations
             assert len(reopened.items(course.id)) == 5
 

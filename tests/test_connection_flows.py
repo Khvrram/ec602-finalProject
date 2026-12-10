@@ -75,7 +75,7 @@ def test_timed_out_sign_in_offers_try_again_and_enter_accepts(store, monkeypatch
     client = tmp_path / "client.json"
     client.write_text("{}", encoding="utf-8")
     # 1) Connections > Sign in or reconnect; 2) credentials path; 3) Enter at "Try again"; 4) calendar; 5) confirm.
-    terminal, output, remaining = menu(store, [Pick("Sign in or reconnect"), str(client), "", "1", "yes"])
+    terminal, output, remaining = menu(store, [Pick("Sign in or reconnect"), str(client), "", Pick("Primary"), "yes"])
     terminal.connections()
     assert attempts == [True, True] and next(remaining, None) is None
     assert any("timed out" in line.lower() and "Try again" in line for line in output)

@@ -5,7 +5,7 @@ from contextlib import closing
 from pathlib import Path
 from threading import Event
 
-from textual.widgets import Button, Checkbox, Input, OptionList, RichLog, Select, TextArea
+from textual.widgets import Button, Checkbox, DirectoryTree, Input, OptionList, RichLog, Select, TextArea
 
 from syllabus_app.application import add_manual, import_text
 from syllabus_app.domain import Course
@@ -513,7 +513,8 @@ def test_file_browser_uses_filename_and_missing_path_keeps_form(tmp_path):
             assert not isinstance(app.screen, FilePicker)
             assert app.query_one("#answer", Input).value == str(inputs)
             assert await pilot.click("#browse")
-            await pilot.pause(0.1)
+            await wait_for(pilot, lambda: isinstance(app.screen, FilePicker) and bool(app.screen.query_one(DirectoryTree).root.children),
+                           "the file picker to list the folder")
             await pilot.press("down", "enter")
             await pilot.pause()
             assert app.screen.query_one("#use-file", Button).disabled is False
