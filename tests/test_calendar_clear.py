@@ -4,7 +4,6 @@ from copy import deepcopy
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
-import sqlite3
 
 import pytest
 

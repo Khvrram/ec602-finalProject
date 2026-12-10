@@ -3,7 +3,6 @@
 from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -12,7 +11,7 @@ from syllabus_app.application import add_manual, import_text
 from syllabus_app.domain import Course, confirm, revise
 from syllabus_app.simulation import SimulatedProvider
 from syllabus_app.store import StaleState, Store
-from syllabus_app.sync import Conflict, NotFound, ProviderError, Target, accept_remote_version, execute, inspect_conflict, preview, select_target
+from syllabus_app.sync import Conflict, NotFound, ProviderError, accept_remote_version, execute, inspect_conflict, preview, select_target
 
 
 @pytest.fixture

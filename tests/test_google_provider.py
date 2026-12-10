@@ -2,9 +2,8 @@
 
 from copy import deepcopy
 from dataclasses import replace
-from datetime import UTC, date, datetime
-from typing import Any, cast
-from urllib.parse import unquote
+from datetime import date
+from typing import cast
 
 from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import AuthorizedSession
@@ -15,7 +14,7 @@ from syllabus_app.application import add_manual
 from syllabus_app.calendar_clear import execute_clear, preview_clear
 from syllabus_app.domain import Course, confirm, revise
 from fake_google import CalendarServer
-from syllabus_app.google import ApiError, GoogleApi, GoogleProvider, remote_event
+from syllabus_app.google import GoogleApi, GoogleProvider, remote_event
 from syllabus_app.store import Store
 from syllabus_app.sync import Conflict, ProviderError, accept_remote_version, execute, preview, select_target, same_payload
 
