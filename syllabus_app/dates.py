@@ -203,15 +203,19 @@ def find_dates(text: str, year: int | None = None) -> list[DateMention]:
 # --- Clock times -------------------------------------------------------------------------
 
 _SUFFIX = r"(?:[ap]\.?\s?m\b\.?|noon)"
+# "17h00" (French/Quebec style) reads as 24-hour time; "17:00Z" is the ISO form of UTC.
 _ATOM = re.compile(
-    rf"(?<![\w.:/])(?:(?P<word>noon|midnight)|(?P<h>\d{{1,2}})(?:[:.](?P<m>\d{{2}}))?"
-    rf"(?:\s*(?P<s>{_SUFFIX}))?)(?![\w:]|\.\d)",
+    rf"(?<![\w.:/])(?:(?P<word>noon|midnight)|(?P<h>\d{{1,2}})(?:(?P<sep>[:.]|(?<=\d\d)h)(?P<m>\d{{2}}))?"
+    rf"(?:\s*(?P<s>{_SUFFIX}))?)(?:(?=(?-i:Z)(?!\w))|(?![\w:]))(?!\.\d)",
     re.IGNORECASE,
 )
 _HHMM = re.compile(r"(?<![\w.:/-])(?:at|by|@|from)\s+(?P<hhmm>(?:[01]?\d|2[0-3])[0-5]\d)(?![\w:]|\.\d)", re.IGNORECASE)
 _SEPARATOR = re.compile(r"\s*(?:[-–—]|to|until|till|through)\s*", re.IGNORECASE)
 _CUE_BEFORE = re.compile(r"(?:\b(?:at|by|from|@|before|after)\s*)$", re.IGNORECASE)
 _NOT_A_TIME = re.compile(r"(?:%|\bpts?\b|\bpoints?\b|\bpercent\b|\bproblems?\b|\bpages?\b|\bweeks?\b)", re.IGNORECASE)
+
+
+_PACIFIC = re.compile(r"(?-i:PT)\b")
 
 
 @dataclass(frozen=True)
@@ -259,12 +263,17 @@ def _atoms(text: str) -> list[_Atom]:
             if match["h"] != "12":
                 continue
             suffix = "p"
-        tail = text[match.end():match.end() + 12]
-        if _NOT_A_TIME.match(tail.lstrip()):
+        tail = text[match.end():match.end() + 12].lstrip()
+        real = bool(match["m"] or suffix)
+        cued = bool(_CUE_BEFORE.search(text[max(0, match.start() - 6):match.start()]))
+        # "17:00 PT" and "at 5 PT" give a Pacific zone, not points; "3 pts" still is not a time.
+        pacific = (real or cued) and _PACIFIC.match(tail)
+        if _NOT_A_TIME.match(tail) and not pacific:
             continue
+        twenty_four = match["sep"] == "h"
         result.append(_Atom(match.start(), match.end(), int(match["h"]), int(match["m"] or 0), suffix, "",
-                            bool(match["m"]) and len(match["h"]) == 2 and match["h"].startswith("0"),
-                            bool(match["m"] or suffix)))
+                            bool(match["m"]) and (twenty_four or (len(match["h"]) == 2 and match["h"].startswith("0"))),
+                            real))
     return result
 
 

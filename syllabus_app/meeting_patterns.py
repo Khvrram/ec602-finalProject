@@ -46,7 +46,9 @@ CUE_WORD = re.compile(rf"\b(?:{CUES})s?\b", re.I)
 LEAD = re.compile(
     rf"^\s*(?:(?:the|our|this)\s+)?(?P<head>(?:[\w-]+\s+)?(?:{CUES})s?\b[\w /.#-]{{0,28}}?)\s*"
     r"(?P<sep>:(?!\d)|,|\s-\s|\s–\s|\s—\s|\bmeets?\b|\bmeeting\b|\bis held\b|\bwill meet\b)\s*(?P<rest>.*)$", re.I)
-BARE_LEAD = re.compile(rf"^\s*(?P<head>(?:{CUES})s?(?:\s+[A-Za-z]?\d+[A-Za-z]?)?)\s+(?P<rest>.*)$", re.I)
+BARE_LEAD = re.compile(
+    rf"^\s*(?P<head>(?:{CUES})s?(?:\s+[A-Za-z]?\d+[A-Za-z]?)?(?:\s+(?:sessions?|meetings?|sections?))?)\s+(?P<rest>.*)$",
+    re.I)
 LABEL_ONLY = re.compile(rf"^\s*(?P<head>(?:{CUES})s?(?:\s+(?:times?|meetings?|schedule|sections?))?)\s*:?\s*$", re.I)
 TRAILING_KIND = re.compile(rf"\b(?P<kind>{'|'.join(KINDS)})s?\s*$", re.I)
 

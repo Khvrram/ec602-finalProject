@@ -44,8 +44,13 @@ keep the interface responsive; quitting waits for an active operation to finish.
   inferred from 9/25 on page N"; evidence of both orders, or none, changes nothing. A course year may be
   proposed with visible provenance, never silently accepted. A number before a month
   name is the item number ("Quiz 1 Oct 5" is Quiz 1 on Oct 5). One line may yield
-  several items; each takes its own clause's date and time. Times in another zone
-  convert to the course zone or are flagged, and invalid times keep the date.
+  several items; each takes its own clause's date and time. A zone after a time (`PT`,
+  `CET`, `JST`, `Z`, `UTC+02:00`, an IANA name) converts to the course zone with a note;
+  an ambiguous abbreviation (`IST`, `BST`) or unknown name keeps the time as written and
+  warns, and a zone on a class meeting line warns unless it is the course zone. Invalid
+  times keep the date. Illustration prose (`Example:`, `e.g.`, `for instance`, `such as`)
+  makes no draft, and the import summary counts it as skipped. A date-first table row
+  keeps its date across a Topic column; several dates in one row stay Needs date.
 - Preserve useful undated work. A homework count is a group, not invented tasks;
   presentations and reports may remain separate undated items.
 - Exclude print metadata, navigation, references, holidays and office hours from

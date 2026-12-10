@@ -11,9 +11,10 @@ from syllabus_app.dates import DATE_PATTERN, MONTH_NAMES, parse_date
 from syllabus_app.domain import (
     MAX_SEMESTER_DAYS, Course, DatedSession, Evidence, MeetingPattern, MeetingProposal, Page, WorkItem, confirm, new_id,
 )
-from syllabus_app.extraction import times
+from syllabus_app.extraction import foreign_zone_note, times
 from syllabus_app.meeting_patterns import (
-    DAY_NAMES, OFFICE, TRAILING_KIND, WORD_DAYS, DAY_LIST, Slot, parse_weekdays, slots_in, split_lead,
+    DAY_NAMES, OFFICE, TIME_RANGE, TIME_SINGLE, TRAILING_KIND, WORD_DAYS, DAY_LIST, Slot, parse_weekdays, slots_in,
+    split_lead,
 )
 
 __all__ = ["DAY_NAMES", "parse_weekdays", "extract_meetings", "expand_meetings"]
@@ -83,8 +84,9 @@ class Row:
 class Scanner:
     """Single pass over the pages; dated rows are resolved after the whole schedule block is known."""
 
-    def __init__(self, pages: list[Page], course_id: str, source_id: str, year: int) -> None:
+    def __init__(self, pages: list[Page], course_id: str, source_id: str, year: int, tz: str | None = None) -> None:
         self.pages, self.course_id, self.source_id, self.year = pages, course_id, source_id, year
+        self.tz = tz
         self.patterns: list[MeetingPattern] = []
         self.rows: list[Row] = []
         self.warnings: list[str] = []
@@ -396,6 +398,10 @@ class Scanner:
         evidence = Evidence(self.source_id, self.page_number, context[:1200], self.page.ocr,
                             "Weekday notation: " + (slot.note or "as written"))
         self.patterns.append(MeetingPattern(label, slot.weekdays, slot.start, slot.end, evidence))
+        for found in (*TIME_RANGE.finditer(context), *TIME_SINGLE.finditer(context)):
+            if note := foreign_zone_note(context, found.end(), self.tz, self.year):
+                self.warnings.append(f"{note} ({context[:60]})")
+                break
         if ALTERNATING.search(context):
             self.warnings.append("Alternating weeks (every other week) cannot be scheduled automatically; "
                                  "review every proposed date: " + context[:100])
@@ -629,9 +635,14 @@ def merge_patterns(patterns: list[MeetingPattern]) -> list[MeetingPattern]:
     return [p for p in result if p.label != "Class" or (p.weekdays, p.start, p.end) not in specific]
 
 
-def extract_meetings(pages: list[Page], course_id: str, source_id: str, year: int) -> MeetingProposal | None:
-    """Require class context. Office-hour context cannot supply days or times."""
-    return Scanner(pages, course_id, source_id, year).run()
+def extract_meetings(pages: list[Page], course_id: str, source_id: str, year: int,
+                     tz: str | None = None) -> MeetingProposal | None:
+    """Require class context. Office-hour context cannot supply days or times.
+
+    A time zone written after a class time (`09:00-10:15 Pacific`) is not converted; it adds a warning
+    unless it is the course zone `tz`.
+    """
+    return Scanner(pages, course_id, source_id, year, tz).run()
 
 
 def expand_meetings(proposal: MeetingProposal, course: Course, weekdays: tuple[int, ...],

@@ -26,7 +26,7 @@ def import_pages(store: Store, course: Course, name: str, content: bytes, pages:
     page_notes = tuple(note for page in pages for note in page.notes)
     source = Source(source_id, course.id, digest, clean_text(name), 1, tuple(p.ocr for p in pages),
                     tuple(dict.fromkeys((*page_notes, *result.warnings))))
-    meetings = extract_meetings(pages, course.id, source_id, course.year)
+    meetings = extract_meetings(pages, course.id, source_id, course.year, course.timezone)
     # Persist a completed scan even when no meetings were found; repeat imports avoid OCR.
     meetings = meetings or MeetingProposal(source_id, course.id, (), (), (), False)
     return store.import_candidates(source, result.items, meetings)

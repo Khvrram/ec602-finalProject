@@ -35,7 +35,8 @@ EXAM_NOUN = (r"(?:final\s+exam(?:ination)?s?|mid-?terms?(?:\s+exam(?:ination)?s?
              r"quiz(?:zes|es|s)?|tests?)")
 GENERIC_NOUN = (
     r"(?:assignments?|homeworks?|hw|worksheets?|(?:lab\s+)?reports?|presentations?|projects?|problem\s+sets?|psets?|"
-    r"essays?|papers?|labs?|discussion\s+(?:posts?|boards?|responses?)|"
+    r"essays?|papers?|labs?|(?:lab\s+|reading\s+|daily\s+|weekly\s+)?logs?(?!\s+(?:in|into|on|onto|out)\b)|"
+    r"discussion\s+(?:posts?|boards?|responses?)|"
     r"reading\s+(?:responses?|assignments?|reflections?)|"
     r"response\s+papers?|case\s+stud(?:y|ies)|portfolios?|proposals?|milestones?|deliverables?|reflections?)"
 )
@@ -62,7 +63,8 @@ EXCLUDED_TAIL = re.compile(
     r"guide|solutions?|link|links|hotline|information|info|format|rules|grading|grade|grades|weights?|logistics|"
     r"conflicts?|location|seating|instructions?|overview|requirements?|expectations?|teams?|archive|bank|answers?|"
     r"keys?|statistics|average|results?|scores?|regrades?|rubrics?|template|late|extensions?|portal|software|"
-    r"platform|topics?|coverage|content|materials?|resources?|questions?|workshops?)(?![A-Za-z])",
+    r"platform|topics?|coverage|content|materials?|resources?|questions?|workshops?|"
+    r"work\s+(?:days?|time|periods?|sessions?))(?![A-Za-z])",
     re.IGNORECASE)
 EXCLUDED_TAIL_GENERIC = re.compile(r"\s+(?:sessions?|meetings?|hours?)(?![A-Za-z])", re.IGNORECASE)
 COMPOUND_TAIL = re.compile(
@@ -80,14 +82,18 @@ NEGATED = re.compile(
     r"no\s+(?:(?:final|mid-?term|more)\s+)?(?:exams?|quiz(?:zes)?|mid-?terms?|tests?|assignments?|homeworks?))\b",
     re.IGNORECASE)
 EXAMPLE = re.compile(
-    r"\b(?:for\s+example|e\.g\.|example:|if\s+an?\s+\w+\s+(?:were|was)|suppose|hypothetical(?:ly)?|"
-    r"you\s+would\s+submit|would\s+be\s+due)\b", re.IGNORECASE)
+    r"\b(?:for\s+(?:example|instance)|such\s+as|if\s+an?\s+\w+\s+(?:were|was)|suppose|hypothetical(?:ly)?|"
+    r"you\s+would\s+submit|would\s+be\s+due)\b"
+    r"|\be\.g\.?(?=\W|$)|\b(?:examples?|samples?|illustrations?)\s*:", re.IGNORECASE)
 PRIOR = re.compile(
     r"\b(?:last|previous|prior)\s+(?:year|semester|term|fall|spring)\b|\bin\s+the\s+(?:old|previous)\s+syllabus\b",
     re.IGNORECASE)
 TENTATIVE = re.compile(
     r"\b(?:tentative(?:ly)?|optional|extra[- ]credit|bonus|make-?up|subject\s+to\s+change|if\s+time\s+permits|"
-    r"provisional|may\s+be\s+(?:moved|changed|rescheduled))\b", re.IGNORECASE)
+    r"provisional|may\s+be\s+(?:moved|changed|rescheduled|held|given|offered|scheduled|adjusted))\b",
+    re.IGNORECASE)
+#: A dated item that also says it is still to be confirmed.
+TO_CONFIRM = re.compile(r"\b(?:TBA|TBD|to\s+be\s+(?:announced|confirmed|determined))\b", re.IGNORECASE)
 DUE_CUE = re.compile(
     r"\b(?:due(?!\s+dates?\b)|deadlines?|submit(?:ted)?|turn(?:ed)?\s+in|hand(?:ed)?\s+in|closes?|collected)\b",
     re.IGNORECASE)
@@ -126,9 +132,15 @@ RANGE_BETWEEN = re.compile(r"\s*(?:[-–—]|to|through|thru|until)\s*", re.IGNO
 RANGE_TO_DAY = re.compile(
     r"\s*(?:[-–—]|to|through|thru)\s*\d{1,2}(?:st|nd|rd|th)?(?![\d:]|\s*[ap]\.?m\b|\.\d|\s*(?:pts?|points?|%))",
     re.IGNORECASE)
+ZONE_NAMES = (r"Pacific|Eastern|Central|Mountain|PST|PDT|EST|EDT|CST|CDT|MST|MDT|PT|ET|CT|MT|CEST|CET|EEST|EET|WEST|WET|"
+              r"JST|KST|AEST|AEDT|NZST|NZDT|HKT|SGT|MSK|HST|AKST|AKDT|BST|IST|AST|GST|SST|CAT|EAT|WAT")
+IANA_NAME = r"(?:Africa|America|Antarctica|Asia|Atlantic|Australia|Europe|Indian|Pacific|Etc|US)/[A-Za-z_+-]+(?:/[A-Za-z_+-]+)?"
 ZONE = re.compile(
-    r"\s*\(?(?P<z>Pacific|Eastern|Central|Mountain|PST|PDT|EST|EDT|CST|CDT|MST|MDT|PT|ET|CT|MT)\b\)?"
-    r"|\s*\(?(?P<u>UTC|GMT)(?:\s*(?P<off>[+-]\d{1,2}(?::?\d{2})?))?\)?")
+    rf"\s*\(?(?P<i>{IANA_NAME})\)?"
+    rf"|\s*\(?(?P<z>{ZONE_NAMES})\b\)?"
+    r"|\s*\(?(?P<u>UTC|GMT)(?:\s*(?P<off>[+-]\d{1,2}(?::?\d{2})?))?\)?"
+    r"|\s?(?P<zulu>Z)(?![\w-])")
+UTC_OFFSET = re.compile(r"(?:UTC|GMT)\s*[+-]\d{1,2}(?::?\d{2})?")
 TIME_LABEL = re.compile(
     r"\b(?:office|student\s+hours|TA|tutor\w*|lectures?|class(?:es)?|recitation|section|meets?|meeting|session|"
     r"hours|room|studio)\b", re.IGNORECASE)
@@ -138,13 +150,22 @@ ZONES = {
     "EASTERN": "America/New_York", "CT": "America/Chicago", "CENTRAL": "America/Chicago",
     "MT": "America/Denver", "MOUNTAIN": "America/Denver",
 }
-FIXED_ZONES = {"PST": -8, "PDT": -7, "EST": -5, "EDT": -4, "CST": -6, "CDT": -5, "MST": -7, "MDT": -6}
+FIXED_ZONES = {
+    "PST": -8, "PDT": -7, "EST": -5, "EDT": -4, "CST": -6, "CDT": -5, "MST": -7, "MDT": -6, "CET": 1, "CEST": 2,
+    "EET": 2, "EEST": 3, "WET": 0, "WEST": 1, "JST": 9, "KST": 9, "AEST": 10, "AEDT": 11, "NZST": 12, "NZDT": 13,
+    "HKT": 8, "SGT": 8, "MSK": 3, "HST": -10, "AKST": -9, "AKDT": -8,
+}
+#: Abbreviations that name different zones in different countries; the time is kept and flagged.
+AMBIGUOUS_ZONES = {"BST": "British or Bangladesh Summer Time", "IST": "India, Irish or Israel time",
+                   "AST": "Atlantic or Arabia time", "GST": "Gulf or South Georgia time",
+                   "SST": "Samoa or Singapore time", "CAT": "Central Africa Time or similar",
+                   "EAT": "East Africa Time or similar", "WAT": "West Africa Time or similar"}
 HEADER_PLURAL = re.compile(r"\s+dates\b", re.IGNORECASE)
 NUMBER = re.compile(
     r"\s*(?:#\s*|no\.?\s*)?(?P<n>[A-Z]-?\d+(?:-[A-Za-z0-9]+)*|\d+(?:[A-Za-z]?(?:-[A-Za-z0-9]+)?)|II|III|IV|VI{0,3}|IX)"
     r"(?![\w/]|:\d|\.\d)")
 NAME_WORD = re.compile(r"\s+([A-Za-z][A-Za-z'-]{2,})(?!\w)")
-NAME_STOP = STOPWORDS | {"can", "may", "should", "must", "would", "could", "had", "covers", "includes", "consists",
+NAME_STOP = STOPWORDS | {"such", "can","may", "should", "must", "would", "could", "had", "covers", "includes", "consists",
                          "counts", "worth", "accounts", "which", "where", "while", "about", "details", "date", "dates",
                          "tba", "tbd", "pending", "deadline", "deadlines", "yet", "still", "soon"}
 NAMEABLE = re.compile(r"(?:assignment|homework|project|quiz|lab|paper|essay|report|worksheet|presentation)s?$",
@@ -437,13 +458,13 @@ def _zone_info(token: str, offset: str | None) -> tzinfo | None:
         digits = offset[1:].replace(":", "")
         hours, minutes = (int(digits), 0) if len(digits) <= 2 else (int(digits[:-2]), int(digits[-2:]))
         return timezone(sign * timedelta(hours=hours, minutes=minutes))
-    if name in ("UTC", "GMT"):
+    if name in ("UTC", "GMT", "Z"):
         return timezone.utc
     if name in FIXED_ZONES:
         return timezone(timedelta(hours=FIXED_ZONES[name]))
     try:
-        return ZoneInfo(ZONES[name])
-    except (KeyError, ZoneInfoNotFoundError):
+        return ZoneInfo(ZONES.get(name) or token)
+    except (ZoneInfoNotFoundError, ValueError, OSError):
         return None
 
 
@@ -452,6 +473,9 @@ def apply_zone(day: str | None, start: str | None, end: str | None, token: str, 
     """Convert a stated zone to the course zone, or say that it could not be."""
     label = (token + (offset or "")).strip()
     source = _zone_info(token, offset)
+    if token in AMBIGUOUS_ZONES:
+        return start, end, (f"Time zone {label} is ambiguous ({AMBIGUOUS_ZONES[token]}); the time was kept as written "
+                            "and not converted; check it")
     if start is None:
         return start, end, f"Time zone {label} was stated; check the time"
     if day is None or ctx.tz is None or source is None:
@@ -475,7 +499,8 @@ def pick_time(text: str, spans: list[tuple[int, int]], dates: list[DateMention],
     """Choose the clock time nearest the date inside this clause. Returns start, end, zone, zone offset."""
     plain = re.sub(r"(?<=\d)T(?=\d{2}:\d{2})", " ", text)
     masked = _mask(plain, [(d.start, d.end) for d in dates] + [(mention.start, mention.end)])
-    found = find_times(masked)
+    # The hours of an offset ("UTC+02:00") belong to the zone, not to a second clock time.
+    found = find_times(_mask(masked, [m.span() for m in UTC_OFFSET.finditer(masked)]))
     if anchor is not None and anchor.time_year:
         digits = anchor.time_year
         found.append(TimeMention(anchor.end, anchor.end + len(digits) + 2, f"{digits[:2]}:{digits[2:]}", None,
@@ -507,13 +532,40 @@ def pick_time(text: str, spans: list[tuple[int, int]], dates: list[DateMention],
         return None, None, None, None
     if chosen.note:
         notes.append(chosen.note)
-    zone = ZONE.match(masked, chosen.end_pos)
-    token = offset = None
-    if zone and ((zone["z"] and zone["z"][0].isupper()) or zone["u"]):
-        token, offset = zone["z"] or zone["u"], zone["off"]
-        if zone["u"] and not offset:
-            offset = "+0"
+    token, offset = stated_zone(masked, chosen.end_pos)
     return chosen.start, chosen.end, token, offset
+
+
+def stated_zone(text: str, position: int) -> tuple[str | None, str | None]:
+    """The zone written right after a clock time ("PT", "UTC+02:00", "Z", an IANA name) as token and offset."""
+    zone = ZONE.match(text, position)
+    if not zone:
+        return None, None
+    if zone["i"]:
+        return zone["i"], None  # an unknown region name still warns in apply_zone
+    if zone["zulu"]:
+        return "Z", None
+    if zone["u"]:
+        return zone["u"], zone["off"] or "+0"
+    return zone["z"], None
+
+
+def foreign_zone_note(text: str, position: int, tz: str | None, year: int) -> str:
+    """A warning when a zone is written after the clock time ending at `position` and is not the course zone."""
+    token, offset = stated_zone(text, position)
+    if token is None:
+        return ""
+    label = (token + (offset or "")).strip()
+    source = None if token in AMBIGUOUS_ZONES else _zone_info(token, offset)
+    try:
+        course = ZoneInfo(tz) if tz else None
+    except (ZoneInfoNotFoundError, ValueError):
+        course = None
+    if source is not None and course is not None:
+        probes = [datetime(year, month, 15, 12, tzinfo=source) for month in (1, 7)]
+        if all(p.utcoffset() == p.astimezone(course).utcoffset() for p in probes):
+            return ""  # the same clock as the course in winter and summer
+    return f"Time zone {label} was stated for the class time and not converted; check the times"
 
 
 # --- Clauses ---------------------------------------------------------------------------
@@ -615,6 +667,9 @@ def _count_draft(text: str) -> Draft | None:
 
 def clause_drafts(text: str, ctx: Context, table: TableDate | None = None) -> list[Draft]:
     """Zero or more draft items for one clause of text."""
+    if EXAMPLE.search(text) and WORK.search(text) and find_dates(text, ctx.year):
+        ctx.skipped += 1  # illustration prose is no deadline, but the summary tells the user it was skipped
+        return []
     if NEGATED.search(text) or EXAMPLE.search(text) or PRIOR.search(text):
         return []
     inner = [m for m in re.finditer(r"\(([^()]*)\)", text) if WORK.search(m[1])]
@@ -699,7 +754,7 @@ def _draft_for(text: str, mention: Mention, dates: list[DateMention], picked: Pi
         draft.start, draft.end, note = apply_zone(draft.day, draft.start, draft.end, token, offset, ctx)
         if note:
             draft.notes.append(note)
-    if TENTATIVE.search(text):
+    if TENTATIVE.search(text) or (draft.day and TO_CONFIRM.search(text)):
         draft.notes.append("Tentative, optional, extra-credit or make-up work; confirm it is a real deadline")
     draft.notes = list(dict.fromkeys(note for note in draft.notes if note))
     return draft
@@ -744,17 +799,31 @@ def _neighbour(cells: list[str], index: int, step: int) -> str | None:
     return cells[i] if 0 <= i < len(cells) else None
 
 
+def _row_text(cells: list[str], index: int, ctx: Context) -> str:
+    """A work cell with the date and time cells of its row: the neighbours, else the row's only date cell.
+
+    A Topic (or Reading) column between the date and the work cell does not hide the date.
+    """
+    cell = cells[index]
+    side = [c for c in (_neighbour(cells, index, -1), _neighbour(cells, index, 1)) if c]
+    row_dates = [c for i, c in enumerate(cells) if i != index and _is_dateish(c, ctx.year)]
+    date_cells = [c for c in side if _is_dateish(c, ctx.year)] if len(row_dates) <= 1 else row_dates
+    if not date_cells:
+        date_cells = row_dates
+    if len(date_cells) > 1:
+        # Several dates in one row cannot be told apart here; keep them so the item says so.
+        return " ".join([cell, *date_cells])
+    return " ".join([cell, *date_cells, *[c for c in side if _is_timeish(c)]])
+
+
 def line_drafts(line: str, ctx: Context, table: TableDate | None) -> list[Draft]:
     """Drafts for one logical line; adjacent date/time cells of a table row join their work cell."""
     cells = line.split(" | ")
     drafts: list[Draft] = []
     for index, cell in enumerate(cells):
         text = cell
-        if len(cells) > 1 and WORK.search(cell) and not find_dates(cell, ctx.year) and not DANGLING.search(cell):
-            side = [c for c in (_neighbour(cells, index, -1), _neighbour(cells, index, 1)) if c]
-            date_cells = [c for c in side if _is_dateish(c, ctx.year)]
-            if len(date_cells) <= 1:
-                text = " ".join([cell, *date_cells, *[c for c in side if _is_timeish(c)]])
+        if len(cells) > 1 and WORK.search(cell) and not find_dates(cell, ctx.year):
+            text = _row_text(cells, index, ctx)
         for clause in split_clauses(text):
             for draft in clause_drafts(clause, ctx, table):
                 draft.last_cell = index == len(cells) - 1
@@ -774,13 +843,18 @@ def _continues(previous: str, line: str, year: int | None) -> bool:
     if "|" in previous or "|" in line or re.search(r"[.!?;]$", previous):
         return False
     line_dates = find_dates(line, year)
+    previous_dates = find_dates(previous, year)
+    previous_work = bool(WORK.search(previous))
+    if previous_work and not previous_dates:
+        if line[:1].islower():
+            return True  # "Assignment Alpha: write a long" / "reflection on the reading, due Nov 19"
+        if DANGLING.search(previous) and line_dates and line_dates[0].start == 0:
+            return True  # "Assignment Alpha is due" / "November 19, 2026 at 17:00."
     if WORK.search(line) and line_dates:
         return False
     if re.match(r"[a-z]|(?:due|deadline|by|at)\b", line, re.IGNORECASE) and (line[0].islower() or re.match(
             r"(?:due|deadline|by|at)\b", line, re.IGNORECASE)):
         return True
-    previous_work = bool(WORK.search(previous))
-    previous_dates = find_dates(previous, year)
     if previous_work and not previous_dates and _is_dateish(line, year) and not DUE_CUE.search(previous):
         return True
     time_start = re.match(r"\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m|[-–—])", line, re.IGNORECASE)
@@ -833,7 +907,7 @@ def scan_page(lines: list[str], ctx: Context) -> list[Draft]:
             if resolved.day is None:
                 forward = complete = None
                 continue
-            row = TableDate(resolved.day, line.replace(" | ", " "), number, notes=resolved.notes)
+            row = TableDate(resolved.day, line.replace(" | ", " ").strip(" .,;:"), number, notes=resolved.notes)
             adjacent = [d for d in previous_line_drafts if d.day is None and d.stateful]
             for draft in adjacent:
                 if complete and number - complete.line <= 4 and not has_time:
