@@ -50,6 +50,20 @@ def test_mixed_lines_and_multiline_class_details() -> None:
     assert result and len(result.patterns) == 1 and result.patterns[0].start == "13:30"
 
 
+@pytest.mark.parametrize("section", [
+    "Grading: details provided separately.",
+    "Instructor: Tuesday Thursday 09:00-10:00",
+    "Assignments: submit on Friday at 17:00",
+])
+def test_incomplete_class_days_survive_section_boundary(section: str) -> None:
+    result = extract_meetings([Page(f"Class times: Tuesday Thursday\n{section}")],
+                              "11111111111111111111111111111111", "22222222222222222222222222222222", 2027)
+    assert result and not result.dated
+    assert [(p.weekdays, p.start, p.end) for p in result.patterns] == [((1, 3), None, None)]
+    assert result.patterns[0].evidence.context == "Class times: Tuesday Thursday"
+    assert "Missing class times" in result.warnings[0]
+
+
 def test_dated_schedule_priority_and_split_cancellations() -> None:
     text = """Class Schedule
 Twenty-six meetings, Tue/Thu 1:30–3:15 pm. Final exam: Tue Dec 15, 3:00–5:00 pm
