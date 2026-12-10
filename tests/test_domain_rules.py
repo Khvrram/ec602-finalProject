@@ -117,6 +117,8 @@ def test_hostile_pasted_text_cannot_become_live_markup_or_terminal_control(works
     candidate = next(c for c in store.candidates(course.id) if c.day)
     assert all(ord(ch) >= 32 or ch == "\n" for e in candidate.evidence for ch in e.context)
     item = confirm(candidate, course)
+    # Whatever extraction keeps, markup in evidence must be shown as text, never sent as HTML.
+    item = replace(item, evidence=(Evidence(item.evidence[0].source_id, 1, "Quiz 1 " + HOSTILE),))
     payload = event_payload(item, course)
     description = payload["description"]
     assert "<a " not in description and "&lt;a href" in description

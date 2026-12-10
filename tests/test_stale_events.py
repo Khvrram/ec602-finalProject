@@ -5,8 +5,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from syllabus_app.application import add_manual, import_text, merge_candidate, save_correction, weekly_view
-from syllabus_app.domain import Course, confirm, revise
+from syllabus_app.application import add_manual, merge_candidate, save_correction, weekly_view
+from syllabus_app.domain import Course, Evidence, Source, WorkItem, confirm, new_id, revise
 from syllabus_app.simulation import SimulatedProvider
 from syllabus_app.store import Store
 from syllabus_app.sync import execute, preview, select_target
@@ -49,7 +49,10 @@ def test_clearing_the_date_of_a_synced_item_is_reported(synced):
 
 def test_a_suggested_merge_on_a_synced_item_is_reported(synced):
     store, provider, course, target, item = synced
-    import_text(store, course, "Exam A is on the schedule; date will be announced later.")
+    source = Source(new_id(), course.id, "a" * 64, "announcement.txt", 1, (False,))
+    proposal = WorkItem(new_id(), course.id, "Exam A", kind="exam",
+                        evidence=(Evidence(source.id, 1, "Exam A date will be announced later"),))
+    store.import_candidates(source, (proposal,))
     merge_candidate(store, store.candidates(course.id)[0], item, False)
     assert_warned(store, provider, item)
 
