@@ -8,6 +8,7 @@ Both interfaces call these functions so the same action always ends in the same 
   a draft stays a draft (never silently confirmed) and confirmed work stays confirmed.
 """
 
+from collections.abc import Iterable
 from dataclasses import replace
 
 from syllabus_app.application import confirm_item
@@ -65,6 +66,18 @@ def synced_anywhere(store: Store, item: WorkItem) -> bool:
         item_id == item.id and not mapping.get("deleted") and (mapping.get("last_revision") or mapping.get("pending"))
         for item_id, _, mapping in store.mappings()
     )
+
+
+def with_events(store: Store, items: Iterable[WorkItem], target_key: str | None = None) -> list[WorkItem]:
+    """The items that have a Google event (on one calendar when `target_key` is given, else on any)."""
+    live = {
+        item_id
+        for item_id, key, mapping in store.mappings()
+        if (target_key is None or key == target_key)
+        and not mapping.get("deleted")
+        and (mapping.get("last_revision") or mapping.get("pending"))
+    }
+    return [item for item in items if item.id in live]
 
 
 def saved_note(store: Store, item: WorkItem) -> str:

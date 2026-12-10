@@ -127,6 +127,7 @@ across restarts. Course colors persist independently of importance; Google's
 | Needs date | No automatic date, overdue status, reminder or send |
 | Remove | Retain local history/mappings for separately approved deletion |
 | Remove syllabus | Preview and confirm dismissal of its suggestions and derived work; preserve shared work as drafts and unrelated courses |
+| Remove everything from a course | Preview exact counts by kind (syllabi, class sessions, exams, deadlines, other, suggestions, open schedules) and how many are on the selected calendar; one transaction removes every active syllabus (each recorded so Restore a removed syllabus works), every live item including manual and shared ones, dismisses suggestions and closes class schedules; the course stays; stale previews are rejected; default keeps everything; a follow-up offers Sync, whose own approval still defaults to not sending deletions |
 | Restore syllabus | Preview and confirm; returns its dismissed suggestions, schedule and removed work as drafts; keeps work removed on purpose |
 | Delete course | Preview; defaults to Keep course. Hides the course and removes its work locally, recording exactly what it removed and keeping mappings for separately approved Sync deletion |
 | Restore deleted course | Preview and confirm; un-deletes the course and returns only the work, suggestions and schedules that deletion changed (drafts); earlier removals stay removed |
