@@ -124,7 +124,7 @@ def main() -> int:
     cleared = subprocess.run(clear_command, input=f"DELETE {target.calendar_id} THROUGH 2026-09-01\n",
                              text=True, encoding="utf-8", capture_output=True, check=True,
                              env={**os.environ, "PYTHONUTF8": "1"}, timeout=60)
-    assert cleared.stdout.count("DELETED:") == 1 and "Verified absent" in cleared.stdout
+    assert cleared.stdout.count("DELETED:") == 1 and "Google confirms it is gone" in cleared.stdout, cleared.stdout
     repeated = subprocess.run(clear_command, input="", text=True, encoding="utf-8", capture_output=True,
                               check=True, env={**os.environ, "PYTHONUTF8": "1"}, timeout=60)
     assert "No eligible events" in repeated.stdout
