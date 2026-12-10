@@ -49,7 +49,7 @@ from syllabus_app.inputs import (
     parse_timezone,
 )
 from syllabus_app.evidence_text import evidence_line
-from syllabus_app.flow import Back, Quiet, Step, Stop, held
+from syllabus_app.flow import Back, MenuBack, Quiet, Step, Stop, held
 from syllabus_app.google import GoogleConnection
 from syllabus_app.google_auth import SignInTimedOut, default_client_path
 from syllabus_app.logs import configure_logging
@@ -199,9 +199,15 @@ class Terminal:
         """A menu whose chosen action can be cancelled with Back (Esc, /back): that returns to this menu,
         and Back at the menu itself leaves it."""
         while True:
-            choice = self.choose(prompt, [label for label, _ in entries])
+            try:
+                choice = self.choose(prompt, [label for label, _ in entries])
+            except Back:
+                raise MenuBack from None
             try:
                 entries[choice][1]()
+            except MenuBack:
+                self.say(f"Left that menu; back at the {prompt} menu. Nothing was changed.")
+                continue
             except Back:
                 self.say(f"Cancelled. Previously saved work is preserved. Back at the {prompt} menu.")
                 continue
@@ -309,11 +315,14 @@ class Terminal:
                 try:
                     choice = self.choose(f"Main menu — {label}", [label for label, _ in actions] + ["Quit"], home=True)
                 except Back:
-                    continue  # Nothing was in progress, so there is nothing to cancel.
+                    self.say("You are at the main menu already; choose Quit to leave. Nothing was changed.")
+                    continue
                 failures = 0
                 if choice == len(actions):
                     return
                 actions[choice][1]()
+            except MenuBack:
+                self.say("Back at the main menu. Nothing was changed.")
             except Back:
                 self.say("Cancelled. Previously saved work is preserved.")
             except (ValueError, ProviderError, OSError, sqlite3.Error) as error:
@@ -641,6 +650,7 @@ class Terminal:
         self.show_import(source)
         action = self.choose("Syllabus actions", ["Back / keep syllabus", "Remove this syllabus and its work"])
         if action == 0:
+            self.say(f"Kept {source.name} — nothing was removed from {course.name}.")
             return
         plan = self.store.preview_source_removal(source.id)
         self.say(
@@ -1247,12 +1257,14 @@ class Terminal:
                 )
             )
         )
-        if available and self.yes("Edit or complete work from this view"):
-            item = available[self.choose("Choose work", [self.label(i) for i in available])]
-            self.show(item)
-            self.edit_menu(item)
-            self.say("Updated view:")
-            self.show_week(timezone, selected, include_done)
+        if not (available and self.yes("Edit or complete work from this view")):
+            self.say("Weekly review finished; nothing was changed.")
+            return
+        item = available[self.choose("Choose work", [self.label(i) for i in available])]
+        self.show(item)
+        self.edit_menu(item)
+        self.say("Updated view:")
+        self.show_week(timezone, selected, include_done)
 
     def show_week(self, timezone: str, selected: date, include_done: bool):
         view = weekly_view(self.store, self.now(), timezone, selected, include_done)
@@ -1431,7 +1443,7 @@ class Terminal:
         else:
             phrase = f"DELETE {target.calendar_id} THROUGH {job['cutoff']}"
             if not self.confirm_clear(phrase):
-                self.say("Cancelled; no deletion was requested. " + NOTHING_CHANGED)
+                self.say("Cancelled; no deletion was requested and no event was changed.")
                 return 2
             results = execute_clear(self.store, self.provider, plan)
         for result in results:
@@ -1517,6 +1529,7 @@ class Terminal:
                 return
             self.connections()
             if not self.store.setting("target"):
+                self.say("No calendar was selected, so nothing was sent. Choose Sync again after selecting one.")
                 return
         self.verify_calendar()
         plan = preview(self.store, self.provider)

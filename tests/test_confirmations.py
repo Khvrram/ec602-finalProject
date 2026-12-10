@@ -374,7 +374,8 @@ def test_clear_confirmation_enter_cancels_with_the_standard_message(ws, tmp_path
         select_target(store, provider, "primary")
         run(store, [SYNC, "", QUIT], provider)
         out = run(store, [CONNECTIONS, Pick("Clear app events"), "2026-12-31", "", QUIT], provider)
-        assert "Cancelled; no deletion was requested. Cancelled — nothing was changed." in out
+        assert "Cancelled; no deletion was requested and no event was changed." in out
+        assert "Cancelled — nothing was changed." not in out  # said once, not twice
         assert provider.app_events(provider.calendars()[0])
 
 

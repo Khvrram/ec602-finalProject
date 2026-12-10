@@ -9,6 +9,10 @@ class Back(Exception):
     """The student cancelled the current question (Esc in the interface, /back in plain mode)."""
 
 
+class MenuBack(Back):
+    """Back at a menu itself, with nothing in progress: there is nothing to cancel, only a menu to leave."""
+
+
 class Stop(Exception):
     """A chained flow ends here with nothing to do (its reason was already said)."""
 
