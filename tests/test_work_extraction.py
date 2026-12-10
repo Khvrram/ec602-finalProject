@@ -88,9 +88,40 @@ def test_repeated_header_does_not_duplicate_exam() -> None:
     assert len(result.items) == 1
 
 
+def test_same_work_on_text_and_ocr_pages_keeps_one_proposal_and_both_sources() -> None:
+    result = extract([
+        Page("Homework 1 due February 2, 2027 at 17:00.\nProject report: date to be announced."),
+        Page("Homework 1 due Feb 2 at 17:00.\nProject report: date to be announced.", True),
+    ], new_id(), new_id(), 2027)
+    assert len(result.items) == 2
+    dated, undated = result.items
+    assert dated.day == "2027-02-02" and dated.start == "17:00"
+    assert undated.day is None and undated.date_status == "needs_date"
+    for item in result.items:
+        assert [(e.page, e.ocr) for e in item.evidence] == [(1, False), (2, True)]
+        assert "Check OCR text against the source" in item.warnings
+    assert any("Year 2027" in note for note in dated.warnings)
+
+
 def test_multiple_undated_tasks_in_a_pasted_paragraph() -> None:
     result = parse("Project presentation date TBA. Final report due in the last week of instruction. Homework details will be announced later.")
     assert len(result.items) == 3 and all(i.day is None for i in result.items)
+
+
+@pytest.mark.parametrize("text", [
+    "Project report: date to be announced.",
+    "Worksheet deadline to be determined.",
+    "Assignment Alpha due date not yet announced.",
+    "Final exam: date pending.",
+])
+def test_pending_date_wording_keeps_work_without_borrowing_a_nearby_date(text: str) -> None:
+    result = parse("Homework 1 due February 2, 2027 at 17:00.\n" + text
+                   + "\nOffice hours: project questions; time to be announced.", 2027)
+    assert len(result.items) == 2
+    item = result.items[1]
+    assert item.day is None and item.start is None and item.end is None
+    assert item.date_status == "needs_date" and item.review_status == "draft"
+    assert any("Needs date" in note for note in item.warnings)
 
 
 def test_explicit_hour_range_and_unclear_cross_noon_range() -> None:

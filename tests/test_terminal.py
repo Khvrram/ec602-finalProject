@@ -173,10 +173,11 @@ def test_tag_edit_keeps_existing_flags_and_reprompts_reminder(terminal_store) ->
     item = add_manual(store, course, "Report", "2026-12-09")
     changed = revise(item, important=True, done=True)
     store.save_item(changed, item.revision)
-    transcript = run_menu(store, ["3", "2", "1", "2", "", "team", "", "50000", "default", "yes", "8"])
+    transcript = run_menu(store, ["3", "2", "1", "2", "", "team", "", "tomorrow", "1.5", "50000", "default", "yes", "8"])
     final = store.item(item.id)
     assert final.important and final.done and final.tags == ("team",)
     assert "09:00 on the previous local day" in transcript and "0–40320" in transcript
+    assert "invalid literal" not in transcript
 
 
 def test_correct_import_proposal_before_merging(terminal_store) -> None:
