@@ -1,6 +1,7 @@
 """Domain rules: reminders, zones, sanitising, evidence selection, identities."""
 
 from contextlib import closing
+import json
 import re
 from dataclasses import replace
 from datetime import UTC, date, datetime
@@ -8,7 +9,7 @@ from datetime import UTC, date, datetime
 import pytest
 
 from syllabus_app.application import add_manual, confirm_item, import_text, save_correction, weekly_view
-from syllabus_app.domain import Course, DatedSession, Evidence, Source, WorkItem, confirm, day_start, event_payload, new_id, revise
+from syllabus_app.domain import Course, DatedSession, Evidence, Source, WorkItem, canonical_zone, confirm, day_start, event_payload, new_id, revise
 from syllabus_app.ics import build_calendar, export_calendar
 from syllabus_app.store import Store
 from syllabus_app.terminal import Terminal
@@ -131,6 +132,49 @@ def test_lone_surrogate_text_imports_after_scrubbing(workspace):
     source = import_text(store, course, "Quiz 1 due Oct 5, 2026 \ud83d end")
     assert source.version >= 1
     assert any(c.day == "2026-10-05" for c in store.candidates(course.id))
+
+
+@pytest.mark.parametrize("name", ["Europe/london", "est", "utc", "US/Eastern", "EST5EDT", "Etc/GMT+5", "EST", "GMT", "Zulu",
+                                  "america/new_york", "New_York", "", "../etc/passwd"])
+def test_only_canonical_area_city_zone_names_are_accepted(name):
+    with pytest.raises(ValueError, match="Area/City"):
+        canonical_zone(name)
+    with pytest.raises(ValueError, match="Area/City"):
+        Course.create("X", "Fall", 2026, name)
+
+
+@pytest.mark.parametrize("name", ["America/New_York", "Europe/London", "UTC", "Asia/Kolkata", "America/Argentina/Buenos_Aires"])
+def test_canonical_zone_names_still_work(name):
+    assert canonical_zone(name).key == name
+    assert Course.create("X", "Fall", 2026, name).timezone == name
+
+
+def test_the_error_suggests_the_right_spelling():
+    with pytest.raises(ValueError, match="Europe/London"):
+        canonical_zone("europe/london")
+
+
+def test_a_stored_course_with_a_legacy_zone_is_not_trusted_on_load(workspace):
+    store, course = workspace
+    data = json.loads(store.db.execute("SELECT data FROM courses WHERE id=?", (course.id,)).fetchone()[0])
+    data["timezone"] = "est"
+    with store.db:
+        store.db.execute("UPDATE courses SET data=? WHERE id=?", (json.dumps(data), course.id))
+    assert store.courses() == [] and len(store.unreadable) == 1
+
+
+def test_create_course_prompt_reprompts_a_legacy_zone_and_enter_keeps_the_default(tmp_path):
+    with closing(Store(tmp_path / "work.sqlite3")) as store:
+        # Courses > Create; name, term (Enter), year, bad zone, then Enter for the default zone; save.
+        transcript = run_plain(store, ["1", "1", "PHYS 101", "", "2026", "est", "", "yes", "8"])
+        assert "Area/City" in transcript
+        assert [c.timezone for c in store.courses()] == ["America/New_York"]
+
+
+def run_plain(store, answers):
+    output, entries = [], iter(answers)
+    Terminal(store, None, read=lambda prompt: (output.append(prompt), next(entries))[1], write=output.append).run()
+    return "\n".join(output)
 
 
 def corrected_many_times(store, course, count=6):

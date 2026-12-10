@@ -11,7 +11,7 @@ from typing import Any, Callable
 
 from syllabus_app.application import add_manual, confirm_item, correct_proposal, import_file, import_text, merge_candidate, reconfirm_work, reconfirmable, save_correction, suggested_matches, weekly_view
 from syllabus_app.calendar_clear import ClearProvider, execute_clear, preview_clear
-from syllabus_app.domain import CLASS_REMINDER_MINUTES, COLORS, Course, Kind, Source, WorkItem, clean_text, confirm, revise, zone
+from syllabus_app.domain import CLASS_REMINDER_MINUTES, COLORS, canonical_zone, Course, Kind, Source, WorkItem, clean_text, confirm, revise, zone
 from syllabus_app.google import GoogleConnection
 from syllabus_app.google_auth import SignInTimedOut, default_client_path
 from syllabus_app.logs import configure_logging
@@ -190,7 +190,7 @@ class Terminal:
             name = self.value("Course name/code", lambda s: clean_text(s, 100))
             term = self.value("Term", lambda s: clean_text(s, 100), "Fall")
             year = self.number("Course year (confirm source-year proposals)", 1, 9998)
-            timezone = self.value("IANA time zone", lambda s: zone(s).key, "America/New_York")
+            timezone = self.value("IANA time zone", lambda s: canonical_zone(s).key, "America/New_York")
             course = Course.create(name, term, year, timezone)
             self.say(f"Color: {COLORS[course.color]}. Point deadlines display for 15 minutes.\nDefault reminders: timed 24 hours before; all-day 09:00 on the previous local day. Done work disables reminders on the next Sync.")
             if self.yes("Save this course, time zone and defaults"):
@@ -209,7 +209,7 @@ class Terminal:
             name = self.value("Name/code", lambda s: clean_text(s, 100), old.name)
             term = self.value("Term", lambda s: clean_text(s, 100), old.term)
             year = self.number("Year", 1, 9998, str(old.year))
-            timezone = self.value("IANA time zone", lambda s: zone(s).key, old.timezone)
+            timezone = self.value("IANA time zone", lambda s: canonical_zone(s).key, old.timezone)
             self.say("Course colors: " + ", ".join(f"{k}={v}" for k, v in COLORS.items()))
             color = str(self.number("Color number", 1, 11, old.color))
             point = self.number("Point-deadline display minutes", 1, 1440, str(old.point_minutes))
@@ -483,7 +483,7 @@ class Terminal:
                     self.say("Confirm this revision, then Sync to change or cancel its Google reminder. The previously sent reminder remains active until then.")
 
     def week(self) -> None:
-        timezone = self.value("Weekly display time zone", lambda s: zone(s).key, self.course().timezone)
+        timezone = self.value("Weekly display time zone", lambda s: canonical_zone(s).key, self.course().timezone)
         selected = self.value("Any date in the week (YYYY-MM-DD)", date.fromisoformat, self.now().astimezone(zone(timezone)).date().isoformat())
         include_done = self.yes("Include done work in the selected week", True)
         view = weekly_view(self.store, self.now(), timezone, selected, include_done)

@@ -10,7 +10,7 @@ import json
 import re
 from typing import Any, Literal, Mapping
 from uuid import UUID, uuid4
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 Kind = Literal["assignment", "exam", "other", "group", "meeting"]
 DateStatus = Literal["needs_date", "needs_review", "resolved"]
@@ -54,7 +54,7 @@ def clean_text(value: str, limit: int = 300) -> str:
     return value
 
 
-def known_fields(cls: type, data: dict[str, Any]) -> dict[str, Any]:
+def known_fields(cls: type[Any], data: dict[str, Any]) -> dict[str, Any]:
     """Drop keys a newer build may have written; older records simply lack them."""
     names = {f.name for f in fields(cls)}
     return {key: value for key, value in data.items() if key in names}
@@ -65,6 +65,20 @@ def zone(name: str) -> ZoneInfo:
         return ZoneInfo(name)
     except (ZoneInfoNotFoundError, ValueError) as error:
         raise ValueError("Use an IANA time zone, for example America/New_York") from error
+
+
+ZONE_AREAS = ("Africa", "America", "Antarctica", "Arctic", "Asia", "Atlantic", "Australia", "Europe", "Indian", "Pacific")
+ZONE_HINT = "Use an Area/City IANA time zone such as America/New_York or Europe/London (or UTC); not EST or US/Eastern"
+
+
+def canonical_zone(name: str) -> ZoneInfo:
+    """A zone a student may choose: spelled exactly as IANA does, never a fixed-offset or legacy alias."""
+    if name == "UTC":
+        return zone(name)
+    if name.partition("/")[0] in ZONE_AREAS and name in available_timezones():
+        return zone(name)
+    match = next((z for z in available_timezones() if z.casefold() == name.casefold() and z.partition("/")[0] in ZONE_AREAS), None)
+    raise ValueError(ZONE_HINT + (f". Did you mean {match}?" if match else ""))
 
 
 def local_instant(day: str, clock: str, timezone: str) -> datetime:
@@ -121,7 +135,7 @@ class Course:
         object.__setattr__(self, "term", clean_text(self.term, 100))
         if not 1 <= self.year <= 9998:
             raise ValueError("Course year must be between 1 and 9998")
-        zone(self.timezone)
+        canonical_zone(self.timezone)
         if self.color not in COLORS:
             raise ValueError("Select a course color from 1 through 11")
         if not 1 <= self.point_minutes <= 1440:

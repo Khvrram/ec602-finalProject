@@ -93,7 +93,7 @@ class Store:
 
     def course_or_none(self, course_id: str | None) -> Course | None:
         row = self.db.execute("SELECT data FROM courses WHERE id=?", (course_id,)).fetchone() if course_id else None
-        return self._read("course", course_id, row[0], Course.from_data) if row else None
+        return self._read("course", course_id or "", row[0], Course.from_data) if row else None
 
     def course(self, course_id: str) -> Course:
         row = self.db.execute("SELECT data FROM courses WHERE id=?", (course_id,)).fetchone()
