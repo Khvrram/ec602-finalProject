@@ -33,7 +33,7 @@ from syllabus_app.application import (
 from syllabus_app.domain import Course, Kind, Source, WorkItem, new_id, revise
 from syllabus_app.google_auth import cancel_authorization
 from syllabus_app.sources import ReadCancelled
-from syllabus_app.inputs import clean_title, parse_clock, parse_day_text, parse_reminder, parse_tags
+from syllabus_app.inputs import check_wall_time, clean_title, parse_clock, parse_day_text, parse_reminder, parse_tags
 from syllabus_app.work_rules import saved_form, saved_note, toggled_done
 from syllabus_app.meeting_review import review_meetings
 from syllabus_app.terminal import Back, Terminal, input_path, run_session
@@ -641,6 +641,9 @@ class InteractiveTerminal(Terminal):
             raise FieldError("start", "Add a start time before an end time.")
         if start and end and end <= start:
             raise FieldError("end", "End time must be later than the start time on the same day.")
+        for key, clock, label in (("start", start, "Start time"), ("end", end, "End time")):
+            if day and clock:
+                checked(key, lambda _, clock=clock, label=label: check_wall_time(day, clock, course.timezone, label))
         reminder_minutes = checked("reminder", parse_reminder)
         tags = checked("tags", parse_tags)
         template = old or WorkItem(new_id(), course.id, "New work")

@@ -39,6 +39,7 @@ from syllabus_app.domain import (
     zone,
 )
 from syllabus_app.inputs import (
+    check_wall_time,
     clean_title,
     parse_clock,
     parse_day,
@@ -759,7 +760,7 @@ class Terminal:
         return self.store.find_source(course.id, hashlib.sha256(content).hexdigest())
 
     def add_manual_work(self, course: Course) -> None:
-        title, kind, *when = self.sequence([self.title_step(), self.kind_step(), *self.date_steps()])
+        title, kind, *when = self.sequence([self.title_step(), self.kind_step(), *self.date_steps(course)])
         day, start, end = self.as_dates(*when)
         if not self.confirm_not_duplicate(course, title, day, start):
             return
@@ -800,11 +801,14 @@ class Terminal:
     def kind_step(self, current: str = "assignment") -> Step:
         return lambda previous, _: self.kind(previous or current)
 
-    def date_steps(self, item: WorkItem | None = None) -> list[Step]:
-        """Date, start and end as three chained questions; `-` leaves a field out (Needs date, all-day, point)."""
+    def date_steps(self, course: Course, item: WorkItem | None = None) -> list[Step]:
+        """Date, start and end as three chained questions; `-` leaves a field out (Needs date, all-day, point).
+        Times are checked against the course zone as they are typed, so a daylight-saving gap is refused here."""
 
-        def clock_value(label: str) -> Callable[[str], str]:
-            return lambda value: value if value == "-" else parse_clock(value, label)
+        def clock_value(label: str, day: str) -> Callable[[str], str]:
+            return lambda value: (
+                value if value == "-" else check_wall_time(day, parse_clock(value, label), course.timezone, label)
+            )
 
         def day(previous: Any, _: list[Any]) -> str:
             return self.value(
@@ -819,7 +823,7 @@ class Terminal:
                 return Quiet("-")
             return self.value(
                 "Start HH:MM (use - for all-day)",
-                clock_value("Start time"),
+                clock_value("Start time", so_far[-1]),
                 previous or (item.start if item and item.start else "-"),
                 blank="-",
             )
@@ -829,9 +833,9 @@ class Terminal:
                 return Quiet("-")
 
             def parse(value: str) -> str:
-                value = clock_value("End time")(value)
+                value = clock_value("End time", so_far[-2])(value)
                 if value != "-" and value <= so_far[-1]:
-                    raise ValueError("End must be later on the same day")
+                    raise ValueError("End must be later than the start on the same day")
                 return value
 
             return self.value(
@@ -848,9 +852,6 @@ class Terminal:
         if day == "-":
             return None, None, None
         return day, None if start == "-" else start, None if start == "-" or end == "-" else end
-
-    def dates(self, item: WorkItem | None = None) -> tuple[str | None, str | None, str | None]:
-        return self.as_dates(*self.sequence(self.date_steps(item)))
 
     def label(self, item: WorkItem) -> str:
         course = self.store.course(item.course_id)
@@ -1037,7 +1038,7 @@ class Terminal:
             [
                 self.title_step("Proposed title", candidate.title),
                 self.kind_step(candidate.kind),
-                *self.date_steps(candidate),
+                *self.date_steps(self.store.course(candidate.course_id), candidate),
             ]
         )
         day, start, end = self.as_dates(*when)
@@ -1140,7 +1141,7 @@ class Terminal:
         if item.review_status == "removed":
             raise ValueError("Restore removed work before editing")
         title, kind, *when = self.sequence(
-            [self.title_step("Title", item.title), self.kind_step(item.kind), *self.date_steps(item)]
+            [self.title_step("Title", item.title), self.kind_step(item.kind), *self.date_steps(course, item)]
         )
         day, start, end = self.as_dates(*when)
         if (title, kind, day, start, end) == (item.title, item.kind, item.day, item.start, item.end):

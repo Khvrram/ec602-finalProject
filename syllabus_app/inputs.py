@@ -3,7 +3,7 @@
 from datetime import date, time
 import re
 
-from syllabus_app.domain import MAX_REMINDER_MINUTES, clean_text, zone
+from syllabus_app.domain import MAX_REMINDER_MINUTES, clean_text, local_instant, zone
 
 US_DATE = re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})")
 ISO_DATE = re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})")
@@ -38,6 +38,16 @@ def parse_clock(text: str, label: str = "Time") -> str:
     if match and int(match[1]) < 24 and int(match[2]) < 60:
         return time(int(match[1]), int(match[2])).isoformat(timespec="minutes")
     raise ValueError(f"{label} must look like 18:30 (24-hour HH:MM); '{value[:20]}' is not a valid time.")
+
+
+def check_wall_time(day: str, clock: str, timezone: str, label: str = "Time") -> str:
+    """The clock time itself when it exists exactly once on that date in the zone; otherwise an error naming the
+    field, so a daylight-saving gap or repeat is refused where it is typed instead of after the whole form."""
+    try:
+        local_instant(day, clock, timezone)
+    except ValueError as error:
+        raise ValueError(f"{label} {clock} on {day}: {error}. Choose a different time.") from None
+    return clock
 
 
 def clean_title(text: str, label: str = "Title", limit: int = 300) -> str:
