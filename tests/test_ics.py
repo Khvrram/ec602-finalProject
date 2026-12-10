@@ -100,8 +100,10 @@ def test_plain_export_shows_per_course_counts_and_exports_the_chosen_course(work
     run_plain(store, ["7", "1", str(everything), "yes", "8"])
     assert everything.read_text(encoding="utf-8").count("BEGIN:VEVENT") == 3
     skipped = tmp_path / "skipped.ics"
-    run_plain(store, ["7", "1", str(skipped), "", "8"])  # Enter at "Write file" keeps the default: no file.
+    run_plain(store, ["7", "1", str(skipped), "no", "8"])
     assert not skipped.exists()
+    run_plain(store, ["7", "1", str(skipped), "", "8"])  # Enter at "Write file" performs the chosen export.
+    assert skipped.exists()
 
 
 def test_single_course_export_does_not_ask_which_course(workspace, tmp_path):

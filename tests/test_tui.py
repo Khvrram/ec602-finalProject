@@ -91,6 +91,9 @@ def test_direct_exam_form_validation_and_cancel(tmp_path):
             await pilot.press("enter")
             await wait_prompt(app, pilot, "Add exam")
             app.query_one("#title", Input).value = "Cancel me"
+            await pilot.press("escape")  # First Esc only warns: typed input is never thrown away silently.
+            await pilot.pause()
+            assert "Press Esc again" in str(app.query_one("#validation").render())
             await pilot.press("escape")
             await wait_prompt(app, pilot, home=True)
             await quit_app(app, pilot)
@@ -116,7 +119,7 @@ def test_first_setup_can_skip_google_and_save_undated_work(tmp_path):
             await wait_prompt(app, pilot, "IANA time zone")
             await pilot.press("enter")
             await wait_prompt(app, pilot, "Save this course")
-            await pilot.press("down", "enter")
+            await pilot.press("enter")  # Enter performs the action the student chose.
             await wait_prompt(app, pilot, home=True)
             await pilot.press("enter")
             await wait_prompt(app, pilot, "Add exam")
@@ -141,7 +144,7 @@ def test_suggested_exam_merge_is_enter_and_custom_is_second(tmp_path):
         async with app.run_test(size=(110, 40)) as pilot:
             await wait_prompt(app, pilot, home=True)
             await choose(app, pilot, "Review suggested")
-            await wait_prompt(app, pilot, "Choose a proposal")
+            await wait_prompt(app, pilot, "choose one to review")
             await pilot.press("enter")
             request = await wait_prompt(app, pilot, "Review this proposal")
             assert request.prompt.options[0].startswith("Suggested — merge")
@@ -168,7 +171,7 @@ def test_custom_merge_then_edit_saved_item_and_restart(tmp_path):
         async with app.run_test(size=(110, 40)) as pilot:
             await wait_prompt(app, pilot, home=True)
             await choose(app, pilot, "Review suggested")
-            await wait_prompt(app, pilot, "Choose a proposal")
+            await wait_prompt(app, pilot, "choose one to review")
             await pilot.press("enter")
             await wait_prompt(app, pilot, "Review this proposal")
             await pilot.press("down", "enter")  # Custom / fix is the second choice.
@@ -180,6 +183,8 @@ def test_custom_merge_then_edit_saved_item_and_restart(tmp_path):
             assert app.query_one("#day", Input).value == old.day
             app.query_one("#important", Checkbox).value = True
             await fill(app, pilot, day="2026-12-16", start="18:00", tags="exam, revised", reminder="60")
+            await wait_prompt(app, pilot, "Go to Sync")  # The review ends with a summary and a direct route to Sync.
+            await pilot.press("enter")  # Default is Not now; nothing is sent.
             await wait_prompt(app, pilot, home=True)
             await choose(app, pilot, "My work")
             await wait_prompt(app, pilot, "Choose work to view")
@@ -224,7 +229,7 @@ def test_ambiguous_default_preserves_proposal_and_custom_new_is_one_form(tmp_pat
         async with app.run_test(size=(110, 40)) as pilot:
             await wait_prompt(app, pilot, home=True)
             await choose(app, pilot, "Review suggested")
-            await wait_prompt(app, pilot, "Choose a proposal")
+            await wait_prompt(app, pilot, "choose one to review")
             await pilot.press("enter")
             request = await wait_prompt(app, pilot, "Review this proposal")
             assert "leave pending" in request.prompt.options[0]
@@ -233,7 +238,7 @@ def test_ambiguous_default_preserves_proposal_and_custom_new_is_one_form(tmp_pat
             with closing(Store(tmp_path / "work.sqlite3")) as store:
                 assert len(store.items()) == 2 and len(store.candidates(course.id)) == 1
             await choose(app, pilot, "Review suggested")
-            await wait_prompt(app, pilot, "Choose a proposal")
+            await wait_prompt(app, pilot, "choose one to review")
             await pilot.press("enter")
             await wait_prompt(app, pilot, "Review this proposal")
             await pilot.press("down", "enter")
@@ -241,6 +246,8 @@ def test_ambiguous_default_preserves_proposal_and_custom_new_is_one_form(tmp_pat
             await pilot.press("down", "enter")
             await wait_prompt(app, pilot, "Review imported work")
             await fill(app, pilot, title="Exam 2", day="2026-12-20")
+            await wait_prompt(app, pilot, "Go to Sync")
+            await pilot.press("enter")  # Default is Not now: nothing is sent.
             await wait_prompt(app, pilot, home=True)
             await quit_app(app, pilot)
     asyncio.run(journey())
@@ -263,9 +270,10 @@ def test_removed_work_has_an_explicit_restore_without_losing_identity(tmp_path):
             await pilot.press("enter")
             await wait_prompt(app, pilot, "Work actions")
             await choose(app, pilot, "Remove this item")
-            await wait_prompt(app, pilot, "Remove this item locally")
-            await pilot.press("down", "enter")
+            await wait_prompt(app, pilot, "locally?")
+            await pilot.press("enter")  # Enter removes: the student chose Remove.
             await wait_prompt(app, pilot, home=True)
+            assert any("Marked Exam for removal" in line and "never sent to Google" in line for line in app.output_lines)
             await choose(app, pilot, "My work")
             request = await wait_prompt(app, pilot, "Choose work to view")
             assert request.prompt.options == ("Removed work (1) — view or restore",)
@@ -273,8 +281,9 @@ def test_removed_work_has_an_explicit_restore_without_losing_identity(tmp_path):
             await wait_prompt(app, pilot, "Removed work — restore")
             await pilot.press("enter")
             await wait_prompt(app, pilot, "Restore this removed item")
-            await pilot.press("enter")  # Default No leaves it removed.
+            await pilot.press("down", "enter")  # Keep removed.
             await wait_prompt(app, pilot, home=True)
+            assert any("Kept removed" in line for line in app.output_lines)
             with closing(Store(tmp_path / "work.sqlite3")) as store:
                 assert store.item(old.id).review_status == "removed"
             await choose(app, pilot, "My work")
@@ -283,7 +292,7 @@ def test_removed_work_has_an_explicit_restore_without_losing_identity(tmp_path):
             await wait_prompt(app, pilot, "Removed work — restore")
             await pilot.press("enter")
             await wait_prompt(app, pilot, "Restore this removed item")
-            await pilot.press("down", "enter")
+            await pilot.press("enter")  # Enter restores.
             await wait_prompt(app, pilot, home=True)
             await quit_app(app, pilot)
     asyncio.run(journey())
@@ -310,12 +319,14 @@ def test_remove_syllabus_cancel_approve_and_recover_class_schedule(tmp_path):
                 await wait_prompt(app, pilot, "Syllabus actions")
                 await choose(app, pilot, "Remove this syllabus")
                 request = await wait_prompt(app, pilot, "Remove this syllabus from")
-                assert request.prompt.selected == 0
+                assert request.prompt.selected == 0 and request.prompt.options[0] == "Remove syllabus"
                 assert any("Dismiss suggestion:" in line and "Final exam" in line for line in app.output_lines)
-                if approve:
+                if not approve:
                     await pilot.press("down")
                 await pilot.press("enter")
                 await wait_prompt(app, pilot, home=True)
+                assert any(("Syllabus wrong.txt removed: 1 suggestions dismissed" if approve else "Syllabus kept") in line
+                           for line in app.output_lines)
                 with closing(Store(tmp_path / "work.sqlite3")) as store:
                     assert store.source_removed(wrong.id) == approve
                     assert bool(store.candidates(course.id)) != approve
@@ -373,19 +384,22 @@ def test_calendar_selection_safe_sync_repeat_and_typed_clear(tmp_path):
             assert choices.highlighted != 2
             await pilot.press("home", "enter")
             await wait_prompt(app, pilot, "Select this target")
-            await pilot.press("down", "enter")
+            await pilot.press("enter")
             await wait_prompt(app, pilot, home=True)
+            assert any(line.startswith("Calendar selected:") for line in app.output_lines)
             await choose(app, pilot, "Sync changes")
-            await wait_prompt(app, pilot, "Apply exactly")
-            await pilot.press("enter")  # Default No never writes.
+            await wait_prompt(app, pilot, "1 create")
+            await pilot.press("tab", "enter")  # Tab to Don't send.
             await wait_prompt(app, pilot, home=True)
+            assert any("nothing was sent" in line for line in app.output_lines)
             with closing(SimulatedProvider(tmp_path / "simulation.sqlite3")) as provider:
                 assert not provider.app_events(provider.calendars()[0])
             await choose(app, pilot, "Sync changes")
-            await wait_prompt(app, pilot, "Apply exactly")
+            await wait_prompt(app, pilot, "1 create")
             pane = app.query_one(PromptPane)
-            await pilot.press("down", "enter")
+            await pilot.press("enter")  # No deletions in the preview, so Enter sends.
             await wait_prompt(app, pilot, home=True)
+            assert any("Sync finished: 1 of 1 changes succeeded" in line for line in app.output_lines)
             pane.submit()  # A late click on the old prompt cannot select a new action.
             assert app.active_request and app.active_request.prompt.home
             await choose(app, pilot, "Sync changes")

@@ -71,6 +71,15 @@ class CourseDeletion:
 
 
 @dataclass(frozen=True)
+class CourseRestoration:
+    course: Course
+    items: tuple[WorkItem, ...]  # Work the deletion removed; returns as drafts.
+    candidates: tuple[WorkItem, ...]  # Suggestions the deletion dismissed.
+    schedules: int  # Class schedules the deletion marked reviewed that reopen.
+    legacy: bool  # Deleted before deletions were recorded: only the course itself returns.
+
+
+@dataclass(frozen=True)
 class SourceRestoration:
     source: Source
     candidates: tuple[WorkItem, ...]  # Suggestions that return to the inbox.
@@ -410,6 +419,13 @@ class Store:
                 raise StaleState("The course was already deleted; preview again") from error
             if current != plan:
                 raise StaleState("The course or its work changed; preview the deletion again")
+            open_schedules = [row[0] for row in self.db.execute(
+                "SELECT source_id FROM meeting_proposals WHERE reviewed=0 AND source_id IN (SELECT id FROM sources WHERE course_id=?)",
+                (plan.course.id,))]
+            record = {"items": [[i.id, i.revision + 1] for i in plan.items],
+                      "dismissed": [c.id for c in plan.candidates], "schedules": open_schedules}
+            self.db.execute("INSERT INTO settings VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET data=excluded.data",
+                            (f"deleted_course:{plan.course.id}", json.dumps(record)))
             for item in plan.items:
                 self._write_item(revise(item, review_status="removed"), item.revision)
             self.db.execute("UPDATE candidates SET decision='discarded' WHERE decision='pending' AND source_id IN "
@@ -419,6 +435,55 @@ class Store:
             self.db.execute("UPDATE courses SET data=? WHERE id=?", (encode(replace(plan.course, deleted=True)), plan.course.id))
             if self.setting("course") == plan.course.id:
                 self.db.execute("INSERT INTO settings VALUES ('course', 'null') ON CONFLICT(key) DO UPDATE SET data='null'")
+
+    def deleted_courses(self) -> list[Course]:
+        return [c for c in self.courses(include_deleted=True) if c.deleted]
+
+    def preview_course_restore(self, course_id: str) -> CourseRestoration:
+        """Exactly what undoing a course deletion will change; reads only."""
+        course = self.course(course_id)
+        if not course.deleted:
+            raise ValueError("This course is not deleted")
+        if self.find_course(course.name, course.term, course.year, except_id=course.id):
+            raise ValueError(f"A course named {course.name} for {course.term} {course.year} already exists. "
+                             "Rename that course before restoring this one.")
+        record = self.setting(f"deleted_course:{course_id}")
+        items, candidates = [], []
+        if record:
+            for item_id, revision in record["items"]:
+                saved = self.db.execute("SELECT data FROM items WHERE id=?", (item_id,)).fetchone()
+                item = self._read("item", item_id, saved[0], WorkItem.from_data) if saved else None
+                if item and item.review_status == "removed" and item.revision == revision:
+                    items.append(item)
+            for candidate_id in record["dismissed"]:
+                row = self.db.execute("SELECT data FROM candidates WHERE id=? AND decision='discarded'", (candidate_id,)).fetchone()
+                if row and (candidate := self._read("proposal", candidate_id, row[0], WorkItem.from_data)):
+                    candidates.append(candidate)
+        schedules = len(record["schedules"]) if record else 0
+        return CourseRestoration(course, tuple(items), tuple(candidates), schedules, record is None)
+
+    def restore_course(self, plan: CourseRestoration) -> None:
+        """Undo a course deletion atomically; work removed on purpose before it stays removed."""
+        with self.db:
+            self._begin()
+            try:
+                current = self.preview_course_restore(plan.course.id)
+            except ValueError as error:
+                raise StaleState("The course changed or was already restored; preview the restore again") from error
+            if current != plan:
+                raise StaleState("The course or its work changed; preview the restore again")
+            record = self.setting(f"deleted_course:{plan.course.id}")
+            for item in plan.items:
+                self._write_item(revise(item), item.revision)
+            for candidate in plan.candidates:
+                self.db.execute("UPDATE candidates SET decision='pending' WHERE id=? AND decision='discarded'", (candidate.id,))
+            for source_id in (record["schedules"] if record else []):
+                self.db.execute("UPDATE meeting_proposals SET reviewed=0 WHERE source_id=?", (source_id,))
+            self.db.execute("UPDATE courses SET data=? WHERE id=?", (encode(replace(plan.course, deleted=False)), plan.course.id))
+            self.db.execute("DELETE FROM settings WHERE key=?", (f"deleted_course:{plan.course.id}",))
+            if not self.course_or_none(self.setting("course")):
+                self.db.execute("INSERT INTO settings VALUES ('course', ?) ON CONFLICT(key) DO UPDATE SET data=excluded.data",
+                                (json.dumps(plan.course.id),))
 
     def removed_sources(self, course_id: str) -> list[Source]:
         rows = self.db.execute("SELECT s.data FROM sources s JOIN removed_sources r ON r.source_id=s.id "

@@ -172,7 +172,7 @@ def test_changed_source_preserves_edits_and_removed_sessions(workspace) -> None:
     store.save_item(revise(old, review_status="removed"), old.revision)
     import_text(store, course, "Lecture times: T R 14:30-16:15")
     output = run_review(store)
-    assert "RETAIN existing class" in output and "0 new class sessions" in output
+    assert "RETAIN existing class" in output and "Nothing new to save" in output and "0 new class sessions" not in output
     assert len(store.items()) == 3 and store.item(old.id).review_status == "removed"
 
 

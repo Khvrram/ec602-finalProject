@@ -243,14 +243,14 @@ def test_restore_of_a_removal_made_before_removals_were_recorded(workspace):
     assert len(store.candidates(course.id)) == 2
 
 
-def test_plain_restore_previews_and_enter_alone_changes_nothing(workspace):
+def test_plain_restore_previews_and_no_keeps_it_removed_while_enter_restores(workspace):
     store, course = workspace
     source = import_text(store, course, WRONG, "wrong-syllabus.txt")
     store.remove_source(store.preview_source_removal(source.id))
-    # Courses > More course actions > Restore a removed syllabus > choose the syllabus > Enter at the confirmation.
-    transcript = run_plain(store, ["1", "5", "2", "1", "", "8"])
-    assert "wrong-syllabus.txt" in transcript and "Return 2 suggestions" in transcript and "Nothing changed" in transcript
-    assert store.source_removed(source.id)
-    transcript = run_plain(store, ["1", "5", "2", "1", "yes", "8"])
-    assert "Syllabus restored" in transcript and not store.source_removed(source.id)
+    # Courses > More course actions > Restore a removed syllabus > choose the syllabus > answer the confirmation.
+    transcript = run_plain(store, ["1", "5", "2", "1", "no", "8"])
+    assert "wrong-syllabus.txt" in transcript and "Return 2 suggestions" in transcript
+    assert "Syllabus left removed" in transcript and store.source_removed(source.id)
+    transcript = run_plain(store, ["1", "5", "2", "1", "", "8"])  # Enter performs the chosen restore.
+    assert "Syllabus wrong-syllabus.txt restored: 2 suggestions returned" in transcript and not store.source_removed(source.id)
     assert len(store.candidates(course.id)) == 2

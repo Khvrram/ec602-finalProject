@@ -317,6 +317,7 @@ def test_terminal_asks_before_selecting_orphans_and_enter_keeps_them(workspace) 
     Terminal(store, provider, read=answers("", phrase), write=output.append).clear_calendar(date(2026, 12, 9))
     assert "NOT SELECTED" in "\n".join(output) and "orphanvalid" in "\n".join(output)
     assert {e.id for e in provider.app_events(target)} == {"orphanvalid"}  # Enter did not select the orphan
+    assert "the 1 NOT SELECTED event(s) will not be deleted" in "".join(output)
     add_sent(store, provider, course, "Second")
     Terminal(store, provider, read=answers("yes", phrase), write=output.append).clear_calendar(date(2026, 12, 9))
     assert not provider.app_events(target)

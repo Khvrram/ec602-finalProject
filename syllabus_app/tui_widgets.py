@@ -29,7 +29,7 @@ class Field:
 @dataclass(frozen=True)
 class Prompt:
     title: str
-    kind: Literal["choice", "input", "file", "multiline", "delete", "form"] = "input"
+    kind: Literal["choice", "input", "file", "multiline", "delete", "form", "review"] = "input"
     value: str = ""
     options: tuple[str, ...] = ()
     disabled: frozenset[int] = frozenset()
@@ -41,6 +41,31 @@ class Prompt:
     phrase: str = ""
     fields: tuple[Field, ...] = ()
     submit_label: str = "Continue"
+    cancel_label: str = "Back"
+    error_field: str = ""
+    body: str = ""
+
+
+FILE_TYPES = {".pdf", ".txt", ".md", ".markdown"}
+
+
+class CandidateTree(DirectoryTree):
+    """Hide dot-folders and show only files the importer can read."""
+
+    def filter_paths(self, paths):
+        return [p for p in paths if not p.name.startswith(".") and (p.suffix.lower() in FILE_TYPES or is_folder(p))]
+
+
+def is_folder(path: Path) -> bool:
+    try:
+        return path.is_dir()
+    except OSError:
+        return False
+
+
+def start_folder() -> Path:
+    home = Path.home()
+    return next((p for p in (home / "Downloads", home / "Documents", home) if is_folder(p)), home)
 
 
 class FilePicker(ModalScreen[Path | None]):
@@ -49,23 +74,26 @@ class FilePicker(ModalScreen[Path | None]):
     def __init__(self, value: str) -> None:
         super().__init__()
         try:
-            start = expanded_path(value) if value else Path.home()
+            start = expanded_path(value) if value else start_folder()
             self.folder = start.parent if not start.is_dir() else start
         except (ValueError, OSError):
-            self.folder = Path.home()
+            self.folder = start_folder()
         if not self.folder.is_dir():
-            self.folder = Path.home()
+            self.folder = start_folder()
         self.selected_file: Path | None = None
 
     def compose(self) -> ComposeResult:
         with Vertical(id="file-dialog"):
             yield Static("Choose a file", classes="prompt-title")
-            yield Static("Enter a folder path, or expand folders below. Select a file, then Use file.", classes="hint")
+            yield Static("Showing PDF, text and Markdown files. Select one, then Use file; then press Continue.", classes="hint")
             with Horizontal(id="folder-bar"):
                 yield Input(str(self.folder), id="folder")
                 yield Button("Go", id="folder-go")
                 yield Button("Up", id="folder-up")
-            yield DirectoryTree(self.folder, id="file-tree")
+            with Horizontal(id="shortcuts"):
+                for name in ("Downloads", "Documents", "Desktop"):
+                    yield Button(name, id="go-" + name.lower())
+            yield CandidateTree(self.folder, id="file-tree")
             yield Static("No file selected", id="selected-file", markup=False)
             with Horizontal(classes="prompt-buttons"):
                 yield Button("Use file", id="use-file", variant="primary", disabled=True)
@@ -80,6 +108,14 @@ class FilePicker(ModalScreen[Path | None]):
     def open_folder(self, folder: Path) -> None:
         if not folder.is_dir():
             self.query_one("#selected-file", Static).update("Folder not found.")
+            return
+        try:
+            next(folder.iterdir(), None)
+        except PermissionError:
+            self.query_one("#selected-file", Static).update("Access denied: Windows or macOS does not allow this app to open that folder.")
+            return
+        except OSError as error:
+            self.query_one("#selected-file", Static).update(f"Cannot open that folder: {error.strerror or error}")
             return
         self.folder = folder
         self.selected_file = None
@@ -116,18 +152,30 @@ class FilePicker(ModalScreen[Path | None]):
                 self.go()
             case "folder-up":
                 self.open_folder(self.folder.parent)
+            case "go-downloads" | "go-documents" | "go-desktop":
+                self.open_folder(Path.home() / str(event.button.id)[3:].title())
             case "use-file":
                 if self.selected_file and self.selected_file.is_file():
                     self.dismiss(self.selected_file)
 
 
+def marked(label: str, on: bool) -> str:
+    return f"{'[x]' if on else '[ ]'} {label}"
+
+
 class PromptPane(Vertical):
     """One prompt instance per decision prevents stale clicks answering the next one."""
+
+    BINDINGS = [Binding("up", "review_up", show=False), Binding("down", "review_down", show=False),
+                Binding("pageup", "review_page_up", show=False), Binding("pagedown", "review_page_down", show=False),
+                Binding("home", "review_home", show=False), Binding("end", "review_end", show=False),
+                Binding("left", "review_other", show=False), Binding("right", "review_other", show=False)]
 
     def __init__(self, prompt: Prompt, submit: Callable[[Answer], None], cancel: Callable[[], None]) -> None:
         super().__init__(classes="prompt " + prompt.kind + (" home" if prompt.home else ""))
         self.prompt, self.submit_answer, self.cancel_answer = prompt, submit, cancel
         self.answered = False
+        self.confirming = False
 
     def compose(self) -> ComposeResult:
         prompt = self.prompt
@@ -135,37 +183,67 @@ class PromptPane(Vertical):
         if prompt.hint:
             yield Static(Text(prompt.hint), classes="hint")
         if prompt.kind == "choice":
-            if len(prompt.options) > 3:
-                yield Input(placeholder="Search choices…", id="filter", select_on_focus=False)
+            if len(prompt.options) > 8:
+                yield Input(placeholder="Search choices (Ctrl+F)…", id="filter", select_on_focus=False)
             yield OptionList(*(Option(Text(label), id=str(i), disabled=i in prompt.disabled)
-                               for i, label in enumerate(prompt.options)), id="choices", markup=False, compact=True)
+                               for i, label in enumerate(prompt.options)), id="choices", classes="body", markup=False, compact=True)
         elif prompt.kind == "multiline":
-            yield TextArea(prompt.value, id="paste", soft_wrap=True, show_line_numbers=False)
+            yield TextArea(prompt.value, id="paste", classes="body", soft_wrap=True, show_line_numbers=False)
+        elif prompt.kind == "review":
+            with VerticalScroll(id="review-body", classes="body"):
+                yield Static(Text(prompt.body), id="review-text")
         elif prompt.kind == "form":
-            with VerticalScroll(id="fields"):
+            with VerticalScroll(id="fields", classes="body"):
                 with Grid(id="form-grid"):
                     for field in prompt.fields:
                         with Vertical(classes="form-field" + (" full" if field.key == "title" else "")):
                             if isinstance(field.value, bool):
-                                yield Checkbox(field.label, field.value, id=field.key)
+                                yield Checkbox(marked(field.label, field.value), field.value, id=field.key)
                             else:
                                 yield Static(Text(field.label), classes="field-label")
                                 if field.choices:
-                                    yield Select([(Text(label), value) for label, value in field.choices], value=field.value, allow_blank=False, id=field.key)
+                                    yield Select([(Text(label), value) for label, value in field.choices], value=field.value,
+                                                 allow_blank=False, id=field.key, compact=True)
                                 else:
-                                    yield Input(field.value, id=field.key)
+                                    yield Input(field.value, id=field.key, compact=True)
         else:
             if prompt.kind == "delete":
                 yield Static(Text(prompt.phrase), id="delete-phrase")
             yield Input(prompt.value, id="answer", placeholder="Type the exact phrase above" if prompt.kind == "delete" else "", select_on_focus=True)
         yield Static(Text(prompt.error), id="validation", classes="error")
+        # (display is toggled in on_mount/problem so an empty message takes no row)
         with Horizontal(classes="prompt-buttons"):
             yield Button(prompt.submit_label, id="submit", variant="error" if prompt.kind == "delete" else "primary", disabled=prompt.kind == "delete")
             if prompt.kind == "file" and not prompt.save_path:
                 yield Button("Browse…", id="browse")
-            yield Button("Back", id="back", disabled=prompt.home)
+            yield Button(prompt.cancel_label, id="back", disabled=prompt.home)
+
+    def problem(self, text: str) -> None:
+        message = self.query_one("#validation", Static)
+        message.update(Text(text))
+        message.display = bool(text)
+        self.fit()
+
+    def fit(self) -> None:
+        """Give the scrolling body whatever height is left so title and buttons are never clipped."""
+        bodies = list(self.query(".body"))
+        if not bodies:
+            return
+        body = bodies[0]
+        reviewing = self.prompt.kind == "review"
+        others = sum(w.outer_size.height for w in self.children if w is not body and w.display)
+        room = self.app.size.height - 3 - (0 if reviewing else 3) - 2 - others
+        room = max(3, room)
+        body.styles.max_height = room
+        if reviewing or self.prompt.kind == "multiline":
+            body.styles.height = room
+
+    def on_resize(self) -> None:
+        self.call_after_refresh(self.fit)
 
     def on_mount(self) -> None:
+        self.query_one("#validation", Static).display = bool(self.prompt.error)
+        self.call_after_refresh(self.fit)
         prompt = self.prompt
         if prompt.kind == "choice":
             choices = self.query_one(OptionList)
@@ -173,8 +251,11 @@ class PromptPane(Vertical):
             choices.focus()
         elif prompt.kind == "multiline":
             self.query_one(TextArea).focus()
+        elif prompt.kind == "review":
+            self.query_one("#back" if prompt.selected else "#submit", Button).focus()
         elif prompt.kind == "form":
-            self.query_one("#fields").query("Input, Select, Checkbox").first().focus()
+            target = self.query("#" + prompt.error_field) if prompt.error_field else self.query("#fields Input, #fields Select, #fields Checkbox")
+            (target.first() if target else self.query_one("#fields").query("Input, Select, Checkbox").first()).focus()
             self.call_after_refresh(self.query_one("#fields", VerticalScroll).scroll_home, animate=False)
         else:
             self.query_one("#answer", Input).focus()
@@ -186,11 +267,58 @@ class PromptPane(Vertical):
         self.disabled = True
         self.submit_answer(answer)
 
+    def dirty(self) -> bool:
+        prompt = self.prompt
+        if prompt.kind == "multiline":
+            return bool(self.query_one(TextArea).text.strip())
+        if prompt.kind == "form":
+            return any(self.field_value(f) != f.value for f in prompt.fields)
+        return False
+
+    def field_value(self, field: Field) -> str | bool:
+        widget = self.query_one("#" + field.key)
+        if isinstance(widget, Checkbox):
+            return widget.value
+        if isinstance(widget, (Input, Select)):
+            return str(widget.value)
+        return ""
+
     def cancel(self) -> None:
-        if not self.answered and not self.prompt.home:
-            self.answered = True
-            self.disabled = True
-            self.cancel_answer()
+        if self.answered or self.prompt.home:
+            return
+        if self.dirty() and not self.confirming:
+            self.confirming = True
+            self.problem("You have typed changes. Press Esc again to discard them, or keep editing.")
+            return
+        self.answered = True
+        self.disabled = True
+        self.cancel_answer()
+
+    def scroll_review(self, action: str) -> None:
+        if self.prompt.kind == "review":
+            getattr(self.query_one("#review-body", VerticalScroll), action)(animate=False)
+
+    def action_review_up(self) -> None:
+        self.scroll_review("scroll_up")
+
+    def action_review_down(self) -> None:
+        self.scroll_review("scroll_down")
+
+    def action_review_page_up(self) -> None:
+        self.scroll_review("scroll_page_up")
+
+    def action_review_page_down(self) -> None:
+        self.scroll_review("scroll_page_down")
+
+    def action_review_other(self) -> None:
+        if self.prompt.kind == "review":
+            self.screen.focus_next()
+
+    def action_review_home(self) -> None:
+        self.scroll_review("scroll_home")
+
+    def action_review_end(self) -> None:
+        self.scroll_review("scroll_end")
 
     def submit(self) -> None:
         if self.answered:
@@ -202,6 +330,8 @@ class PromptPane(Vertical):
                 self.send(option.id)
         elif prompt.kind == "multiline":
             self.send(self.query_one(TextArea).text)
+        elif prompt.kind == "review":
+            self.send("yes")
         elif prompt.kind == "form":
             values: dict[str, str | bool] = {}
             for field in prompt.fields:
@@ -216,7 +346,7 @@ class PromptPane(Vertical):
         else:
             answer = self.query_one("#answer", Input).value
             if prompt.kind == "delete" and answer != prompt.phrase:
-                self.query_one("#validation", Static).update("Enter the exact phrase to enable deletion, or choose Back.")
+                self.problem("Enter the exact phrase to enable deletion, or choose Back.")
                 return
             self.send(answer)
 
@@ -230,7 +360,7 @@ class PromptPane(Vertical):
         choices.highlighted = next((i for i, option in enumerate(choices.options) if not option.disabled), None)
         empty = choices.highlighted is None
         self.query_one("#submit", Button).disabled = empty
-        self.query_one("#validation", Static).update("No available matches. Change or clear the search." if empty else "")
+        self.problem("No available matches. Change or clear the search." if empty else "")
 
     @on(Input.Changed, "#answer")
     def changed(self, event: Input.Changed) -> None:
@@ -242,11 +372,16 @@ class PromptPane(Vertical):
         if self.prompt.kind == "form":
             self.query_one("#submit", Button).label = "Save without date" if event.value.strip() in {"", "-"} else "Save and confirm"
 
+    @on(Checkbox.Changed)
+    def checkbox_changed(self, event: Checkbox.Changed) -> None:
+        event.checkbox.label = Text(marked(str(event.checkbox.label).split("] ", 1)[-1], event.value))
+
     @on(Input.Submitted)
     def input_entered(self, event: Input.Submitted) -> None:
         event.stop()
-        if event.input.id == "filter":
-            self.submit()
+        last = [f.key for f in self.prompt.fields if not isinstance(f.value, bool) and not f.choices][-1:]
+        if event.input.id == "filter" or (self.prompt.kind == "form" and event.input.id in last):
+            self.submit()  # Enter on the last field of a form saves it.
         elif self.prompt.kind == "form":
             self.screen.focus_next()
         else:
@@ -265,7 +400,10 @@ class PromptPane(Vertical):
             case "submit":
                 self.submit()
             case "back":
-                self.cancel()
+                if self.prompt.kind == "review":
+                    self.send("no")
+                else:
+                    self.cancel()
             case "browse":
                 self.app.push_screen(FilePicker(self.query_one("#answer", Input).value), self.picked)
 
@@ -273,4 +411,4 @@ class PromptPane(Vertical):
         if path is not None and not self.answered:
             field = self.query_one("#answer", Input)
             field.value = str(path)
-            field.focus()
+            self.query_one("#submit", Button).focus()  # Enter now continues with this file.

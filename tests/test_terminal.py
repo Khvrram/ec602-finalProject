@@ -158,6 +158,8 @@ def test_google_connection_reconnect_selection_and_disconnect_preserve_mappings(
 
 def test_ics_menu_requires_confirmation_before_replacing_file(terminal_store, tmp_path):
     store, course = terminal_store
+    item = add_manual(store, course, "Report", "2026-12-09")
+    store.save_item(confirm(item, course), item.revision)
     path = tmp_path / "snapshot.ics"
     path.write_text("preserve", encoding="utf-8")
     run_menu(store, ["7", str(path), "no", "8"])
@@ -245,7 +247,7 @@ def test_tag_edit_keeps_existing_flags_and_reprompts_reminder(terminal_store) ->
     transcript = run_menu(store, ["3", "2", "1", "2", "", "team", "", "tomorrow", "1.5", "50000", "default", "yes", "8"])
     final = store.item(item.id)
     assert final.important and final.done and final.tags == ("team",)
-    assert "09:00 on the previous local day" in transcript and "0–40320" in transcript
+    assert "09:00 on the previous local day" in transcript and "0 to 40320" in transcript
     assert "invalid literal" not in transcript
 
 
