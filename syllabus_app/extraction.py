@@ -1520,13 +1520,14 @@ def _fold_same_day(
             continue
         if (item.start is None) == (draft.start is None):
             continue
-        merged = {
-            "evidence": tuple(dict.fromkeys((*item.evidence, evidence))),
-            "warnings": tuple(dict.fromkeys((*item.warnings, *notes))),
-        }
+        merged = replace(
+            item,
+            evidence=tuple(dict.fromkeys((*item.evidence, evidence))),
+            warnings=tuple(dict.fromkeys((*item.warnings, *notes))),
+        )
         if item.start is None:
-            merged |= {"start": draft.start, "end": draft.end, "all_day": False}
-        items[index] = replace(item, **merged)
+            merged = replace(merged, start=draft.start, end=draft.end, all_day=False)
+        items[index] = merged
         seen[key] = index
         return True
     return False
