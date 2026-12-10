@@ -64,7 +64,7 @@ uv run --locked syllabus-calendar --data-dir "output/student trial windows"
 
 Follow the shared [student task checklist](student-trial.md#student-tasks), using
 this same command every time it asks you to restart. Try the tasks yourself first;
-consult the [user manual](user-manual.md) as needed and note any confusing steps.
+consult the [user manual](../USER_MANUAL.md) as needed and note any confusing steps.
 
 Connect through **Connections > Sign in or reconnect**, accept the default client
 path, sign into your invited Google account and grant both Calendar permissions.
