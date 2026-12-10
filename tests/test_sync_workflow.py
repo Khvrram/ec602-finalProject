@@ -11,7 +11,16 @@ from syllabus_app.application import add_manual, import_text
 from syllabus_app.domain import Course, confirm, revise
 from syllabus_app.simulation import SimulatedProvider
 from syllabus_app.store import StaleState, Store
-from syllabus_app.sync import Conflict, NotFound, ProviderError, accept_remote_version, execute, inspect_conflict, preview, select_target
+from syllabus_app.sync import (
+    Conflict,
+    NotFound,
+    ProviderError,
+    accept_remote_version,
+    execute,
+    inspect_conflict,
+    preview,
+    select_target,
+)
 
 
 @pytest.fixture
@@ -330,11 +339,13 @@ def test_process_interruption_after_write_recovers_durable_operation(sync_state,
     store, provider, course, target = sync_state
     item = approved(store, course)
     original_create = provider.create
+
     def interrupted(target, event_id, payload):
         saved = store.mapping(item.id, target.key)
         assert saved and saved["remote_id"] == event_id and saved["pending"]["kind"] == "create"
         original_create(target, event_id, payload)
         raise KeyboardInterrupt
+
     monkeypatch.setattr(provider, "create", interrupted)
     with pytest.raises(KeyboardInterrupt):
         send(store, provider)
@@ -350,8 +361,10 @@ def test_revoked_access_preserves_pending_ids_for_reconnect(sync_state, monkeypa
     store, provider, course, target = sync_state
     first, second = approved(store, course, "First"), approved(store, course, "Second")
     original_get = provider.get
+
     def denied(target, event_id):
         raise ProviderError("Access revoked; reconnect")
+
     monkeypatch.setattr(provider, "get", denied)
     assert [o.status for o in send(store, provider)] == ["retry", "retry"]
     ids = [store.mapping(item.id, target.key)["remote_id"] for item in (first, second)]

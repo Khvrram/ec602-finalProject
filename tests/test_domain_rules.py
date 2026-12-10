@@ -10,7 +10,19 @@ import pytest
 
 from plain import Pick, run_plain
 from syllabus_app.application import add_manual, confirm_item, import_text, save_correction, weekly_view
-from syllabus_app.domain import Course, DatedSession, Evidence, Source, WorkItem, canonical_zone, confirm, day_start, event_payload, new_id, revise
+from syllabus_app.domain import (
+    Course,
+    DatedSession,
+    Evidence,
+    Source,
+    WorkItem,
+    canonical_zone,
+    confirm,
+    day_start,
+    event_payload,
+    new_id,
+    revise,
+)
 from syllabus_app.ics import build_calendar, export_calendar
 from syllabus_app.store import Store
 from syllabus_app.terminal import Terminal
@@ -42,9 +54,13 @@ def test_class_meetings_default_to_fifteen_minutes_regardless_of_the_course_defa
 
 def test_class_reminder_can_be_explicitly_changed_or_turned_off(workspace):
     store, course = workspace
-    item = add_manual(store, course, "Lecture", "2026-09-03", "16:00", "17:00", "meeting", reviewed=True, reminder_minutes=45)
+    item = add_manual(
+        store, course, "Lecture", "2026-09-03", "16:00", "17:00", "meeting", reviewed=True, reminder_minutes=45
+    )
     assert minutes(event_payload(item, course)) == [45]
-    off = add_manual(store, course, "Lecture 2", "2026-09-04", "16:00", "17:00", "meeting", reviewed=True, reminder_minutes=-1)
+    off = add_manual(
+        store, course, "Lecture 2", "2026-09-04", "16:00", "17:00", "meeting", reviewed=True, reminder_minutes=-1
+    )
     assert minutes(event_payload(off, course)) == []
 
 
@@ -56,10 +72,17 @@ def test_terminal_shows_the_real_class_default_reminder(workspace):
     assert "15 minutes before (course default)" in "\n".join(output)
 
 
-@pytest.mark.parametrize("zone_name,day", [
-    ("America/Santiago", "2026-09-06"), ("Asia/Beirut", "2027-03-28"), ("Africa/Cairo", "2026-04-24"),
-    ("America/Asuncion", "2026-10-04"), ("Atlantic/Azores", "2026-03-29"), ("Atlantic/Azores", "2026-10-25"),
-])
+@pytest.mark.parametrize(
+    "zone_name,day",
+    [
+        ("America/Santiago", "2026-09-06"),
+        ("Asia/Beirut", "2027-03-28"),
+        ("Africa/Cairo", "2026-04-24"),
+        ("America/Asuncion", "2026-10-04"),
+        ("Atlantic/Azores", "2026-03-29"),
+        ("Atlantic/Azores", "2026-10-25"),
+    ],
+)
 def test_all_day_work_confirms_appears_in_its_week_and_exports_in_midnight_gap_zones(workspace, zone_name, day):
     store, course = workspace
     local = replace(course, timezone=zone_name)
@@ -89,15 +112,24 @@ def test_confirm_rejects_an_all_day_reminder_the_selected_calendar_cannot_repres
     assert confirm(draft, course).review_status == "confirmed"
     with pytest.raises(ValueError, match="0–40320"):
         confirm(draft, course, "Pacific/Auckland")
-    store.set_setting("target", {"service": "simulation", "account": "a", "calendar_id": "a.b", "name": "n",
-                                 "writable": True, "timezone": "Pacific/Auckland"})
+    store.set_setting(
+        "target",
+        {
+            "service": "simulation",
+            "account": "a",
+            "calendar_id": "a.b",
+            "name": "n",
+            "writable": True,
+            "timezone": "Pacific/Auckland",
+        },
+    )
     with pytest.raises(ValueError, match="0–40320"):
         confirm_item(store, draft, course)
     with pytest.raises(ValueError, match="0–40320"):
         add_manual(store, course, "Midnight 2", "2026-12-11", reminder_minutes=0, reviewed=True)
 
 
-HOSTILE = "\x1b[2J\x1b]0;pwned\x07 ‮evil‬ <a href=\"https://evil.example/login\">Click to re-authorize</a> & more"
+HOSTILE = '\x1b[2J\x1b]0;pwned\x07 ‮evil‬ <a href="https://evil.example/login">Click to re-authorize</a> & more'
 
 
 def test_text_is_stored_normalised_without_controls_bidi_or_escape_residue():
@@ -137,8 +169,24 @@ def test_lone_surrogate_text_imports_after_scrubbing(workspace):
     assert any(c.day == "2026-10-05" for c in store.candidates(course.id))
 
 
-@pytest.mark.parametrize("name", ["Europe/london", "est", "utc", "US/Eastern", "EST5EDT", "Etc/GMT+5", "EST", "GMT", "Zulu",
-                                  "america/new_york", "New_York", "", "../etc/passwd"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Europe/london",
+        "est",
+        "utc",
+        "US/Eastern",
+        "EST5EDT",
+        "Etc/GMT+5",
+        "EST",
+        "GMT",
+        "Zulu",
+        "america/new_york",
+        "New_York",
+        "",
+        "../etc/passwd",
+    ],
+)
 def test_only_canonical_area_city_zone_names_are_accepted(name):
     with pytest.raises(ValueError, match="Area/City"):
         canonical_zone(name)
@@ -146,7 +194,9 @@ def test_only_canonical_area_city_zone_names_are_accepted(name):
         Course.create("X", "Fall", 2026, name)
 
 
-@pytest.mark.parametrize("name", ["America/New_York", "Europe/London", "UTC", "Asia/Kolkata", "America/Argentina/Buenos_Aires"])
+@pytest.mark.parametrize(
+    "name", ["America/New_York", "Europe/London", "UTC", "Asia/Kolkata", "America/Argentina/Buenos_Aires"]
+)
 def test_canonical_zone_names_still_work(name):
     assert canonical_zone(name).key == name
     assert Course.create("X", "Fall", 2026, name).timezone == name
@@ -169,7 +219,9 @@ def test_a_stored_course_with_a_legacy_zone_is_not_trusted_on_load(workspace):
 def test_create_course_prompt_reprompts_a_legacy_zone_and_enter_keeps_the_default(tmp_path):
     with closing(Store(tmp_path / "work.sqlite3")) as store:
         # Courses > Create; name, term (Enter), year, bad zone, then Enter for the default zone; save.
-        transcript = run_plain(store, [Pick("Courses"), Pick("Create course"), "PHYS 101", "", "2026", "est", "", "yes", Pick("Quit")])
+        transcript = run_plain(
+            store, [Pick("Courses"), Pick("Create course"), "PHYS 101", "", "2026", "est", "", "yes", Pick("Quit")]
+        )
         assert "Area/City" in transcript
         assert [c.timezone for c in store.courses()] == ["America/New_York"]
 
@@ -211,8 +263,16 @@ def test_description_lines_have_no_source_ids_placeholders_or_trailing_space(wor
 
 def test_weekly_view_keeps_an_item_whose_time_cannot_be_built_and_reports_it(workspace):
     store, course = workspace
-    gap = WorkItem(new_id(), course.id, "Spring forward", day="2026-03-08", start="02:30", all_day=False,
-                   date_status="resolved", review_status="confirmed")
+    gap = WorkItem(
+        new_id(),
+        course.id,
+        "Spring forward",
+        day="2026-03-08",
+        start="02:30",
+        all_day=False,
+        date_status="resolved",
+        review_status="confirmed",
+    )
     store.save_item(gap)
     view = weekly_view(store, datetime(2026, 3, 9, tzinfo=UTC), "America/New_York", date(2026, 3, 8))
     assert gap.id in {i.id for i in view.week} and not view.needs_dates

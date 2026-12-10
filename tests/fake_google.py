@@ -29,6 +29,7 @@ class Fault:
     `applied` means the write took effect before the reply was lost or
     errored (the dangerous case); `timeout` raises a request timeout instead of a response.
     """
+
     method: str
     nth: int | None = None
     status: int = 500
@@ -100,8 +101,13 @@ class CalendarServer:
     def _fail(fault: Fault) -> Response:
         if fault.timeout:
             raise Timeout("lost reply")
-        body = {"error": {"code": fault.status, "message": "SECRET-MESSAGE-CANARY",
-                          "errors": [{"reason": fault.reason}] if fault.reason else []}}
+        body = {
+            "error": {
+                "code": fault.status,
+                "message": "SECRET-MESSAGE-CANARY",
+                "errors": [{"reason": fault.reason}] if fault.reason else [],
+            }
+        }
         return Response(fault.status, body, fault.headers)
 
     def handle(self, method, path, params, body, etag) -> Response:
@@ -109,9 +115,35 @@ class CalendarServer:
             if self.calendar_list is not None:
                 return Response(200, {"items": deepcopy(self.calendar_list)})
             if not params.get("pageToken"):
-                return Response(200, {"items": [{"id": "shared@example.invalid", "summary": "Shared", "accessRole": "writer", "timeZone": "America/Los_Angeles"}], "nextPageToken": "next"})
-            return Response(200, {"items": [{"id": self.account, "primary": True, "summary": "Primary", "accessRole": "owner", "timeZone": "America/New_York"},
-                                            {"id": "readonly", "summary": "Read only", "accessRole": "reader", "timeZone": "UTC"}]})
+                return Response(
+                    200,
+                    {
+                        "items": [
+                            {
+                                "id": "shared@example.invalid",
+                                "summary": "Shared",
+                                "accessRole": "writer",
+                                "timeZone": "America/Los_Angeles",
+                            }
+                        ],
+                        "nextPageToken": "next",
+                    },
+                )
+            return Response(
+                200,
+                {
+                    "items": [
+                        {
+                            "id": self.account,
+                            "primary": True,
+                            "summary": "Primary",
+                            "accessRole": "owner",
+                            "timeZone": "America/New_York",
+                        },
+                        {"id": "readonly", "summary": "Read only", "accessRole": "reader", "timeZone": "UTC"},
+                    ]
+                },
+            )
         if method == "GET" and path.endswith("/events"):
             assert params["privateExtendedProperty"] == "app=syllabus-calendar"
             assert params["singleEvents"] == "false" and params["showDeleted"] == "false"
@@ -130,7 +162,9 @@ class CalendarServer:
             result = deepcopy(body)
         else:
             if not old:
-                return Response(410 if event_id in self.deleted else 404, {"error": {"errors": [{"reason": "deleted"}]}})
+                return Response(
+                    410 if event_id in self.deleted else 404, {"error": {"errors": [{"reason": "deleted"}]}}
+                )
             if etag != old["etag"]:
                 return Response(412, {"error": {"errors": [{"reason": "conditionNotMet"}]}})
             if method == "DELETE":
@@ -147,14 +181,21 @@ class CalendarServer:
             part = {k: v for k, v in result[name].items() if v is not None}
             assert not ("date" in part and "dateTime" in part), "PATCH must clear the previous date shape"
             if "dateTime" in part:
-                part["dateTime"] = datetime.fromisoformat(part["dateTime"]).astimezone(UTC).isoformat().replace("+00:00", "Z")
+                part["dateTime"] = (
+                    datetime.fromisoformat(part["dateTime"]).astimezone(UTC).isoformat().replace("+00:00", "Z")
+                )
             result[name] = part
         if not result["reminders"].get("overrides"):
             result["reminders"].pop("overrides", None)
         if self.normalize:
             self.normalize(result)
         self.counter += 1
-        result.update(id=event_id, etag=str(self.counter), htmlLink=f"https://calendar.google.com/calendar/event?eid={event_id}", updated="2026-12-08T12:00:00Z")
+        result.update(
+            id=event_id,
+            etag=str(self.counter),
+            htmlLink=f"https://calendar.google.com/calendar/event?eid={event_id}",
+            updated="2026-12-08T12:00:00Z",
+        )
         self.events[event_id] = result
         return Response(200, deepcopy(result))
 

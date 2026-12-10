@@ -7,13 +7,16 @@ import pytest
 from syllabus_app.inputs import clean_title, parse_clock, parse_day, parse_reminder, parse_tags, parse_timezone
 
 
-@pytest.mark.parametrize("text,message", [
-    ("2026-02-30", "Date 2026-02-30 does not exist; check the month and day (for example 2026-12-18)."),
-    ("tomorrow", "Date must look like 2026-12-18 (year-month-day); you entered 'tomorrow'."),
-    ("2026-13-45", "Date 2026-13-45 does not exist; check the month and day (for example 2026-12-18)."),
-    ("10000-01-01", "Date must look like 2026-12-18 (year-month-day); you entered '10000-01-01'."),
-    ("9999-01-01", "Date must be in a year no later than 9998 (for example 2026-12-18)."),
-])
+@pytest.mark.parametrize(
+    "text,message",
+    [
+        ("2026-02-30", "Date 2026-02-30 does not exist; check the month and day (for example 2026-12-18)."),
+        ("tomorrow", "Date must look like 2026-12-18 (year-month-day); you entered 'tomorrow'."),
+        ("2026-13-45", "Date 2026-13-45 does not exist; check the month and day (for example 2026-12-18)."),
+        ("10000-01-01", "Date must look like 2026-12-18 (year-month-day); you entered '10000-01-01'."),
+        ("9999-01-01", "Date must be in a year no later than 9998 (for example 2026-12-18)."),
+    ],
+)
 def test_bad_dates_name_the_field_and_show_an_example(text, message):
     with pytest.raises(ValueError) as error:
         parse_day(text)

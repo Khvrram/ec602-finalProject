@@ -16,9 +16,17 @@ Kind = Literal["assignment", "exam", "other", "group", "meeting"]
 DateStatus = Literal["needs_date", "needs_review", "resolved"]
 ReviewStatus = Literal["draft", "confirmed", "removed"]
 COLORS = {
-    "1": "Lavender", "2": "Sage", "3": "Grape", "4": "Flamingo",
-    "5": "Banana", "6": "Tangerine", "7": "Peacock", "8": "Graphite",
-    "9": "Blueberry", "10": "Basil", "11": "Tomato",
+    "1": "Lavender",
+    "2": "Sage",
+    "3": "Grape",
+    "4": "Flamingo",
+    "5": "Banana",
+    "6": "Tangerine",
+    "7": "Peacock",
+    "8": "Graphite",
+    "9": "Blueberry",
+    "10": "Basil",
+    "11": "Tomato",
 }
 
 
@@ -78,7 +86,18 @@ def zone(name: str) -> ZoneInfo:
         raise ValueError("Use an IANA time zone, for example America/New_York") from error
 
 
-ZONE_AREAS = ("Africa", "America", "Antarctica", "Arctic", "Asia", "Atlantic", "Australia", "Europe", "Indian", "Pacific")
+ZONE_AREAS = (
+    "Africa",
+    "America",
+    "Antarctica",
+    "Arctic",
+    "Asia",
+    "Atlantic",
+    "Australia",
+    "Europe",
+    "Indian",
+    "Pacific",
+)
 ZONE_HINT = "Use an Area/City IANA time zone such as America/New_York or Europe/London (or UTC); not EST or US/Eastern"
 
 
@@ -88,7 +107,10 @@ def canonical_zone(name: str) -> ZoneInfo:
         return zone(name)
     if name.partition("/")[0] in ZONE_AREAS and name in available_timezones():
         return zone(name)
-    match = next((z for z in available_timezones() if z.casefold() == name.casefold() and z.partition("/")[0] in ZONE_AREAS), None)
+    match = next(
+        (z for z in available_timezones() if z.casefold() == name.casefold() and z.partition("/")[0] in ZONE_AREAS),
+        None,
+    )
     raise ValueError(ZONE_HINT + (f". Did you mean {match}?" if match else ""))
 
 
@@ -259,10 +281,23 @@ class MeetingProposal:
 
     @classmethod
     def from_data(cls, data: dict[str, Any]) -> MeetingProposal:
-        return cls(data["source_id"], data["course_id"],
-                   tuple(MeetingPattern(p["label"], tuple(p["weekdays"]), p["start"], p["end"], Evidence.from_data(p["evidence"])) for p in data["patterns"]),
-                   tuple(DatedSession(s["day"], s["title"], s["start"], s["end"], Evidence.from_data(s["evidence"])) for s in data["sessions"]),
-                   tuple(data["excluded"]), data["dated"], tuple(data["warnings"]))
+        return cls(
+            data["source_id"],
+            data["course_id"],
+            tuple(
+                MeetingPattern(
+                    p["label"], tuple(p["weekdays"]), p["start"], p["end"], Evidence.from_data(p["evidence"])
+                )
+                for p in data["patterns"]
+            ),
+            tuple(
+                DatedSession(s["day"], s["title"], s["start"], s["end"], Evidence.from_data(s["evidence"]))
+                for s in data["sessions"]
+            ),
+            tuple(data["excluded"]),
+            data["dated"],
+            tuple(data["warnings"]),
+        )
 
 
 @dataclass(frozen=True)
@@ -395,7 +430,9 @@ def reminders(item: WorkItem, course: Course, calendar_timezone: str | None = No
         calendar_midnight = day_start(item_day, calendar_timezone).astimezone(UTC)
         minutes += int((calendar_midnight - course_midnight).total_seconds() / 60)
         if not 0 <= minutes <= MAX_REMINDER_MINUTES:
-            raise ValueError(f"This all-day reminder falls outside Google's 0–{MAX_REMINDER_MINUTES} minute range in the selected calendar's time zone. Adjust the reminder or choose a matching calendar time zone.")
+            raise ValueError(
+                f"This all-day reminder falls outside Google's 0–{MAX_REMINDER_MINUTES} minute range in the selected calendar's time zone. Adjust the reminder or choose a matching calendar time zone."
+            )
     return [{"method": "popup", "minutes": minutes}]
 
 
@@ -408,8 +445,10 @@ def description_evidence(item: WorkItem) -> list[Evidence]:
     if not entries:
         return []
     chosen = [entries[0]]
-    for found in (next((e for e in reversed(entries[1:]) if not e.context.startswith(USER_SUPPLIED)), None),
-                  next((e for e in reversed(entries[1:]) if e.context.startswith(USER_SUPPLIED)), None)):
+    for found in (
+        next((e for e in reversed(entries[1:]) if not e.context.startswith(USER_SUPPLIED)), None),
+        next((e for e in reversed(entries[1:]) if e.context.startswith(USER_SUPPLIED)), None),
+    ):
         if found is not None and found not in chosen:
             chosen.append(found)
     return chosen
@@ -423,8 +462,9 @@ def evidence_line(evidence: Evidence, names: Mapping[str, str]) -> str:
     return f"{where} p.{evidence.page}: {context}" if evidence.page else f"{where}: {context}"
 
 
-def event_payload(item: WorkItem, course: Course, calendar_timezone: str | None = None,
-                  source_names: Mapping[str, str] | None = None) -> dict[str, Any]:
+def event_payload(
+    item: WorkItem, course: Course, calendar_timezone: str | None = None, source_names: Mapping[str, str] | None = None
+) -> dict[str, Any]:
     """Reviewed event representation; all-day alarms account for the target zone."""
     if not eligible(item) or item.course_id != course.id:
         raise ValueError("Only confirmed, resolved work can be sent")
@@ -441,9 +481,11 @@ def event_payload(item: WorkItem, course: Course, calendar_timezone: str | None 
         end = {"date": (date.fromisoformat(day) + timedelta(days=1)).isoformat()}
     else:
         instant = local_instant(day, required(item.start, "start time"), course.timezone)
-        finish = local_instant(day, item.end, course.timezone) if item.end else (
-            instant.astimezone(UTC) + timedelta(minutes=course.point_minutes)
-        ).astimezone(zone(course.timezone))
+        finish = (
+            local_instant(day, item.end, course.timezone)
+            if item.end
+            else (instant.astimezone(UTC) + timedelta(minutes=course.point_minutes)).astimezone(zone(course.timezone))
+        )
         start = {"dateTime": instant.isoformat(), "timeZone": course.timezone}
         end = {"dateTime": finish.isoformat(), "timeZone": course.timezone}
         if not item.end:
@@ -452,7 +494,9 @@ def event_payload(item: WorkItem, course: Course, calendar_timezone: str | None 
         "summary": labels + item.title,
         # Google renders descriptions as HTML; imported text must display, never act as markup.
         "description": html.escape("\n".join(description), quote=False),
-        "start": start, "end": end, "colorId": course.color,
+        "start": start,
+        "end": end,
+        "colorId": course.color,
         "reminders": {"useDefault": False, "overrides": reminders(item, course, calendar_timezone)},
         "extendedProperties": {"private": {"app": "syllabus-calendar", "item": item.id}},
     }

@@ -39,13 +39,31 @@ packages = ["syllabus_app"]
 syllabus-calendar = "syllabus_app.terminal:main"
 
 [dependency-groups]
-dev = ["pytest", "pytest-timeout", "ruff", "ty"]
+dev = [
+    "pytest",
+    "pytest-cov>=7.1.0",
+    "pytest-timeout",
+    "ruff",
+    "ty",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "--strict-markers"
-timeout = 300
+# Per-test limit: a hung test fails with a stack dump instead of stalling the whole run.
+# The slowest test takes well under 30 s even on a loaded machine.
+timeout = 120
+
+[tool.coverage.run]
+source = ["syllabus_app", "setup_app"]
+branch = true
+
+[tool.coverage.report]
+# Measured 91 % (line + branch) on Windows; the floor leaves room for platform differences
+# (macOS skips Windows-only code, Windows skips macOS-only code) but fails a real drop.
+fail_under = 87
+skip_covered = true
 
 [tool.ty.src]
 include = ["**/*.py"]
@@ -53,11 +71,11 @@ exclude = ["output/**", "tmp/**", "local-inputs/**", "build/**", "dist/**"]
 
 [tool.ruff]
 extend-exclude = ["output", "tmp", "local-inputs"]
+line-length = 120  # the formatter wraps at this width; E501 is not enabled
 
 [tool.ruff.lint]
 # A baseline the code already meets. It catches real defects (unused or missing
-# names, syntax problems, bug-prone patterns) without a mass reformat. Widen it
-# and adopt `ruff format` once concurrent pull requests have merged.
+# names, syntax problems, bug-prone patterns). Widen it gradually. `ruff format` is enforced.
 select = ["E4", "E7", "E9", "F", "B"]
 ignore = ["B905"]  # zip(strict=...) is a style choice here.
 

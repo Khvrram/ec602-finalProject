@@ -76,6 +76,7 @@ def slow_reader(pages: int, interrupt_at: int | None = None, cancel_at: int | No
             if number == cancel_at:
                 raise ReadCancelled
         return [Page("Quiz 1 due October 5, 2026", True)]
+
     return read
 
 
@@ -95,8 +96,9 @@ def test_plain_import_prints_a_line_per_scanned_page(local, tmp_path, monkeypatc
     assert len(store.candidates(store.courses()[0].id)) == 1
 
 
-@pytest.mark.parametrize("reader", [slow_reader(5, interrupt_at=3), slow_reader(5, cancel_at=3)],
-                         ids=["ctrl-c", "cancelled"])
+@pytest.mark.parametrize(
+    "reader", [slow_reader(5, interrupt_at=3), slow_reader(5, cancel_at=3)], ids=["ctrl-c", "cancelled"]
+)
 def test_plain_cancel_saves_nothing_and_returns_to_the_menu(local, tmp_path, monkeypatch, reader):
     store, course = local
     out = import_plain(store, tmp_path, monkeypatch, reader)
@@ -119,6 +121,7 @@ def test_interface_shows_progress_and_esc_cancels_between_pages(tmp_path, monkey
                 reached.set()
                 assert gate.wait(10), "the test never released the reader"
         return [Page("Quiz 1 due October 5, 2026", True)]
+
     monkeypatch.setattr("syllabus_app.application.read_file", reader)
 
     async def journey(app, pilot):
@@ -136,6 +139,7 @@ def test_interface_shows_progress_and_esc_cancels_between_pages(tmp_path, monkey
         await wait_prompt(app, pilot, home=True)
         assert said(app, "Import cancelled; nothing was saved from this file")
         assert not said(app, "Reading page 3 of 3")
+
     drive(tmp_path, journey)
     with open_store(tmp_path) as store:
         assert not store.candidates(store.courses()[0].id)

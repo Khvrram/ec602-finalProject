@@ -50,12 +50,16 @@ def read_file(path: Path, progress: ReadProgress | None = None) -> list[Page]:
     except (ValueError, ReadCancelled):
         raise
     except OSError as error:
-        raise ValueError(f"Could not open {path.name}: {error.strerror or error}. Check the file and its permissions.") from error
+        raise ValueError(
+            f"Could not open {path.name}: {error.strerror or error}. Check the file and its permissions."
+        ) from error
     except MemoryError as error:
         raise ValueError(f"{path.name} is too large to read here. Split it or paste the relevant text.") from error
     except Exception as error:
-        raise ValueError(f"Could not read {path.name} ({type(error).__name__}). "
-                         "Export a fresh copy, use another file, or paste/add work manually.") from error
+        raise ValueError(
+            f"Could not read {path.name} ({type(error).__name__}). "
+            "Export a fresh copy, use another file, or paste/add work manually."
+        ) from error
 
 
 def decode_text(data: bytes, name: str) -> str:
@@ -95,16 +99,20 @@ def decode_or_explain(data: bytes, encoding: str, name: str) -> str:
     try:
         text = data.decode(encoding)
     except UnicodeDecodeError as error:
-        raise ValueError(f"{name} is not UTF-8 text (byte {error.start}). Re-save it as UTF-8, for example "
-                         "Save As > Encoding > UTF-8 in your editor, then import it again.") from error
+        raise ValueError(
+            f"{name} is not UTF-8 text (byte {error.start}). Re-save it as UTF-8, for example "
+            "Save As > Encoding > UTF-8 in your editor, then import it again."
+        ) from error
     return text.replace("\x00", "")  # A stray NUL would split a word; drop it.
 
 
 def read_text_file(path: Path) -> list[Page]:
     size = path.stat().st_size
     if size > MAX_TEXT_BYTES:
-        raise ValueError(f"{path.name} is {size / 1_048_576:.0f} MB; text files are limited to "
-                         f"{MAX_TEXT_BYTES // 1_048_576} MB. Split it or paste the relevant part.")
+        raise ValueError(
+            f"{path.name} is {size / 1_048_576:.0f} MB; text files are limited to "
+            f"{MAX_TEXT_BYTES // 1_048_576} MB. Split it or paste the relevant part."
+        )
     text = decode_text(path.read_bytes(), path.name)
     if not text.strip():
         raise ValueError(f"No readable text was found: {path.name} is empty.")
@@ -127,11 +135,15 @@ def open_pdf(path: Path) -> PdfReader:
         try:
             unlocked = unlock(reader)
         except DependencyError as error:
-            raise ValueError(f"{path.name} uses encryption this install cannot open. Export an unlocked copy "
-                             "(print to PDF) and import that.") from error
+            raise ValueError(
+                f"{path.name} uses encryption this install cannot open. Export an unlocked copy "
+                "(print to PDF) and import that."
+            ) from error
         if not unlocked:
-            raise ValueError(f"{path.name} is password-protected. Remove the password or export an unlocked "
-                             "copy (print to PDF), then import it again.")
+            raise ValueError(
+                f"{path.name} is password-protected. Remove the password or export an unlocked "
+                "copy (print to PDF), then import it again."
+            )
     return reader
 
 
@@ -145,8 +157,10 @@ def unlock(reader: PdfReader) -> bool:
 
 
 def damaged(path: Path, error: BaseException) -> ValueError:
-    return ValueError(f"{path.name} is damaged or truncated ({type(error).__name__}). "
-                      "Download or export the PDF again, or use a text copy.")
+    return ValueError(
+        f"{path.name} is damaged or truncated ({type(error).__name__}). "
+        "Download or export the PDF again, or use a text copy."
+    )
 
 
 def read_pdf(path: Path, progress: ReadProgress | None = None) -> list[Page]:
@@ -175,8 +189,10 @@ def read_pdf(path: Path, progress: ReadProgress | None = None) -> list[Page]:
     try:
         targets = [n for n in candidates if not (layers[n] or "").strip() or looks_scanned(renderer, n)]
         if len(targets) > MAX_OCR_PAGES:
-            raise ValueError(f"{path.name} needs OCR on {len(targets)} pages; the limit is {MAX_OCR_PAGES}. "
-                             "Import a text copy or split the file.")
+            raise ValueError(
+                f"{path.name} needs OCR on {len(targets)} pages; the limit is {MAX_OCR_PAGES}. "
+                "Import a text copy or split the file."
+            )
         scanner = OcrScanner() if targets else None  # created only when a page needs OCR
         for n in targets:
             if progress:
@@ -211,8 +227,10 @@ def ocr_page(renderer: pdfium.PdfDocument, number: int, layer: str | None, scann
     try:
         read = scanner.read(page, number + 1)
     except Exception as error:
-        return Page(layer, notes=(*notes, f"{label}: OCR failed and the page was skipped "
-                                  f"({type(error).__name__}: {str(error)[:80]})"))
+        return Page(
+            layer,
+            notes=(*notes, f"{label}: OCR failed and the page was skipped ({type(error).__name__}: {str(error)[:80]})"),
+        )
     finally:
         page.close()
     return Page(merge_text(layer, read.text), True, (*notes, *read.notes), read.uncertain)
@@ -224,8 +242,10 @@ def finish(path: Path, pages: list[Page]) -> list[Page]:
     problems = [note for page in pages for note in page.notes]
     detail = " " + "; ".join(problems[:3]) + "." if problems else ""
     if any(page.ocr for page in pages):
-        raise ValueError("No readable text was found after OCR. If the scan is sideways or very faint, "
-                         "try rotating the file or using a clearer copy, or add work manually." + detail)
+        raise ValueError(
+            "No readable text was found after OCR. If the scan is sideways or very faint, "
+            "try rotating the file or using a clearer copy, or add work manually." + detail
+        )
     raise ValueError(f"No readable text was found in {path.name}. It may be blank or an unsupported scan." + detail)
 
 
@@ -255,8 +275,10 @@ def open_renderer(path: Path) -> pdfium.PdfDocument:
     try:
         return pdfium.PdfDocument(str(path))
     except Exception as error:
-        raise ValueError(f"{path.name} could not be rendered for OCR ({type(error).__name__}). "
-                         "Export the PDF again or use a text copy.") from error
+        raise ValueError(
+            f"{path.name} could not be rendered for OCR ({type(error).__name__}). "
+            "Export the PDF again or use a text copy."
+        ) from error
 
 
 def image_coverage(page: pdfium.PdfPage) -> float:
@@ -289,14 +311,19 @@ def make_engine() -> Any:
     """Create the local OCR engine on first use; importing it costs about a second."""
     try:
         from rapidocr import RapidOCR
-        return RapidOCR(params={
-            "Global.log_level": "error",
-            "EngineConfig.onnxruntime.intra_op_num_threads": 2,
-            "EngineConfig.onnxruntime.inter_op_num_threads": 2,
-        })
+
+        return RapidOCR(
+            params={
+                "Global.log_level": "error",
+                "EngineConfig.onnxruntime.intra_op_num_threads": 2,
+                "EngineConfig.onnxruntime.inter_op_num_threads": 2,
+            }
+        )
     except Exception as error:
-        raise ValueError(f"Local OCR is not available ({type(error).__name__}). Use a PDF with a text "
-                         "layer, paste the text, or add work manually.") from error
+        raise ValueError(
+            f"Local OCR is not available ({type(error).__name__}). Use a PDF with a text "
+            "layer, paste the text, or add work manually."
+        ) from error
 
 
 class OcrScanner:
@@ -339,28 +366,38 @@ def read_ocr_page(page: pdfium.PdfPage, engine: Any, number: int = 1) -> OcrRead
     finally:
         first.close()
     if best.weak:
-        notes.append(f"Page {number}: OCR found little readable text; if this is a scan, "
-                     "try rotating the file or using a clearer copy")
+        notes.append(
+            f"Page {number}: OCR found little readable text; if this is a scan, "
+            "try rotating the file or using a clearer copy"
+        )
     elif best.low_yield():
-        notes.append(f"Page {number}: OCR may have missed text (found {len(best.rows)} of about "
-                     f"{best.ink_rows} lines); compare with the source")
+        notes.append(
+            f"Page {number}: OCR may have missed text (found {len(best.rows)} of about "
+            f"{best.ink_rows} lines); compare with the source"
+        )
     if best.garbled:
-        notes.append(f"Page {number}: OCR text looks garbled ({best.low} of {best.boxes} text boxes "
-                     "uncertain); check every date against the source")
+        notes.append(
+            f"Page {number}: OCR text looks garbled ({best.low} of {best.boxes} text boxes "
+            "uncertain); check every date against the source"
+        )
     elif best.uncertain:
-        notes.append(f"Page {number}: {len(best.uncertain)} low-confidence OCR line(s); "
-                     "dates on them are left for you to correct")
+        notes.append(
+            f"Page {number}: {len(best.uncertain)} low-confidence OCR line(s); "
+            "dates on them are left for you to correct"
+        )
     return OcrRead(best.text, notes, best.uncertain)
 
 
 def sharpen(image: Any) -> Any:
     from PIL import ImageFilter
+
     return image.filter(ImageFilter.UnsharpMask(radius=4, percent=300, threshold=0))
 
 
 def text_bands(image: Any) -> int:
     """Count bands of ink tall enough to be text (rules and borders are thinner), even if faint."""
     import numpy as np
+
     gray = np.asarray(image.convert("L")).astype(np.int16)
     inked = (gray < np.median(gray) - 12).sum(axis=1) > max(2, gray.shape[1] * 0.002)
     bands, run = 0, 0
@@ -404,17 +441,23 @@ class Scan:
         rows = group_rows(blocks)
         self.rows = rows
         self.text = layout(rows)
-        self.uncertain = tuple(" ".join(block[4].split()) for block in blocks
-                               if block[5] < LOW_CONFIDENCE and block[4].strip())
+        self.uncertain = tuple(
+            " ".join(block[4].split()) for block in blocks if block[5] < LOW_CONFIDENCE and block[4].strip()
+        )
 
     def low_yield(self) -> bool:
         """Too little text, too uncertain, or far fewer text rows than the page has bands of ink."""
-        return (self.weak or self.garbled or self.low >= 0.3 * self.boxes
-                or (self.ink_rows >= 3 and len(self.rows) < 0.6 * self.ink_rows))
+        return (
+            self.weak
+            or self.garbled
+            or self.low >= 0.3 * self.boxes
+            or (self.ink_rows >= 3 and len(self.rows) < 0.6 * self.ink_rows)
+        )
 
 
 def scan_image(image: Any, engine: Any, classify: bool = True) -> Scan:
     import numpy as np
+
     result = engine(np.asarray(image), use_cls=classify)
     scan = scan_result(result)
     scan.ink_rows = text_bands(image)
@@ -429,7 +472,9 @@ def scan_result(result: Any) -> Scan:
     scores = getattr(result, "scores", None)
     scores = (1.0,) * len(texts) if scores is None else scores
     if boxes is None:
-        return Scan([(10.0 * i, 0.0, 10.0, 10.0, text, float(score)) for i, (text, score) in enumerate(zip(texts, scores))])
+        return Scan(
+            [(10.0 * i, 0.0, 10.0, 10.0, text, float(score)) for i, (text, score) in enumerate(zip(texts, scores))]
+        )
     blocks: list[Block] = []
     for box, text, score in zip(boxes, texts, scores):
         top, bottom = (float(f(point[1] for point in box)) for f in (min, max))

@@ -44,19 +44,24 @@ def install_fake_backend_module(monkeypatch: pytest.MonkeyPatch, module_name: st
     return backend_class
 
 
-@pytest.mark.parametrize("platform_name,module_name,class_name", [
-    ("win32", "keyring.backends.Windows", "WinVaultKeyring"),
-    ("darwin", "keyring.backends.macOS", "Keyring"),
-])
+@pytest.mark.parametrize(
+    "platform_name,module_name,class_name",
+    [
+        ("win32", "keyring.backends.Windows", "WinVaultKeyring"),
+        ("darwin", "keyring.backends.macOS", "Keyring"),
+    ],
+)
 def test_native_keyring_selects_the_platform_backend(
-        monkeypatch: pytest.MonkeyPatch, platform_name: str, module_name: str, class_name: str) -> None:
+    monkeypatch: pytest.MonkeyPatch, platform_name: str, module_name: str, class_name: str
+) -> None:
     expected = install_fake_backend_module(monkeypatch, module_name, class_name)
     monkeypatch.setattr(sys, "platform", platform_name)
     assert type(auth.native_keyring()) is expected
 
 
 def test_native_keyring_refuses_other_platforms_instead_of_using_a_plaintext_store(
-        monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(sys, "platform", "linux")
     with pytest.raises(auth.AuthError, match="Windows or macOS"):
         auth.native_keyring()
@@ -65,16 +70,27 @@ def test_native_keyring_refuses_other_platforms_instead_of_using_a_plaintext_sto
 @pytest.fixture
 def client_file(tmp_path: Path) -> Path:
     path = tmp_path / "desktop.json"
-    path.write_text(json.dumps({"installed": {
-        "client_id": "synthetic.apps.googleusercontent.com", "project_id": "test-project",
-        "client_secret": "synthetic-client-secret", "auth_uri": auth.AUTH_URI,
-        "token_uri": auth.TOKEN_URI, "redirect_uris": ["http://localhost"],
-    }}), encoding="utf-8")
+    path.write_text(
+        json.dumps(
+            {
+                "installed": {
+                    "client_id": "synthetic.apps.googleusercontent.com",
+                    "project_id": "test-project",
+                    "client_secret": "synthetic-client-secret",
+                    "auth_uri": auth.AUTH_URI,
+                    "token_uri": auth.TOKEN_URI,
+                    "redirect_uris": ["http://localhost"],
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
     return path
 
 
 def test_connection_without_an_injected_backend_uses_the_native_selection(
-        client_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    client_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """The default path (no test backend) must read and remove the token through native_keyring()."""
     selected = MemoryBackend()
     monkeypatch.setattr(auth, "native_keyring", lambda: cast(KeyringBackend, selected))
@@ -114,8 +130,10 @@ def test_round_trip_logic_with_a_fake_backend(client_file: Path, monkeypatch: py
     round_trip(MemoryBackend(), auth.load_client(client_file))
 
 
-@pytest.mark.skipif(os.environ.get("SYLLABUS_REAL_KEYRING") != "1",
-                    reason="Touches the real credential store; CI sets SYLLABUS_REAL_KEYRING=1.")
+@pytest.mark.skipif(
+    os.environ.get("SYLLABUS_REAL_KEYRING") != "1",
+    reason="Touches the real credential store; CI sets SYLLABUS_REAL_KEYRING=1.",
+)
 def test_real_native_credential_store_round_trip(client_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     service = "SyllabusCalendar.CiRoundTrip." + uuid.uuid4().hex
     monkeypatch.setattr(auth, "SERVICE", service)

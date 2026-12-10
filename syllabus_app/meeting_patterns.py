@@ -7,15 +7,45 @@ import re
 
 DAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 ALIASES = {
-    "m": 0, "mo": 0, "mon": 0, "monday": 0,
-    "t": 1, "tu": 1, "tue": 1, "tues": 1, "tuesday": 1,
-    "w": 2, "we": 2, "wed": 2, "weds": 2, "wednesday": 2,
-    "r": 3, "th": 3, "thu": 3, "thur": 3, "thurs": 3, "thursday": 3,
-    "f": 4, "fr": 4, "fri": 4, "friday": 4,
-    "sa": 5, "sat": 5, "saturday": 5, "su": 6, "sun": 6, "sunday": 6,
+    "m": 0,
+    "mo": 0,
+    "mon": 0,
+    "monday": 0,
+    "t": 1,
+    "tu": 1,
+    "tue": 1,
+    "tues": 1,
+    "tuesday": 1,
+    "w": 2,
+    "we": 2,
+    "wed": 2,
+    "weds": 2,
+    "wednesday": 2,
+    "r": 3,
+    "th": 3,
+    "thu": 3,
+    "thur": 3,
+    "thurs": 3,
+    "thursday": 3,
+    "f": 4,
+    "fr": 4,
+    "fri": 4,
+    "friday": 4,
+    "sa": 5,
+    "sat": 5,
+    "saturday": 5,
+    "su": 6,
+    "sun": 6,
+    "sunday": 6,
 }
-GROUPS = {"weekday": (0, 1, 2, 3, 4), "weekdays": (0, 1, 2, 3, 4), "daily": tuple(range(7)),
-          "everyday": tuple(range(7)), "weekend": (5, 6), "weekends": (5, 6)}
+GROUPS = {
+    "weekday": (0, 1, 2, 3, 4),
+    "weekdays": (0, 1, 2, 3, 4),
+    "daily": tuple(range(7)),
+    "everyday": tuple(range(7)),
+    "weekend": (5, 6),
+    "weekends": (5, 6),
+}
 CODE_PART = re.compile(r"tu|th|sa|su|[mtwrf]")
 RANGE_WORDS = re.compile(r"\s+(?:to|through|thru)\s+", re.I)
 
@@ -29,26 +59,61 @@ DAY_LIST = re.compile(rf"(?<![\w-]){DAY_GROUP}(?:(?:\s*(?:,|/|&|\+|\band\b)\s*|\
 AMPM = r"(?:[ap]\.?\s?m\.?|noon)"
 TIME_RANGE = re.compile(
     rf"(?<![\w:./-])(?P<h1>\d{{1,2}})(?::(?P<m1>\d{{2}}))?\s*(?P<s1>{AMPM})?\s*(?:-|–|—|\bto\b|\buntil\b)\s*"
-    rf"(?P<h2>\d{{1,2}})(?::(?P<m2>\d{{2}}))?\s*(?P<s2>{AMPM})?(?![\w:/-])", re.I)
+    rf"(?P<h2>\d{{1,2}})(?::(?P<m2>\d{{2}}))?\s*(?P<s2>{AMPM})?(?![\w:/-])",
+    re.I,
+)
 TIME_SINGLE = re.compile(
-    rf"(?<![\w:./-])(?P<h1>\d{{1,2}})(?::(?P<m1>\d{{2}})\s*(?P<s1>{AMPM})?|\s*(?P<s1b>{AMPM}))(?![\w:/-])", re.I)
+    rf"(?<![\w:./-])(?P<h1>\d{{1,2}})(?::(?P<m1>\d{{2}})\s*(?P<s1>{AMPM})?|\s*(?P<s1b>{AMPM}))(?![\w:/-])", re.I
+)
 
-OFFICE = re.compile(r"\b(?:(?:office|student|TA|tutoring|help|consultation)\s*(?:hours?|sessions?)|appointments?)\b", re.I)
-WORKY = re.compile(r"\b(?:report|homework|hw|quiz|exam|assignment|project|due|submit|reading|response|problem|midterm|final)\b", re.I)
+OFFICE = re.compile(
+    r"\b(?:(?:office|student|TA|tutoring|help|consultation)\s*(?:hours?|sessions?)|appointments?)\b", re.I
+)
+WORKY = re.compile(
+    r"\b(?:report|homework|hw|quiz|exam|assignment|project|due|submit|reading|response|problem|midterm|final)\b", re.I
+)
 NEGATIVE = re.compile(r"\b(?:no|not|cancel\w*|without)\b", re.I)
-KINDS = {"lecture": "Lecture", "lec": "Lecture", "lab": "Lab", "laboratory": "Lab", "recitation": "Recitation",
-         "discussion": "Discussion", "disc": "Discussion", "seminar": "Seminar", "studio": "Studio",
-         "tutorial": "Tutorial", "workshop": "Workshop"}
-CUES = "|".join([*KINDS, "classes", "class", "course", "meetings?", "times?", "days?", "when", "sessions?",
-                 "sections?", "meets?", "schedule", "sched"])
+KINDS = {
+    "lecture": "Lecture",
+    "lec": "Lecture",
+    "lab": "Lab",
+    "laboratory": "Lab",
+    "recitation": "Recitation",
+    "discussion": "Discussion",
+    "disc": "Discussion",
+    "seminar": "Seminar",
+    "studio": "Studio",
+    "tutorial": "Tutorial",
+    "workshop": "Workshop",
+}
+CUES = "|".join(
+    [
+        *KINDS,
+        "classes",
+        "class",
+        "course",
+        "meetings?",
+        "times?",
+        "days?",
+        "when",
+        "sessions?",
+        "sections?",
+        "meets?",
+        "schedule",
+        "sched",
+    ]
+)
 CUE_WORD = re.compile(rf"\b(?:{CUES})s?\b", re.I)
 # "Lecture:", "Class Schedule -", "Section 01 meets", "The class meets", "Twenty-six meetings,"
 LEAD = re.compile(
     rf"^\s*(?:(?:the|our|this)\s+)?(?P<head>(?:[\w-]+\s+)?(?:{CUES})s?\b[\w /.#-]{{0,28}}?)\s*"
-    r"(?P<sep>:(?!\d)|,|\s-\s|\s–\s|\s—\s|\bmeets?\b|\bmeeting\b|\bis held\b|\bwill meet\b)\s*(?P<rest>.*)$", re.I)
+    r"(?P<sep>:(?!\d)|,|\s-\s|\s–\s|\s—\s|\bmeets?\b|\bmeeting\b|\bis held\b|\bwill meet\b)\s*(?P<rest>.*)$",
+    re.I,
+)
 BARE_LEAD = re.compile(
     rf"^\s*(?P<head>(?:{CUES})s?(?:\s+[A-Za-z]?\d+[A-Za-z]?)?(?:\s+(?:sessions?|meetings?|sections?))?)\s+(?P<rest>.*)$",
-    re.I)
+    re.I,
+)
 LABEL_ONLY = re.compile(rf"^\s*(?P<head>(?:{CUES})s?(?:\s+(?:times?|meetings?|schedule|sections?))?)\s*:?\s*$", re.I)
 TRAILING_KIND = re.compile(rf"\b(?P<kind>{'|'.join(KINDS)})s?\s*$", re.I)
 
@@ -237,8 +302,13 @@ def split_lead(line: str) -> tuple[str, str] | None:
         head, rest = match["head"], match.groupdict().get("rest") or ""
         if WORKY.search(head) or OFFICE.search(head) or NEGATIVE.search(head) or not CUE_WORD.search(head):
             continue
-        if pattern is BARE_LEAD and not (DAY_LIST.match(rest) or TIME_RANGE.match(rest) or TIME_SINGLE.match(rest)
-                                         or re.match(r"(?:every|on|from|at)\b", rest, re.I) or not rest.strip()):
+        if pattern is BARE_LEAD and not (
+            DAY_LIST.match(rest)
+            or TIME_RANGE.match(rest)
+            or TIME_SINGLE.match(rest)
+            or re.match(r"(?:every|on|from|at)\b", rest, re.I)
+            or not rest.strip()
+        ):
             continue
         return class_kind(head), rest
     return None

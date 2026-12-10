@@ -42,6 +42,7 @@ def test_dst_gap_is_named_and_enter_skips_only_that_date(tmp_path):
         await wait_prompt(app, pilot, "Save 2 class sessions?")
         await pilot.press("enter")
         await wait_prompt(app, pilot, home=True)
+
     drive(tmp_path, journey)
     with open_store(tmp_path) as store:
         assert [i.day for i in store.items()] == ["2027-03-07", "2027-03-21"]
@@ -64,9 +65,12 @@ def test_dated_rows_are_not_asked_for_weekdays_and_dropped_rows_are_counted(tmp_
         assert request.prompt.kind == "input"
         await pilot.press("enter")
         await wait_prompt(app, pilot, "Save 1 class session?")
-        assert said(app, "Not added: 1 dated row(s) fall outside 2026-09-01 to 2026-09-05 and 1 inside it were excluded")
+        assert said(
+            app, "Not added: 1 dated row(s) fall outside 2026-09-01 to 2026-09-05 and 1 inside it were excluded"
+        )
         await pilot.press("enter")
         await wait_prompt(app, pilot, home=True)
+
     drive(tmp_path, journey)
     with open_store(tmp_path) as store:
         assert [i.day for i in store.items()] == ["2026-09-01"]

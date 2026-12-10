@@ -85,8 +85,9 @@ def _candidates(text: str, year: int | None) -> tuple[list[tuple[int, int, int]]
     return [(value, month, day)], "", given is not None
 
 
-def parse_date(text: str, year: int | None, weekday: int | None = None,
-               window: tuple[int, int] | None = None) -> tuple[str | None, str]:
+def parse_date(
+    text: str, year: int | None, weekday: int | None = None, window: tuple[int, int] | None = None
+) -> tuple[str | None, str]:
     """Return an ISO date and an optional inference note, or None and why it needs review.
 
     A stated weekday breaks an ambiguous month/day order and is cross-checked otherwise.
@@ -112,14 +113,17 @@ def parse_date(text: str, year: int | None, weekday: int | None = None,
         matching = [d for d in options if d.weekday() == weekday]
         if len(matching) == 1:
             chosen = matching[0]
-            return chosen.isoformat(), (f"Month/day order read from the weekday {WEEKDAYS[weekday]}: "
-                                        f"{chosen:%B} {chosen.day}; confirm it")
+            return chosen.isoformat(), (
+                f"Month/day order read from the weekday {WEEKDAYS[weekday]}: {chosen:%B} {chosen.day}; confirm it"
+            )
     if len(options) > 1:
         return None, "Ambiguous month/day order"
     chosen = options[0]
     if weekday is not None and chosen.weekday() != weekday:
-        return chosen.isoformat(), (f"The weekday {WEEKDAYS[weekday]} does not match {chosen:%B} {chosen.day}, "
-                                    f"{chosen.year} (a {WEEKDAYS[chosen.weekday()]}); check the date")
+        return chosen.isoformat(), (
+            f"The weekday {WEEKDAYS[weekday]} does not match {chosen:%B} {chosen.day}, "
+            f"{chosen.year} (a {WEEKDAYS[chosen.weekday()]}); check the date"
+        )
     return chosen.isoformat(), ""
 
 
@@ -175,8 +179,11 @@ class DateMention:
 
 
 def _weekday_around(text: str, start: int, end: int) -> int | None:
-    before = re.search(r"(?:^|[\s(])" + WEEKDAY_PATTERN.pattern + r"[\s,.]*(?:the\s+)?$",
-                       text[max(0, start - 20):start], re.IGNORECASE)
+    before = re.search(
+        r"(?:^|[\s(])" + WEEKDAY_PATTERN.pattern + r"[\s,.]*(?:the\s+)?$",
+        text[max(0, start - 20) : start],
+        re.IGNORECASE,
+    )
     if before:
         return weekday_number(before[1])
     after = re.match(r"\s*[,(]?\s*" + WEEKDAY_PATTERN.pattern + r"\s*\)?", text[end:], re.IGNORECASE)
@@ -194,7 +201,7 @@ def find_dates(text: str, year: int | None = None) -> list[DateMention]:
             digits = tail[1]
             if not 1990 <= int(digits) <= 2100 and re.fullmatch(r"(?:[01]\d|2[0-3])[0-5]\d", digits):
                 time_year = digits
-                value = value[:tail.start()]
+                value = value[: tail.start()]
                 end = start + len(value)
         mentions.append(DateMention(start, end, value, _weekday_around(text, start, end), time_year))
     return mentions
@@ -263,17 +270,26 @@ def _atoms(text: str) -> list[_Atom]:
             if match["h"] != "12":
                 continue
             suffix = "p"
-        tail = text[match.end():match.end() + 12].lstrip()
+        tail = text[match.end() : match.end() + 12].lstrip()
         real = bool(match["m"] or suffix)
-        cued = bool(_CUE_BEFORE.search(text[max(0, match.start() - 6):match.start()]))
+        cued = bool(_CUE_BEFORE.search(text[max(0, match.start() - 6) : match.start()]))
         # "17:00 PT" and "at 5 PT" give a Pacific zone, not points; "3 pts" still is not a time.
         pacific = (real or cued) and _PACIFIC.match(tail)
         if _NOT_A_TIME.match(tail) and not pacific:
             continue
         twenty_four = match["sep"] == "h"
-        result.append(_Atom(match.start(), match.end(), int(match["h"]), int(match["m"] or 0), suffix, "",
-                            bool(match["m"]) and (twenty_four or (len(match["h"]) == 2 and match["h"].startswith("0"))),
-                            real))
+        result.append(
+            _Atom(
+                match.start(),
+                match.end(),
+                int(match["h"]),
+                int(match["m"] or 0),
+                suffix,
+                "",
+                bool(match["m"]) and (twenty_four or (len(match["h"]) == 2 and match["h"].startswith("0"))),
+                real,
+            )
+        )
     return result
 
 
@@ -334,10 +350,15 @@ def _range_time(first: _Atom, second: _Atom) -> tuple[str, str, str]:
             end = f"{second.hour:02}:{second.minute:02}"
         else:
             twelve = second.hour % 12
-            end = min((f"{h:02}:{second.minute:02}" for h in (twelve, twelve + 12)
-                       if f"{h:02}:{second.minute:02}" > start), default="")
-        note = "am/pm assumed: no am/pm was written; check the times" if (
-            assumed_a or not (first.padded or first.hour >= 13)) else ""
+            end = min(
+                (f"{h:02}:{second.minute:02}" for h in (twelve, twelve + 12) if f"{h:02}:{second.minute:02}" > start),
+                default="",
+            )
+        note = (
+            "am/pm assumed: no am/pm was written; check the times"
+            if (assumed_a or not (first.padded or first.hour >= 13))
+            else ""
+        )
         if not end:
             raise ValueError("Unclear or overnight time range; review manually")
     if end <= start:
@@ -352,10 +373,13 @@ def find_times(text: str) -> list[TimeMention]:
     index = 0
     while index < len(atoms):
         atom = atoms[index]
-        cue = _CUE_BEFORE.search(text[max(0, atom.start_pos - 6):atom.start_pos])
+        cue = _CUE_BEFORE.search(text[max(0, atom.start_pos - 6) : atom.start_pos])
         following = atoms[index + 1] if index + 1 < len(atoms) else None
-        if following and _SEPARATOR.fullmatch(text[atom.end_pos:following.start_pos]) and (
-                atom.real or following.real or cue):
+        if (
+            following
+            and _SEPARATOR.fullmatch(text[atom.end_pos : following.start_pos])
+            and (atom.real or following.real or cue)
+        ):
             try:
                 start, end, note = _range_time(atom, following)
                 mentions.append(TimeMention(atom.start_pos, following.end_pos, start, end, note, "", bool(cue)))

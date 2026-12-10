@@ -11,8 +11,17 @@ from syllabus_app import logs
 from syllabus_app.domain import check_id, new_id, zone
 from syllabus_app.store import StaleState, Store
 from syllabus_app.sync import (
-    MAX_CONSECUTIVE_THROTTLES, Conflict, NotFound, Outcome, Provider, ProviderError, RemoteEvent, Target, Throttled,
-    owned, selected_target,
+    MAX_CONSECUTIVE_THROTTLES,
+    Conflict,
+    NotFound,
+    Outcome,
+    Provider,
+    ProviderError,
+    RemoteEvent,
+    Target,
+    Throttled,
+    owned,
+    selected_target,
 )
 
 # An in-flight deletion belongs to one process for this long; a crashed run is resumable afterwards.
@@ -68,23 +77,33 @@ def _resume_preview(store: Store, target: Target, previous: dict[str, Any], cloc
         if entry["status"] != "deleting":
             continue
         if entry.get("lease_until", 0) > clock():
-            warnings.append(f"Another run is deleting {entry['remote']['payload'].get('summary', entry['remote']['id'])}; "
-                            "wait for it to finish, then reopen this clear.")
+            warnings.append(
+                f"Another run is deleting {entry['remote']['payload'].get('summary', entry['remote']['id'])}; "
+                "wait for it to finish, then reopen this clear."
+            )
         else:
             entry.update(status="retry", message="Interrupted earlier; the event will be checked again", lease_until=0)
     plan_target = saved
     if target.key == saved.key:
         if target.timezone != saved.timezone:
-            warnings.append("The calendar's time zone changed since this clear was previewed. Cancel the remaining "
-                            "deletions, then preview the clear again.")
+            warnings.append(
+                "The calendar's time zone changed since this clear was previewed. Cancel the remaining "
+                "deletions, then preview the clear again."
+            )
         elif target != saved:  # a rename does not change which events are meant
             plan_target = target
             job["target"] = asdict(target)
     return ClearPreview(plan_target, job, previous, tuple(warnings))
 
 
-def preview_clear(store: Store, provider: ClearProvider, cutoff: date, include: frozenset[str] = frozenset(), *,
-                  clock: Callable[[], float] = time.time) -> ClearPreview:
+def preview_clear(
+    store: Store,
+    provider: ClearProvider,
+    cutoff: date,
+    include: frozenset[str] = frozenset(),
+    *,
+    clock: Callable[[], float] = time.time,
+) -> ClearPreview:
     target = selected_target(store, provider)
     previous = store.clear_job(target.key)
     if previous:
@@ -114,20 +133,45 @@ def preview_clear(store: Store, provider: ClearProvider, cutoff: date, include: 
             warnings.append(f"Skipped {title}: local and remote ownership differ")
             continue
         if mapping is None and remote.id not in include:
-            orphans.append({"id": remote.id, "title": title, "day": day.isoformat(),
-                            "reason": _orphan_reason(store, remote, item_id)})
+            orphans.append(
+                {
+                    "id": remote.id,
+                    "title": title,
+                    "day": day.isoformat(),
+                    "reason": _orphan_reason(store, remote, item_id),
+                }
+            )
             continue
-        events.append({"remote": asdict(remote), "item_id": item_id,
-                       "revision": store.item(item_id).revision if mapping else None,
-                       "mapping": mapping[1] if mapping else None, "status": "pending", "message": "",
-                       "group": "mapped" if mapping else "unrecorded"})
+        events.append(
+            {
+                "remote": asdict(remote),
+                "item_id": item_id,
+                "revision": store.item(item_id).revision if mapping else None,
+                "mapping": mapping[1] if mapping else None,
+                "status": "pending",
+                "message": "",
+                "group": "mapped" if mapping else "unrecorded",
+            }
+        )
     events.sort(key=lambda e: (event_day(RemoteEvent(**e["remote"]), target), e["remote"]["id"]))
-    job = {"id": new_id(), "target": asdict(target), "cutoff": cutoff.isoformat(), "events": events, "warnings": warnings}
+    job = {
+        "id": new_id(),
+        "target": asdict(target),
+        "cutoff": cutoff.isoformat(),
+        "events": events,
+        "warnings": warnings,
+    }
     return ClearPreview(target, job, None, tuple(warnings), tuple(orphans), blocker)
 
 
-def _delete_event(provider: ClearProvider, current: Target, plan: ClearPreview, job: dict[str, Any],
-                  entry: dict[str, Any], cancel: bool) -> tuple[str, str, bool]:
+def _delete_event(
+    provider: ClearProvider,
+    current: Target,
+    plan: ClearPreview,
+    job: dict[str, Any],
+    entry: dict[str, Any],
+    cancel: bool,
+) -> tuple[str, str, bool]:
     """All provider I/O for one event: (status, message, throttled). No database transaction is open."""
     expected = RemoteEvent(**entry["remote"])
     try:
@@ -149,30 +193,61 @@ def _delete_event(provider: ClearProvider, current: Target, plan: ClearPreview, 
     except Conflict as error:
         return "skipped", str(error), False
     except NotFound:
-        return "retry", ("Google answered 'not found' (HTTP 404), which does not prove the event is gone. "
-                         "Nothing was recorded as deleted; run the clear again."), False
+        return (
+            "retry",
+            (
+                "Google answered 'not found' (HTTP 404), which does not prove the event is gone. "
+                "Nothing was recorded as deleted; run the clear again."
+            ),
+            False,
+        )
     except Throttled as error:
         return "retry", str(error), True
     except (ProviderError, TimeoutError, ConnectionError) as error:
         return "retry", str(error), False
 
 
-def execute_clear(store: Store, provider: ClearProvider, plan: ClearPreview, *, cancel: bool = False,
-                  clock: Callable[[], float] = time.time) -> list[Outcome]:
+def _checked_target(store: Store, provider: ClearProvider, plan: ClearPreview, cancel: bool) -> Target:
+    """The calendar selected right now, provided it is still the one the preview was made for."""
+    current = selected_target(store, provider)
+    if current.key != plan.target.key:
+        raise StaleState("Calendar selection changed; reopen the clear preview")
+    if not cancel and current != plan.target:
+        raise StaleState(
+            "The calendar's time zone changed since this clear was previewed. Cancel the remaining "
+            "deletions, then preview the clear again."
+            if current.timezone != plan.target.timezone
+            else "Calendar selection changed; reopen the clear preview"
+        )
+    if cancel and plan.previous is None:
+        raise ValueError("There is no unfinished clear to cancel")
+    return current
+
+
+def _release_lease(store: Store, key: str, job: dict[str, Any], index: int) -> None:
+    """Interrupted (Ctrl+C): free the event's lease so the clear can resume at once."""
+    released = deepcopy(job)
+    released["events"][index].update(status="retry", message="Interrupted; will be checked again", lease_until=0)
+    try:
+        store.advance_clear_job(key, released, job)
+    except StaleState:
+        pass
+
+
+def execute_clear(
+    store: Store,
+    provider: ClearProvider,
+    plan: ClearPreview,
+    *,
+    cancel: bool = False,
+    clock: Callable[[], float] = time.time,
+) -> list[Outcome]:
     """Apply only after typed confirmation; cancellation reconciles without deletes.
 
     Each event is journaled (intent), handled with no database transaction open,
     and journaled again (result), so a slow request never blocks other processes.
     """
-    current = selected_target(store, provider)
-    if current.key != plan.target.key:
-        raise StaleState("Calendar selection changed; reopen the clear preview")
-    if not cancel and current != plan.target:
-        raise StaleState("The calendar's time zone changed since this clear was previewed. Cancel the remaining "
-                         "deletions, then preview the clear again." if current.timezone != plan.target.timezone
-                         else "Calendar selection changed; reopen the clear preview")
-    if cancel and plan.previous is None:
-        raise ValueError("There is no unfinished clear to cancel")
+    current = _checked_target(store, provider, plan, cancel)
     key = plan.target.key
     job = deepcopy(plan.job)
     store.advance_clear_job(key, job, plan.previous)
@@ -182,25 +257,28 @@ def execute_clear(store: Store, provider: ClearProvider, plan: ClearPreview, *, 
             continue
         title = entry["remote"]["payload"].get("summary", entry["remote"]["id"])
         if throttled >= MAX_CONSECUTIVE_THROTTLES:
-            results.append(Outcome(entry["item_id"], title, "retry", "Not attempted: Google is limiting requests. "
-                                   "Wait a few minutes, then run the clear again."))
+            results.append(
+                Outcome(
+                    entry["item_id"],
+                    title,
+                    "retry",
+                    "Not attempted: Google is limiting requests. Wait a few minutes, then run the clear again.",
+                )
+            )
             continue
         saved = store.setting("target")
         if not saved or Target(**saved).key != key:
             raise StaleState("Calendar selection changed; select the original target to resume or cancel")
         intent = deepcopy(job)
-        intent["events"][index].update(status="deleting", message="Deletion requested", lease_until=clock() + LEASE_SECONDS)
+        intent["events"][index].update(
+            status="deleting", message="Deletion requested", lease_until=clock() + LEASE_SECONDS
+        )
         store.advance_clear_job(key, intent, job)
         job = intent
         try:
             status, message, limited = _delete_event(provider, current, plan, job, entry, cancel)
-        except BaseException:  # interrupted (Ctrl+C): release the lease so the clear can resume at once
-            released = deepcopy(job)
-            released["events"][index].update(status="retry", message="Interrupted; will be checked again", lease_until=0)
-            try:
-                store.advance_clear_job(key, released, job)
-            except StaleState:
-                pass
+        except BaseException:
+            _release_lease(store, key, job, index)
             raise
         throttled = throttled + 1 if limited else 0
         updated = deepcopy(job)

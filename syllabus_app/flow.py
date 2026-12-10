@@ -31,4 +31,5 @@ def held(current: Any, ask: Callable[[Any], Any]) -> Step:
     def step(_previous: Any, _so_far: list[Any]) -> Any:
         memory[:] = [ask(memory[0] if memory else current)]
         return memory[0]
+
     return step

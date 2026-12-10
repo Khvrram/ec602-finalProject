@@ -67,7 +67,9 @@ def parse_timezone(text: str, label: str = "Time zone") -> str:
     try:
         return zone(text.strip()).key
     except ValueError:
-        raise ValueError(f"{label} must be an IANA name such as America/New_York; '{text.strip()[:40]}' was not found.") from None
+        raise ValueError(
+            f"{label} must be an IANA name such as America/New_York; '{text.strip()[:40]}' was not found."
+        ) from None
 
 
 def parse_reminder(text: str) -> int | None:
@@ -79,5 +81,7 @@ def parse_reminder(text: str) -> int | None:
     except ValueError:
         minutes = None
     if minutes is None or not -1 <= minutes <= MAX_REMINDER_MINUTES:
-        raise ValueError(f"Reminder must be 'default', -1 (off), or a whole number of minutes from 0 to {MAX_REMINDER_MINUTES}.")
+        raise ValueError(
+            f"Reminder must be 'default', -1 (off), or a whole number of minutes from 0 to {MAX_REMINDER_MINUTES}."
+        )
     return minutes

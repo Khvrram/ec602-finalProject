@@ -7,7 +7,22 @@ from pathlib import Path
 import re
 
 from syllabus_app.sources import ReadCancelled, ReadProgress, read_file
-from syllabus_app.domain import Course, Evidence, Kind, MeetingProposal, Page, Source, WorkItem, clean_text, confirm, day_start, local_instant, new_id, revise, zone
+from syllabus_app.domain import (
+    Course,
+    Evidence,
+    Kind,
+    MeetingProposal,
+    Page,
+    Source,
+    WorkItem,
+    clean_text,
+    confirm,
+    day_start,
+    local_instant,
+    new_id,
+    revise,
+    zone,
+)
 from syllabus_app.extraction import extract
 from syllabus_app.meetings import extract_meetings
 from syllabus_app.store import Store
@@ -16,12 +31,16 @@ from syllabus_app.sync import stale_event_message
 
 ENGLISH_WORDS = frozenset(
     "the and of to in is for on due will be are with this that you your by at as from or an it not all no if please "
-    "class lecture exam quiz homework assignment week test paper report date".split())
+    "class lecture exam quiz homework assignment week test paper report date".split()
+)
 FOREIGN_WORDS = frozenset(
     "de la el los las del por para que con una le les des du et est der die das und nicht ist il di che per "
-    "em os um uma não são".split())
-LANGUAGE_NOTE = ("This text does not look like English, and dates in other languages are not recognized. "
-                 "Add its deadlines by hand (Import / Add work > Add manually) or paste an English translation.")
+    "em os um uma não são".split()
+)
+LANGUAGE_NOTE = (
+    "This text does not look like English, and dates in other languages are not recognized. "
+    "Add its deadlines by hand (Import / Add work > Add manually) or paste an English translation."
+)
 
 
 def language_note(pages: list[Page]) -> str | None:
@@ -48,8 +67,15 @@ def import_pages(store: Store, course: Course, name: str, content: bytes, pages:
     result = extract(pages, course.id, source_id, course.year, course.term, course.timezone)
     page_notes = tuple(note for page in pages for note in page.notes)
     hint = language_note(pages)
-    source = Source(source_id, course.id, digest, clean_text(name), 1, tuple(p.ocr for p in pages),
-                    tuple(dict.fromkeys((*page_notes, *result.warnings, *([hint] if hint else [])))))
+    source = Source(
+        source_id,
+        course.id,
+        digest,
+        clean_text(name),
+        1,
+        tuple(p.ocr for p in pages),
+        tuple(dict.fromkeys((*page_notes, *result.warnings, *([hint] if hint else [])))),
+    )
     meetings = extract_meetings(pages, course.id, source_id, course.year, course.timezone)
     # Persist a completed scan even when no meetings were found; repeat imports avoid OCR.
     meetings = meetings or MeetingProposal(source_id, course.id, (), (), (), False)
@@ -89,7 +115,9 @@ def import_file(store: Store, course: Course, path: Path, progress: ReadProgress
     except (ValueError, ReadCancelled):
         raise  # read_file explains its own failures; keep that specific message
     except Exception as error:  # A reader fault must never end the session.
-        raise ValueError("Could not read the source or run OCR. Choose a readable PDF/UTF-8 file or paste/add work manually.") from error
+        raise ValueError(
+            "Could not read the source or run OCR. Choose a readable PDF/UTF-8 file or paste/add work manually."
+        ) from error
     return import_pages(store, course, path.name, content, pages)
 
 
@@ -104,14 +132,44 @@ def confirm_item(store: Store, item: WorkItem, course: Course) -> WorkItem:
     return confirm(item, course, selected_zone(store))
 
 
-def add_manual(store: Store, course: Course, title: str, day: str | None = None, start: str | None = None, end: str | None = None, kind: Kind = "assignment", *, important: bool = False, tags: tuple[str, ...] = (), done: bool = False, reminder_minutes: int | None = None, reviewed: bool = False) -> WorkItem:
+def add_manual(
+    store: Store,
+    course: Course,
+    title: str,
+    day: str | None = None,
+    start: str | None = None,
+    end: str | None = None,
+    kind: Kind = "assignment",
+    *,
+    important: bool = False,
+    tags: tuple[str, ...] = (),
+    done: bool = False,
+    reminder_minutes: int | None = None,
+    reviewed: bool = False,
+) -> WorkItem:
     source_id = new_id()
     item = WorkItem(
-        new_id(), course.id, clean_text(title), kind=kind,
-        day=day, start=start, end=end, all_day=start is None,
+        new_id(),
+        course.id,
+        clean_text(title),
+        kind=kind,
+        day=day,
+        start=start,
+        end=end,
+        all_day=start is None,
         date_status="needs_review" if day else "needs_date",
-        important=important, tags=tags, done=done, reminder_minutes=reminder_minutes,
-        evidence=(Evidence(source_id, None, f"User supplied: {title}; date {day or 'Needs date'}; time {start or 'all-day'} {end or ''}", inference="Manual entry; no source date inferred"),),
+        important=important,
+        tags=tags,
+        done=done,
+        reminder_minutes=reminder_minutes,
+        evidence=(
+            Evidence(
+                source_id,
+                None,
+                f"User supplied: {title}; date {day or 'Needs date'}; time {start or 'all-day'} {end or ''}",
+                inference="Manual entry; no source date inferred",
+            ),
+        ),
     )
     if reviewed and day:
         item = replace(confirm_item(store, item, course), revision=1)
@@ -122,14 +180,33 @@ def add_manual(store: Store, course: Course, title: str, day: str | None = None,
 
 def suggested_matches(candidate: WorkItem, existing: list[WorkItem]) -> list[WorkItem]:
     """Titles are suggestions only. No fuzzy match is ever applied automatically."""
+
     def key(text: str) -> set[str]:
-        return set(re.findall(r"\w+", text.casefold())) - {"project", "assignment", "the", "is", "due", "update", "correction"}
+        return set(re.findall(r"\w+", text.casefold())) - {
+            "project",
+            "assignment",
+            "the",
+            "is",
+            "due",
+            "update",
+            "correction",
+        }
+
     wanted = key(candidate.title)
-    return [item for item in existing if item.course_id == candidate.course_id and (
-        item.title.casefold() == candidate.title.casefold() or bool(wanted and wanted == key(item.title))
-        or (candidate.kind == item.kind == "exam" and exam_identity(candidate.title) is not None
-            and exam_identity(candidate.title) == exam_identity(item.title))
-    )]
+    return [
+        item
+        for item in existing
+        if item.course_id == candidate.course_id
+        and (
+            item.title.casefold() == candidate.title.casefold()
+            or bool(wanted and wanted == key(item.title))
+            or (
+                candidate.kind == item.kind == "exam"
+                and exam_identity(candidate.title) is not None
+                and exam_identity(candidate.title) == exam_identity(item.title)
+            )
+        )
+    ]
 
 
 def exam_identity(title: str) -> tuple[str, str] | None:
@@ -159,8 +236,13 @@ def suggested_merge(candidate: WorkItem, existing: list[WorkItem]) -> MergeSugge
     if target.review_status == "removed" or target.kind != candidate.kind:
         return None
     # An unnumbered "Exam" on two different dates is not a reliable identity.
-    if (candidate.kind == "exam" and exam_identity(candidate.title) is None
-            and candidate.day and target.day and candidate.day != target.day):
+    if (
+        candidate.kind == "exam"
+        and exam_identity(candidate.title) is None
+        and candidate.day
+        and target.day
+        and candidate.day != target.day
+    ):
         return None
     # Imported exact dates still need human confirmation. The merge remains a draft.
     return MergeSuggestion(target, not target.day and bool(candidate.day))
@@ -178,7 +260,9 @@ def correct_proposal(store: Store, previous: WorkItem, changed: WorkItem) -> Wor
     return changed
 
 
-def accept_corrected_proposal(store: Store, candidate: WorkItem, changed: WorkItem, existing: WorkItem | None = None) -> WorkItem:
+def accept_corrected_proposal(
+    store: Store, candidate: WorkItem, changed: WorkItem, existing: WorkItem | None = None
+) -> WorkItem:
     """Save one reviewed form and its merge/evidence in a single transaction."""
     previous = existing or candidate
     if previous.review_status == "removed":
@@ -210,13 +294,26 @@ def merge_candidate(store: Store, candidate: WorkItem, existing: WorkItem, accep
         # Organization, title corrections and identity are deliberately preserved.
         # An undated proposal never replaces a saved date with nothing.
         sources = [e.source_id for e in (*candidate.evidence, *existing.evidence)]
-        if existing.day and sources and (existing.day, existing.start, existing.end) != (candidate.day, candidate.start, candidate.end):
+        if (
+            existing.day
+            and sources
+            and (existing.day, existing.start, existing.end) != (candidate.day, candidate.start, candidate.end)
+        ):
             replaced = Evidence(
-                sources[0], None, f"Accepted proposed date/time {candidate.day} {candidate.start or 'all-day'}",
-                inference=f"Replaced saved date/time {existing.day} {existing.start or 'all-day'} {existing.end or ''}".strip())
+                sources[0],
+                None,
+                f"Accepted proposed date/time {candidate.day} {candidate.start or 'all-day'}",
+                inference=f"Replaced saved date/time {existing.day} {existing.start or 'all-day'} {existing.end or ''}".strip(),
+            )
             changes["evidence"] = (*evidence, replaced)
-        changes.update(day=candidate.day, start=candidate.start, end=candidate.end,
-                       all_day=candidate.all_day, date_status=candidate.date_status, warnings=candidate.warnings)
+        changes.update(
+            day=candidate.day,
+            start=candidate.start,
+            end=candidate.end,
+            all_day=candidate.all_day,
+            date_status=candidate.date_status,
+            warnings=candidate.warnings,
+        )
     merged = revise(existing, **changes)
     store.decide_candidate(candidate, merged, existing.revision)
     return merged
@@ -224,8 +321,7 @@ def merge_candidate(store: Store, candidate: WorkItem, existing: WorkItem, accep
 
 def reconfirmable(store: Store, course: Course) -> list[WorkItem]:
     """Dated work that was approved before an edit returned it to review."""
-    return [i for i in store.items(course.id)
-            if i.review_status == "draft" and i.date_status == "resolved" and i.day]
+    return [i for i in store.items(course.id) if i.review_status == "draft" and i.date_status == "resolved" and i.day]
 
 
 def reconfirm_work(store: Store, course: Course, items: list[WorkItem]) -> tuple[list[WorkItem], list[str]]:
@@ -273,7 +369,38 @@ def due_instant(item: WorkItem, course: Course) -> datetime:
     return local_instant(item.day, item.end or item.start or "00:00", course.timezone)
 
 
-def weekly_view(store: Store, now: datetime, timezone: str, selected_day: date | None = None, include_done: bool = True) -> WeekView:
+def _display_day(
+    item: WorkItem, day: str, course: Course, timezone: str, warnings: list[str]
+) -> tuple[date, datetime | None]:
+    """The day shown in the viewer's zone and the due instant (None when the item's time cannot be read)."""
+    display_day, due = date.fromisoformat(day), None
+    try:
+        due = due_instant(item, course)
+        if not item.all_day:
+            display_day = local_instant(day, item.start or "00:00", course.timezone).astimezone(zone(timezone)).date()
+    except ValueError as error:
+        # Keep the item visible in its own week instead of hiding it as undated.
+        warnings.append(f"{item.title} ({day}): {error}")
+    return display_day, due
+
+
+def _sync_failures(store: Store) -> list[SyncFailure]:
+    failures = []
+    known = {item.id: item for item in store.items()}
+    for item_id, target, mapping in store.mappings():
+        if item_id not in known:
+            continue
+        item, outcome = known[item_id], mapping.get("outcome", "")
+        if mapping.get("pending") or outcome.startswith(("retry", "conflict")):
+            failures.append(SyncFailure(item, target, outcome))
+        elif message := stale_event_message(item, mapping):
+            failures.append(SyncFailure(item, target, message))
+    return failures
+
+
+def weekly_view(
+    store: Store, now: datetime, timezone: str, selected_day: date | None = None, include_done: bool = True
+) -> WeekView:
     if now.tzinfo is None:
         raise ValueError("Weekly review requires a timezone-aware clock")
     local = now.astimezone(zone(timezone))
@@ -294,34 +421,30 @@ def weekly_view(store: Store, now: datetime, timezone: str, selected_day: date |
             warnings.append(f"{item.title}: its course could not be read, so the item is hidden here")
             continue
         course = courses[item.course_id]
-        display_day, due = date.fromisoformat(item.day), None
-        try:
-            due = due_instant(item, course)
-            if not item.all_day:
-                display_day = local_instant(item.day, item.start or "00:00", course.timezone).astimezone(zone(timezone)).date()
-        except ValueError as error:
-            # Keep the item visible in its own week instead of hiding it as undated.
-            warnings.append(f"{item.title} ({item.day}): {error}")
+        display_day, due = _display_day(item, item.day, course, timezone, warnings)
         if start <= display_day < end:
             week.append(item)
         if item.review_status == "draft":
             review.append(item)
-        elif (due and item.kind in OVERDUE_KINDS and item.date_status == "resolved" and not item.done
-              and due.astimezone(UTC) < now.astimezone(UTC)):
+        elif (
+            due
+            and item.kind in OVERDUE_KINDS
+            and item.date_status == "resolved"
+            and not item.done
+            and due.astimezone(UTC) < now.astimezone(UTC)
+        ):
             overdue.append(item)
     order = lambda i: (courses[i.course_id].name if i.course_id in courses else "", i.day or "", i.start or "", i.title)
-    failures = []
-    known = {item.id: item for item in store.items()}
-    for item_id, target, mapping in store.mappings():
-        if item_id not in known:
-            continue
-        item, outcome = known[item_id], mapping.get("outcome", "")
-        if mapping.get("pending") or outcome.startswith(("retry", "conflict")):
-            failures.append(SyncFailure(item, target, outcome))
-        elif message := stale_event_message(item, mapping):
-            failures.append(SyncFailure(item, target, message))
+    failures = _sync_failures(store)
     if note := store.unreadable_note():
         warnings.append(note)
-    return WeekView(start, end, tuple(sorted(week, key=order)), tuple(sorted(overdue, key=order)),
-                    tuple(sorted(needs, key=order)), tuple(sorted(failures, key=lambda f: order(f.item))),
-                    tuple(sorted(review, key=order)), tuple(warnings))
+    return WeekView(
+        start,
+        end,
+        tuple(sorted(week, key=order)),
+        tuple(sorted(overdue, key=order)),
+        tuple(sorted(needs, key=order)),
+        tuple(sorted(failures, key=lambda f: order(f.item))),
+        tuple(sorted(review, key=order)),
+        tuple(warnings),
+    )

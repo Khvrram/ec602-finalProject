@@ -6,17 +6,31 @@ from pathlib import Path
 
 import pytest
 
-from syllabus_app.application import accept_corrected_proposal, add_manual, import_text, merge_candidate, suggested_matches, suggested_merge
+from syllabus_app.application import (
+    accept_corrected_proposal,
+    add_manual,
+    import_text,
+    merge_candidate,
+    suggested_matches,
+    suggested_merge,
+)
 from syllabus_app.domain import Course, WorkItem, confirm, new_id
 from syllabus_app.store import StaleState, Store
 
 
-@pytest.mark.parametrize("left,right,expected", [
-    ("Exam 1", "Midterm 1", True), ("Exam #1", "Examination 1", True),
-    ("Final exam", "Final", True), ("Exam 1", "Exam 2", False),
-    ("Midterm exam", "Final exam", False), ("Exam 1 practice", "Exam 1", False),
-    ("Final presentation", "Final exam", False), ("Final exam 1", "Exam 1", False),
-])
+@pytest.mark.parametrize(
+    "left,right,expected",
+    [
+        ("Exam 1", "Midterm 1", True),
+        ("Exam #1", "Examination 1", True),
+        ("Final exam", "Final", True),
+        ("Exam 1", "Exam 2", False),
+        ("Midterm exam", "Final exam", False),
+        ("Exam 1 practice", "Exam 1", False),
+        ("Final presentation", "Final exam", False),
+        ("Final exam 1", "Exam 1", False),
+    ],
+)
 def test_exam_aliases_do_not_combine_different_assessments(left, right, expected):
     course = new_id()
     old = WorkItem(new_id(), course, left, kind="exam")
@@ -28,15 +42,33 @@ def test_suggestion_preserves_saved_dates_and_organization(tmp_path: Path) -> No
     with closing(Store(tmp_path / "work.sqlite3")) as store:
         course = Course.create("DEMO", "Fall", 2026, "UTC")
         store.add_course(course)
-        saved = add_manual(store, course, "Exam 1", "2026-12-15", "17:00", kind="exam",
-                           important=True, tags=("fixed",), done=True, reminder_minutes=60, reviewed=True)
+        saved = add_manual(
+            store,
+            course,
+            "Exam 1",
+            "2026-12-15",
+            "17:00",
+            kind="exam",
+            important=True,
+            tags=("fixed",),
+            done=True,
+            reminder_minutes=60,
+            reviewed=True,
+        )
         import_text(store, course, "Midterm 1 on December 16, 2026 at 18:00.")
         candidate = store.candidates(course.id)[0]
         suggestion = suggested_merge(candidate, store.items())
         assert suggestion and suggestion.target.id == saved.id and not suggestion.accept_date
         merged = merge_candidate(store, candidate, suggestion.target, suggestion.accept_date)
         assert (merged.id, merged.day, merged.start, merged.title, merged.tags, merged.important, merged.done) == (
-            saved.id, "2026-12-15", "17:00", "Exam 1", ("fixed",), True, True)
+            saved.id,
+            "2026-12-15",
+            "17:00",
+            "Exam 1",
+            ("fixed",),
+            True,
+            True,
+        )
         assert merged.review_status == "draft" and merged.reminder_minutes == 60
         assert len(store.items()) == 1 and not store.candidates(course.id)
         assert len(merged.evidence) == 2
@@ -102,7 +134,9 @@ def test_custom_merge_is_atomic_and_retains_sources_and_identity(tmp_path: Path)
         assert store.candidates(course.id) == [candidate]
         assert store.db.execute("SELECT COUNT(*) FROM sources").fetchone()[0] == sources_before
         current = store.item(old.id)
-        result = accept_corrected_proposal(store, candidate, confirm(replace(current, day="2026-12-20"), course), current)
+        result = accept_corrected_proposal(
+            store, candidate, confirm(replace(current, day="2026-12-20"), course), current
+        )
         assert result.id == old.id and result.tags == ("keep",) and result.day == "2026-12-20"
         assert result.review_status == "confirmed" and result.revision == current.revision + 1
         assert len(result.evidence) == 3 and not store.candidates(course.id)

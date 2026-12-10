@@ -27,14 +27,21 @@ def local(tmp_path: Path):
         yield store, course
 
 
-@pytest.mark.parametrize("context,title,expected", [
-    (TWO_EXAMS, "Midterm Exam", "Midterm Exam: October 20, 2026"),
-    (TWO_EXAMS, "Final exam", "Final exam December 15, 2026 at 3pm"),
-    ("Oct 20 Midterm; Dec 15 Final exam", "Final exam", "Dec 15 Final exam"),
-    ("Welcome to the course. Homework 4 due Oct 7. Office hours are Tuesday.", "Homework 4", "Homework 4 due Oct 7."),
-    ("Project outline date TBA.", "Project outline", "Project outline date TBA."),
-    ("", "Anything", ""),
-])
+@pytest.mark.parametrize(
+    "context,title,expected",
+    [
+        (TWO_EXAMS, "Midterm Exam", "Midterm Exam: October 20, 2026"),
+        (TWO_EXAMS, "Final exam", "Final exam December 15, 2026 at 3pm"),
+        ("Oct 20 Midterm; Dec 15 Final exam", "Final exam", "Dec 15 Final exam"),
+        (
+            "Welcome to the course. Homework 4 due Oct 7. Office hours are Tuesday.",
+            "Homework 4",
+            "Homework 4 due Oct 7.",
+        ),
+        ("Project outline date TBA.", "Project outline", "Project outline date TBA."),
+        ("", "Anything", ""),
+    ],
+)
 def test_evidence_is_the_clause_that_holds_the_title_and_date(context, title, expected):
     assert evidence_sentence(context, title) == expected
 
@@ -83,6 +90,7 @@ def test_the_interface_review_shows_the_same_evidence_sentence(tmp_path):
         assert said(app, 'Found "Midterm Exam: October 20, 2026" in the pasted text.')
         assert not said(app, "SHA-256")
         await pilot.press("escape")
+
     drive(tmp_path, journey)
 
 
@@ -101,29 +109,39 @@ def test_summary_counts_scanned_pages(local, tmp_path, monkeypatch):
     store, course = local
     path = tmp_path / "scan.pdf"
     path.write_bytes(b"%PDF-1.4 placeholder")
-    pages = [Page("Syllabus text with a lot of words to read and nothing else here"),
-             Page("Quiz 1 due Oct 5, 2026", True), Page("Midterm Oct 20, 2026", True)]
+    pages = [
+        Page("Syllabus text with a lot of words to read and nothing else here"),
+        Page("Quiz 1 due Oct 5, 2026", True),
+        Page("Midterm Oct 20, 2026", True),
+    ]
     monkeypatch.setattr("syllabus_app.application.read_file", lambda p, progress=None: pages)
     out = run_plain(store, [Pick("Import / Add work"), Pick("PDF or UTF-8"), str(path), Pick("Quit")])
     assert "Read 3 pages (2 by OCR)." in out
 
 
-@pytest.mark.parametrize("text", [
-    "Examen final: 15 de diciembre de 2026",
-    "Fecha de entrega: 3 de octubre. La tarea es para el lunes y el examen es de la unidad dos.",
-    "Prüfung am 15. Dezember 2026 und die Hausarbeit ist nicht später als der Termin der Übung",
-])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Examen final: 15 de diciembre de 2026",
+        "Fecha de entrega: 3 de octubre. La tarea es para el lunes y el examen es de la unidad dos.",
+        "Prüfung am 15. Dezember 2026 und die Hausarbeit ist nicht später als der Termin der Übung",
+    ],
+)
 def test_non_english_text_gets_a_hint_instead_of_silence(local, text):
     store, _ = local
     out = paste_text(store, text)
     assert "does not look like English" in out and "Add its deadlines by hand" in out
 
 
-@pytest.mark.parametrize("text", [
-    "Final exam December 15, 2026", "Project outline date TBA.",
-    "Welcome to the course. The final exam will be held on December 15, 2026 in the main hall.",
-    "Quiz 1 due Oct 5, 2026",
-])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Final exam December 15, 2026",
+        "Project outline date TBA.",
+        "Welcome to the course. The final exam will be held on December 15, 2026 in the main hall.",
+        "Quiz 1 due Oct 5, 2026",
+    ],
+)
 def test_english_text_gets_no_language_hint(local, text):
     store, _ = local
     assert "does not look like English" not in paste_text(store, text)

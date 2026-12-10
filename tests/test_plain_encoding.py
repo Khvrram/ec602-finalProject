@@ -24,9 +24,15 @@ def test_piped_plain_lists_unicode_titles_without_crashing(tmp_path: Path, encod
         add_manual(store, course, TITLE, "2026-12-09")
         add_manual(store, course, "Second item", "2026-12-10")
     env = {**os.environ, "PYTHONIOENCODING": encoding, "PYTHONUTF8": "0", "LOCALAPPDATA": str(tmp_path / "local")}
-    result = subprocess.run([sys.executable, "-I", "-m", "syllabus_app", "--plain", "--simulate", "--data-dir", str(tmp_path)],
-                            input="3\n2\n/back\n8\n".encode("utf-8"), capture_output=True, env=env, timeout=60, check=False,
-                            cwd=Path(__file__).resolve().parents[1])
+    result = subprocess.run(
+        [sys.executable, "-I", "-m", "syllabus_app", "--plain", "--simulate", "--data-dir", str(tmp_path)],
+        input="3\n2\n/back\n8\n".encode("utf-8"),
+        capture_output=True,
+        env=env,
+        timeout=60,
+        check=False,
+        cwd=Path(__file__).resolve().parents[1],
+    )
     output = result.stdout.decode("utf-8", errors="replace")
     assert result.returncode == 0, result.stderr.decode("utf-8", errors="replace")
     assert "Could not complete that step" not in output and "charmap" not in output

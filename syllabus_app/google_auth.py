@@ -50,10 +50,19 @@ class SignInCancelled(AuthError):
     """The student stopped sign-in (Ctrl+C or quitting); nothing was saved."""
 
 
-OAUTH_REASONS = frozenset({
-    "access_denied", "invalid_grant", "invalid_client", "invalid_request", "invalid_scope",
-    "unauthorized_client", "redirect_uri_mismatch", "server_error", "temporarily_unavailable",
-})
+OAUTH_REASONS = frozenset(
+    {
+        "access_denied",
+        "invalid_grant",
+        "invalid_client",
+        "invalid_request",
+        "invalid_scope",
+        "unauthorized_client",
+        "redirect_uri_mismatch",
+        "server_error",
+        "temporarily_unavailable",
+    }
+)
 # Long enough to sign in and approve both permissions, short enough to retry or quit.
 SIGN_IN_SECONDS = 150
 
@@ -75,13 +84,15 @@ class DesktopClient:
         return hashlib.sha256(self.client_id.encode()).hexdigest()
 
     def oauth_config(self) -> dict[str, Any]:
-        return {"installed": {
-            "client_id": self.client_id,
-            "client_secret": self.client_secret,
-            "auth_uri": AUTH_URI,
-            "token_uri": TOKEN_URI,
-            "redirect_uris": ["http://localhost"],
-        }}
+        return {
+            "installed": {
+                "client_id": self.client_id,
+                "client_secret": self.client_secret,
+                "auth_uri": AUTH_URI,
+                "token_uri": TOKEN_URI,
+                "redirect_uris": ["http://localhost"],
+            }
+        }
 
 
 def load_client(path: Path) -> DesktopClient:
@@ -109,12 +120,20 @@ def load_client(path: Path) -> DesktopClient:
             raise ValueError
         for redirect in redirects:
             parsed = urlparse(redirect)
-            if (parsed.scheme != "http" or parsed.hostname not in {"localhost", "127.0.0.1", "::1"}
-                    or parsed.username or parsed.password or parsed.query or parsed.fragment):
+            if (
+                parsed.scheme != "http"
+                or parsed.hostname not in {"localhost", "127.0.0.1", "::1"}
+                or parsed.username
+                or parsed.password
+                or parsed.query
+                or parsed.fragment
+            ):
                 raise ValueError
         return DesktopClient(installed["client_id"], installed["project_id"], installed["client_secret"])
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
-        raise AuthError("This file is not a valid Google Desktop app JSON. Download a Desktop app client from Google Cloud.") from None
+        raise AuthError(
+            "This file is not a valid Google Desktop app JSON. Download a Desktop app client from Google Cloud."
+        ) from None
 
 
 def native_keyring() -> KeyringBackend:
@@ -140,8 +159,12 @@ def stored_credentials(client: DesktopClient, backend: KeyringBackend) -> Creden
     if not refresh_token:
         raise AuthError("No saved authorization for this client. Use Connections to sign in.")
     return Credentials(
-        None, refresh_token=refresh_token, token_uri=TOKEN_URI,
-        client_id=client.client_id, client_secret=client.client_secret, scopes=SCOPES,
+        None,
+        refresh_token=refresh_token,
+        token_uri=TOKEN_URI,
+        client_id=client.client_id,
+        client_secret=client.client_secret,
+        scopes=SCOPES,
     )
 
 
@@ -166,8 +189,11 @@ class _SignIn:
             opened = webbrowser.open(url, new=1, autoraise=True)
         except (webbrowser.Error, OSError):
             opened = False
-        self.write("If the browser did not open, copy this address into any browser on this computer:\n" + url
-                   if not opened else "Browser opened. If you do not see it, copy this address into a browser:\n" + url)
+        self.write(
+            "If the browser did not open, copy this address into any browser on this computer:\n" + url
+            if not opened
+            else "Browser opened. If you do not see it, copy this address into a browser:\n" + url
+        )
         return ""
 
     def cancel(self) -> None:
@@ -191,28 +217,45 @@ def cancel_authorization() -> bool:
     return True
 
 
-def authorize(client: DesktopClient, backend: KeyringBackend, timeout: int = SIGN_IN_SECONDS, *,
-              write: Callable[[str], None] = print) -> None:
+def authorize(
+    client: DesktopClient,
+    backend: KeyringBackend,
+    timeout: int = SIGN_IN_SECONDS,
+    *,
+    write: Callable[[str], None] = print,
+) -> None:
     flow = InstalledAppFlow.from_client_config(
-        client.oauth_config(), scopes=SCOPES, autogenerate_code_verifier=True,
+        client.oauth_config(),
+        scopes=SCOPES,
+        autogenerate_code_verifier=True,
     )
     sign_in = _SignIn(flow, write)
     _SignIn._active = sign_in  # cancellable from the start, including while the local server binds
     try:
-        write(f"Opening Google sign-in in your browser. Approve both Calendar permissions there, then return "
-              f"here. Sign-in waits up to {timeout // 60} minutes {timeout % 60} seconds.")
+        write(
+            f"Opening Google sign-in in your browser. Approve both Calendar permissions there, then return "
+            f"here. Sign-in waits up to {timeout // 60} minutes {timeout % 60} seconds."
+        )
         with logs.quiet_libraries():  # library debug logs can contain callback codes or token responses
             credentials = flow.run_local_server(
-                host="127.0.0.1", port=0, timeout_seconds=timeout, open_browser=False,
+                host="127.0.0.1",
+                port=0,
+                timeout_seconds=timeout,
+                open_browser=False,
                 authorization_prompt_message=sign_in,
                 success_message="Google returned a response. Return to the terminal to check whether sign-in succeeded.",
-                prompt="consent", access_type="offline",
+                prompt="consent",
+                access_type="offline",
             )
         granted = credentials.granted_scopes
         if granted is not None and not set(SCOPES).issubset(granted):
-            raise AuthError("Both Calendar permissions are required. Run login again and approve both.", "insufficient_scope")
+            raise AuthError(
+                "Both Calendar permissions are required. Run login again and approve both.", "insufficient_scope"
+            )
         if not credentials.refresh_token:
-            raise AuthError("Google did not return an offline token. Run login again and approve access.", "no_refresh_token")
+            raise AuthError(
+                "Google did not return an offline token. Run login again and approve access.", "no_refresh_token"
+            )
         backend.set_password(SERVICE, client.keyring_name, credentials.refresh_token)
     except WSGITimeoutError:
         raise _logged(SignInTimedOut("Google sign-in timed out. Run login again when ready.", "timeout")) from None
@@ -221,14 +264,21 @@ def authorize(client: DesktopClient, backend: KeyringBackend, timeout: int = SIG
     except (OAuth2Error, GoogleAuthError, RequestException, Warning) as error:
         if sign_in.cancelled:
             raise _logged(SignInCancelled("Sign-in cancelled. Nothing was saved.", "cancelled")) from None
-        raise _logged(AuthError(
-            "Google sign-in was denied or failed. Check the test-user account, both requested permissions, and "
-            "the Desktop app configuration, then retry.", oauth_reason(error)), error) from None
+        raise _logged(
+            AuthError(
+                "Google sign-in was denied or failed. Check the test-user account, both requested permissions, and "
+                "the Desktop app configuration, then retry.",
+                oauth_reason(error),
+            ),
+            error,
+        ) from None
     except AuthError as error:
         raise _logged(error) from None
     except (KeyringError, OSError, webbrowser.Error) as error:
-        raise _logged(AuthError("Could not open sign-in or save its token in the native credential store.",
-                                "credential_store"), error) from None
+        raise _logged(
+            AuthError("Could not open sign-in or save its token in the native credential store.", "credential_store"),
+            error,
+        ) from None
     finally:
         _SignIn._active = None
 
@@ -257,7 +307,9 @@ def forget_account(account: str, backend: KeyringBackend) -> bool:
                 raise AuthError("The native credential store still holds the saved authorization.", "credential_store")
     except (KeyringError, OSError) as error:
         logs.record("forget_failed", error, level=logging.WARNING)
-        raise AuthError("Could not remove authorization from the native credential store.", "credential_store") from None
+        raise AuthError(
+            "Could not remove authorization from the native credential store.", "credential_store"
+        ) from None
     return had_token
 
 

@@ -16,11 +16,21 @@ from keyring.errors import KeyringError
 @pytest.fixture
 def client_file(tmp_path: Path) -> Path:
     path = tmp_path / "desktop.json"
-    path.write_text(json.dumps({"installed": {
-        "client_id": "synthetic.apps.googleusercontent.com", "project_id": "test-project",
-        "client_secret": "synthetic-client-secret", "auth_uri": auth.AUTH_URI,
-        "token_uri": auth.TOKEN_URI, "redirect_uris": ["http://localhost"],
-    }}), encoding="utf-8")
+    path.write_text(
+        json.dumps(
+            {
+                "installed": {
+                    "client_id": "synthetic.apps.googleusercontent.com",
+                    "project_id": "test-project",
+                    "client_secret": "synthetic-client-secret",
+                    "auth_uri": auth.AUTH_URI,
+                    "token_uri": auth.TOKEN_URI,
+                    "redirect_uris": ["http://localhost"],
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
     return path
 
 
@@ -38,12 +48,16 @@ class MemoryKeyring:
         del self.items[service, name]
 
 
-@pytest.mark.parametrize("field,value", [
-    ("token_uri", "https://example.invalid/steal"),
-    ("auth_uri", "https://example.invalid/login"),
-    ("redirect_uris", ["http://example.invalid"]),
-    ("client_secret", ""), ("client_id", "not-a-google-client"),
-])
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("token_uri", "https://example.invalid/steal"),
+        ("auth_uri", "https://example.invalid/login"),
+        ("redirect_uris", ["http://example.invalid"]),
+        ("client_secret", ""),
+        ("client_id", "not-a-google-client"),
+    ],
+)
 def test_rejects_bad_client_without_echoing_values(client_file: Path, field: str, value: Any) -> None:
     data = json.loads(client_file.read_text())
     data["installed"][field] = value
@@ -63,7 +77,9 @@ def test_requires_a_desktop_client(client_file: Path) -> None:
 
 @pytest.mark.parametrize("granted", [auth.SCOPES, auth.SCOPES[:1]])
 def test_pkce_loopback_scope_check_and_refresh_only_storage(
-    client_file: Path, monkeypatch: pytest.MonkeyPatch, granted: tuple[str, ...],
+    client_file: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    granted: tuple[str, ...],
 ) -> None:
     calls: dict[str, Any] = {}
     backend = MemoryKeyring()
@@ -129,6 +145,7 @@ def test_credential_store_failure_is_actionable_and_redacted(client_file: Path) 
     class BrokenKeyring(MemoryKeyring):
         def delete_password(self, service: str, name: str) -> None:
             raise KeyringError("private-token")
+
     client = auth.load_client(client_file)
     backend = BrokenKeyring()
     backend.set_password(auth.SERVICE, client.keyring_name, "synthetic-refresh")
@@ -151,7 +168,9 @@ def test_supported_platform_locations(monkeypatch: pytest.MonkeyPatch, tmp_path:
 
 @pytest.mark.parametrize("failure", [auth.OAuth2Error(description="private-response"), auth.WSGITimeoutError()])
 def test_denied_or_timed_out_login_saves_nothing(
-    client_file: Path, monkeypatch: pytest.MonkeyPatch, failure: Exception,
+    client_file: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    failure: Exception,
 ) -> None:
     class FakeFlow:
         def run_local_server(self, **kwargs: Any) -> None:
@@ -186,7 +205,8 @@ class AddressFlow:
 
 @pytest.mark.parametrize("browser_opened", [False, True])
 def test_the_sign_in_address_is_always_shown_even_when_the_browser_cannot_open(
-        client_file: Path, monkeypatch: pytest.MonkeyPatch, browser_opened: bool) -> None:
+    client_file: Path, monkeypatch: pytest.MonkeyPatch, browser_opened: bool
+) -> None:
     opened: list[str] = []
     monkeypatch.setattr(auth.webbrowser, "open", lambda url, **kw: opened.append(url) or browser_opened)
     monkeypatch.setattr(auth.InstalledAppFlow, "from_client_config", lambda *a, **k: AddressFlow())
@@ -198,10 +218,10 @@ def test_the_sign_in_address_is_always_shown_even_when_the_browser_cannot_open(
     assert list(backend.items.values()) == ["synthetic-refresh"]
 
 
-def test_a_broken_browser_launcher_still_shows_the_address(
-        client_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_broken_browser_launcher_still_shows_the_address(client_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def broken(url: str, **kwargs: Any) -> bool:
         raise auth.webbrowser.Error("no browser")
+
     monkeypatch.setattr(auth.webbrowser, "open", broken)
     monkeypatch.setattr(auth.InstalledAppFlow, "from_client_config", lambda *a, **k: AddressFlow())
     notices: list[str] = []
@@ -211,8 +231,9 @@ def test_a_broken_browser_launcher_still_shows_the_address(
 
 def test_sign_in_timeout_is_short_typed_and_saves_nothing(client_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(auth.webbrowser, "open", lambda *a, **k: False)
-    monkeypatch.setattr(auth.InstalledAppFlow, "from_client_config",
-                        lambda *a, **k: AddressFlow(auth.WSGITimeoutError()))
+    monkeypatch.setattr(
+        auth.InstalledAppFlow, "from_client_config", lambda *a, **k: AddressFlow(auth.WSGITimeoutError())
+    )
     backend = MemoryKeyring()
     with pytest.raises(auth.SignInTimedOut, match="timed out"):
         auth.authorize(auth.load_client(client_file), cast(KeyringBackend, backend), write=lambda _: None)
@@ -229,18 +250,21 @@ def test_ctrl_c_during_sign_in_is_a_cancel_not_a_crash(client_file: Path, monkey
 
 
 def test_a_waiting_sign_in_can_be_cancelled_from_another_thread(
-        client_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    client_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Real local server and real flow, no network: cancel_authorization() returns the wait at once."""
     import threading
     import time
+
     monkeypatch.setattr(auth.webbrowser, "open", lambda *a, **k: False)
     failures: list[BaseException] = []
     backend = MemoryKeyring()
 
     def sign_in() -> None:
         try:
-            auth.authorize(auth.load_client(client_file), cast(KeyringBackend, backend), timeout=60,
-                           write=lambda _: None)
+            auth.authorize(
+                auth.load_client(client_file), cast(KeyringBackend, backend), timeout=60, write=lambda _: None
+            )
         except BaseException as error:
             failures.append(error)
 
@@ -257,6 +281,7 @@ def test_a_waiting_sign_in_can_be_cancelled_from_another_thread(
 
 def test_disconnect_works_without_the_credentials_file_using_the_saved_account(tmp_path: Path) -> None:
     from syllabus_app.google import GoogleConnection
+
     backend = MemoryKeyring()
     backend.set_password(auth.SERVICE, "saved-account", "synthetic-refresh")
     backend.set_password(auth.SERVICE, "another-client", "preserved")
@@ -268,6 +293,7 @@ def test_disconnect_works_without_the_credentials_file_using_the_saved_account(t
 
 def test_disconnect_never_claims_success_when_it_cannot_know_what_to_remove(tmp_path: Path) -> None:
     from syllabus_app.google import GoogleConnection
+
     backend = MemoryKeyring()
     backend.set_password(auth.SERVICE, "somebody", "synthetic-refresh")
     result = GoogleConnection(tmp_path / "missing.json", cast(KeyringBackend, backend)).disconnect(None)
@@ -277,6 +303,7 @@ def test_disconnect_never_claims_success_when_it_cannot_know_what_to_remove(tmp_
 
 def test_disconnect_reports_when_nothing_was_stored_and_verifies_deletion(client_file: Path) -> None:
     from syllabus_app.google import GoogleConnection
+
     connection = GoogleConnection(client_file, cast(KeyringBackend, MemoryKeyring()))
     result = connection.disconnect()
     assert not result.removed and "No saved Google login" in result.message
@@ -293,11 +320,13 @@ def test_disconnect_reports_when_nothing_was_stored_and_verifies_deletion(client
 
 
 def test_a_cancel_during_slow_server_startup_still_ends_the_wait(
-        client_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    client_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Quit before the local server is listening (slow bind on macOS): the wait must still end promptly."""
     import http.server
     import threading
     import time
+
     monkeypatch.setattr(auth.webbrowser, "open", lambda *a, **k: False)
     bound = threading.Event()
     original_bind = http.server.HTTPServer.server_bind
@@ -312,8 +341,9 @@ def test_a_cancel_during_slow_server_startup_still_ends_the_wait(
 
     def sign_in() -> None:
         try:
-            auth.authorize(auth.load_client(client_file), cast(KeyringBackend, MemoryKeyring()), timeout=60,
-                           write=lambda _: None)
+            auth.authorize(
+                auth.load_client(client_file), cast(KeyringBackend, MemoryKeyring()), timeout=60, write=lambda _: None
+            )
         except BaseException as error:
             failures.append(error)
 

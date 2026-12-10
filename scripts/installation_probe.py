@@ -53,13 +53,17 @@ def main() -> int:
     assert syllabus_app.__file__ is not None
     assert Path(syllabus_app.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
     assert callable(GoogleConnection) and callable(default_client_path)
-    print(f"Platform: {platform.system()} {platform.release()} / {platform.machine()} / Python {platform.python_version()}")
+    print(
+        f"Platform: {platform.system()} {platform.release()} / {platform.machine()} / Python {platform.python_version()}"
+    )
     print(f"OCR: rapidocr {version('rapidocr')}, onnxruntime {version('onnxruntime')}")
 
     # A synthetic image-only PDF exercises PDFium, Pillow, actual models and ONNX.
     source = directory / "scanned syllabus.pdf"
     with Image.new("RGB", (1600, 450), "white") as scan:
-        ImageDraw.Draw(scan).text((70, 100), "Final exam December 15, 2026 at 15:00.", fill="black", font=ImageFont.load_default(size=44))
+        ImageDraw.Draw(scan).text(
+            (70, 100), "Final exam December 15, 2026 at 15:00.", fill="black", font=ImageFont.load_default(size=44)
+        )
         scan.save(source, "PDF", resolution=150)
     store = Store(directory / "work.sqlite3")
     provider = SimulatedProvider(directory / "simulation.sqlite3")
@@ -108,26 +112,53 @@ def main() -> int:
     finally:
         provider.close()
         store.close()
-    entrypoint = Path(sysconfig.get_path("scripts")) / ("syllabus-calendar.exe" if os.name == "nt" else "syllabus-calendar")
+    entrypoint = Path(sysconfig.get_path("scripts")) / (
+        "syllabus-calendar.exe" if os.name == "nt" else "syllabus-calendar"
+    )
     result = subprocess.run(
         [str(entrypoint), "--simulate", "--data-dir", str(directory)],
-        input="4\nAmerica/New_York\n2026-12-15\nyes\nno\n8\n", text=True,
-        encoding="utf-8", capture_output=True, check=True,
+        input="4\nAmerica/New_York\n2026-12-15\nyes\nno\n8\n",
+        text=True,
+        encoding="utf-8",
+        capture_output=True,
+        check=True,
         env={**os.environ, "PYTHONUTF8": "1"},
     )
     assert "TRIAL Caf\u00e9" in result.stdout and "Final exam" in result.stdout
     assert "Saved work is ready" in result.stdout and "Could not" not in result.stdout
     print("PASS installed terminal entrypoint, Unicode/spaced paths and saved weekly review")
     clear_command = [str(entrypoint), "--simulate", "--data-dir", str(directory), "--clear-through", "2026-09-01"]
-    cancelled = subprocess.run(clear_command, input="\n", text=True, encoding="utf-8", capture_output=True,
-                               env={**os.environ, "PYTHONUTF8": "1"}, timeout=60)
+    cancelled = subprocess.run(
+        clear_command,
+        input="\n",
+        text=True,
+        encoding="utf-8",
+        capture_output=True,
+        env={**os.environ, "PYTHONUTF8": "1"},
+        timeout=60,
+    )
     assert cancelled.returncode == 2 and "Cancelled; no deletion" in cancelled.stdout
-    cleared = subprocess.run(clear_command, input=f"DELETE {target.calendar_id} THROUGH 2026-09-01\n",
-                             text=True, encoding="utf-8", capture_output=True, check=True,
-                             env={**os.environ, "PYTHONUTF8": "1"}, timeout=60)
+    cleared = subprocess.run(
+        clear_command,
+        input=f"DELETE {target.calendar_id} THROUGH 2026-09-01\n",
+        text=True,
+        encoding="utf-8",
+        capture_output=True,
+        check=True,
+        env={**os.environ, "PYTHONUTF8": "1"},
+        timeout=60,
+    )
     assert cleared.stdout.count("DELETED:") == 1 and "Google confirms it is gone" in cleared.stdout, cleared.stdout
-    repeated = subprocess.run(clear_command, input="", text=True, encoding="utf-8", capture_output=True,
-                              check=True, env={**os.environ, "PYTHONUTF8": "1"}, timeout=60)
+    repeated = subprocess.run(
+        clear_command,
+        input="",
+        text=True,
+        encoding="utf-8",
+        capture_output=True,
+        check=True,
+        env={**os.environ, "PYTHONUTF8": "1"},
+        timeout=60,
+    )
     assert "No eligible events" in repeated.stdout
     store = Store(directory / "work.sqlite3")
     provider = SimulatedProvider(directory / "simulation.sqlite3")

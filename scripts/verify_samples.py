@@ -35,10 +35,7 @@ def main() -> int:
     parser.add_argument("files", type=Path, nargs="+", help="All three supplied PDF paths")
     args = parser.parse_args()
     records = json.loads(MANIFEST.read_text(encoding="utf-8"))["sources"]
-    expected = {
-        r["filename"]: ExpectedSource(r["filename"], r["sha256"], tuple(r["page_routes"]))
-        for r in records
-    }
+    expected = {r["filename"]: ExpectedSource(r["filename"], r["sha256"], tuple(r["page_routes"])) for r in records}
     names = [path.name for path in args.files]
     if len(names) != len(set(names)) or set(names) != set(expected):
         parser.error("Supply each registered file exactly once: " + ", ".join(expected))

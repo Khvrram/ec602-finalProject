@@ -12,8 +12,17 @@ from syllabus_app.domain import Course, confirm, revise
 from syllabus_app.simulation import SimulatedProvider, validate_event
 from syllabus_app.store import Store
 from syllabus_app.sync import (
-    NotFound, ProviderError, Throttled, accept_remote_version, check_calendar, execute, inspect_conflict, preview,
-    same_payload, select_target, unrecorded_warning,
+    NotFound,
+    ProviderError,
+    Throttled,
+    accept_remote_version,
+    check_calendar,
+    execute,
+    inspect_conflict,
+    preview,
+    same_payload,
+    select_target,
+    unrecorded_warning,
 )
 from syllabus_app.terminal import Terminal
 
@@ -54,6 +63,7 @@ def remote_count(provider) -> int:
 
 
 # --- honest outcomes (#94) --------------------------------------------------------------------------
+
 
 def test_outcomes_name_what_happened_for_each_kind(state) -> None:
     store, provider, course, target = state
@@ -132,6 +142,7 @@ def test_stale_cancel_of_a_create_that_never_reached_google_keeps_its_id(state) 
 
 
 # --- 404 is not "deleted" (#90) ----------------------------------------------------------------------
+
 
 def test_a_single_404_for_an_event_this_app_made_is_retried_not_recorded_as_deleted(state) -> None:
     store, provider, course, target = state
@@ -236,6 +247,7 @@ def test_batch_stops_after_repeated_throttling_and_the_next_sync_converges(state
 
 # --- outside changes (#73) ---------------------------------------------------------------------------
 
+
 def test_check_reports_an_event_deleted_outside_and_offers_recreation_with_a_fresh_id(state) -> None:
     store, provider, course, target = state
     keep, gone = approved(store, course, "Keep"), approved(store, course, "Gone")
@@ -335,6 +347,7 @@ def test_sync_menu_runs_the_explicit_check_and_prints_what_changed(state) -> Non
 
 # --- ownership and copies (#93) ---------------------------------------------------------------------
 
+
 def test_new_events_carry_a_stable_workspace_identifier_that_never_causes_updates(state) -> None:
     store, provider, course, target = state
     item = approved(store, course)
@@ -369,6 +382,7 @@ def test_first_sync_warns_when_the_calendar_already_holds_unrecorded_app_events(
 
 # --- robustness to server normalisation (#119) -------------------------------------------------------
 
+
 def test_a_server_that_trims_and_cleans_text_still_converges_to_sent(state) -> None:
     store, provider, course, target = state
 
@@ -396,6 +410,7 @@ def test_cosmetic_text_differences_are_equal_but_real_changes_are_not() -> None:
 
 # --- the simulation enforces Google's rules (#119) ---------------------------------------------------
 
+
 def test_simulation_rejects_what_google_rejects_and_reserves_deleted_ids(state) -> None:
     store, provider, course, target = state
     approved(store, course)
@@ -417,6 +432,7 @@ def test_simulation_rejects_what_google_rejects_and_reserves_deleted_ids(state) 
         provider.create(target, "UPPER-case", payload)
     provider.delete(target, remote.id, remote.version)
     from syllabus_app.sync import Conflict
+
     with pytest.raises(Conflict, match="reserved"):
         provider.create(target, remote.id, payload)
     assert provider.get(target, remote.id) is None  # a cancelled stub

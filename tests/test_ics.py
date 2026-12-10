@@ -41,8 +41,16 @@ def test_control_character_fuzz_of_three_hundred_events_exports_no_control_bytes
     junk = [chr(c) for c in (*range(0, 32), *range(127, 160), 0x202E, 0x2066, 0x200F)]
     for index in range(300):
         noise = "".join(rng.choice(junk) for _ in range(6))
-        add_manual(store, course, f"Event {index}{noise}x", "2026-12-10", "09:00", "10:00",
-                   tags=(f"tag{noise}",), reviewed=True)
+        add_manual(
+            store,
+            course,
+            f"Event {index}{noise}x",
+            "2026-12-10",
+            "09:00",
+            "10:00",
+            tags=(f"tag{noise}",),
+            reviewed=True,
+        )
     exported = build_calendar(store, NOW)
     assert exported.count == 300 and not exported.skipped
     assert only_htab_controls(exported.content) and "‮" not in exported.content
@@ -61,7 +69,9 @@ def test_timed_events_keep_their_zone_opaque_and_relative_alarms(workspace):
     store, course = workspace
     two_course_workspace(store, course)
     text = build_calendar(store, NOW).content.replace("\r\n ", "")
-    assert "DTSTART;TZID=America/New_York:20260615T100000" in text and "DTSTART;TZID=Europe/London:20260330T090000" in text
+    assert (
+        "DTSTART;TZID=America/New_York:20260615T100000" in text and "DTSTART;TZID=Europe/London:20260330T090000" in text
+    )
     assert text.count("TRANSP:OPAQUE") == 2 and text.count("TRANSP:TRANSPARENT") == 1  # The all-day item is free.
     assert "TRIGGER:-PT1440M" in text and "TRIGGER:-PT15M" in text and "TRIGGER:-PT900M" in text
     assert "VALUE=DATE-TIME" not in text
@@ -96,7 +106,9 @@ def test_plain_export_shows_per_course_counts_and_exports_the_chosen_course(work
     skipped = tmp_path / "skipped.ics"
     run_plain(store, [Pick("Export ICS"), "1", str(skipped), "no", Pick("Quit")])
     assert not skipped.exists()
-    run_plain(store, [Pick("Export ICS"), "1", str(skipped), "", Pick("Quit")])  # Enter at "Write file" performs the chosen export.
+    run_plain(
+        store, [Pick("Export ICS"), "1", str(skipped), "", Pick("Quit")]
+    )  # Enter at "Write file" performs the chosen export.
     assert skipped.exists()
 
 
@@ -112,7 +124,7 @@ def test_vtimezone_covers_daylight_saving_changes_around_the_events(workspace):
     store, course = workspace
     add_manual(store, course, "Exam", "2026-06-15", "10:00", "11:00", "exam", reviewed=True)
     text = build_calendar(store, NOW).content
-    zone_block = text[text.index("BEGIN:VTIMEZONE"):text.index("END:VTIMEZONE")]
+    zone_block = text[text.index("BEGIN:VTIMEZONE") : text.index("END:VTIMEZONE")]
     assert "TZOFFSETFROM:-0500\r\nTZOFFSETTO:-0400" in zone_block and "BEGIN:DAYLIGHT" in zone_block
     assert "TZOFFSETFROM:-0400\r\nTZOFFSETTO:-0500" in zone_block and "TZNAME:EDT" in zone_block
     assert "DTSTART:20260308T020000" in zone_block and "DTSTART:20261101T020000" in zone_block

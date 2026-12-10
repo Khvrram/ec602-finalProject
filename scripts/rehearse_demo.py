@@ -63,10 +63,12 @@ def describe(entries: list[tuple[int, str]]) -> str:
 def git_stamp() -> tuple[str, bool | None]:
     """Record the commit and dirty state, or note that Git metadata is unavailable (for example a ZIP download)."""
     try:
-        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, check=True, text=True,
-                              encoding="utf-8", capture_output=True).stdout.strip()
-        status = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, check=True, text=True,
-                                encoding="utf-8", capture_output=True).stdout
+        head = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, check=True, text=True, encoding="utf-8", capture_output=True
+        ).stdout.strip()
+        status = subprocess.run(
+            ["git", "status", "--porcelain"], cwd=ROOT, check=True, text=True, encoding="utf-8", capture_output=True
+        ).stdout
     except (OSError, subprocess.CalledProcessError):
         return "unavailable", None
     return head, bool(status)
@@ -107,63 +109,194 @@ def run_demo(directory: Path) -> dict[str, object]:
         assert not any("Could not complete" in line for line in transcript[before:]), title
 
     try:
-        session("1. Create, import, correct, organize and confirm", [
-            Pick("Courses"), Pick("Create course"), "DEMO 101", "Fall", "2026", "America/New_York", "yes",
-            Pick("Courses"), Pick("Edit selected course"), "", "", "", "", "9", "", "", "yes", "yes",
-            Pick("Import / Add work"), Pick("PDF or UTF-8"), str(source),
-            Pick("Review"), Pick("Import proposals"), Pick("Assignment Alpha"), Pick("Correct proposal"),
-            "Assignment Alpha", "assignment", "2026-12-16", "18:00", "-", "yes",
-            Pick("Review"), Pick("Import proposals"), Pick("Assignment Alpha"), Pick("Keep as new draft"),
-            Pick("Review"), Pick("Import proposals"), Pick("Project outline"), Pick("Keep as new draft"),
-            Pick("Review"), Pick("Saved work"), Pick("Assignment Alpha"), Pick("Importance / tags"),
-            "yes", "demo", "no", "10", "yes",
-            Pick("Review"), Pick("Saved work"), Pick("Assignment Alpha"), Pick("Confirm date"), "yes",
-            Pick("Quit"),
-        ])
+        session(
+            "1. Create, import, correct, organize and confirm",
+            [
+                Pick("Courses"),
+                Pick("Create course"),
+                "DEMO 101",
+                "Fall",
+                "2026",
+                "America/New_York",
+                "yes",
+                Pick("Courses"),
+                Pick("Edit selected course"),
+                "",
+                "",
+                "",
+                "",
+                "9",
+                "",
+                "",
+                "yes",
+                "yes",
+                Pick("Import / Add work"),
+                Pick("PDF or UTF-8"),
+                str(source),
+                Pick("Review"),
+                Pick("Import proposals"),
+                Pick("Assignment Alpha"),
+                Pick("Correct proposal"),
+                "Assignment Alpha",
+                "assignment",
+                "2026-12-16",
+                "18:00",
+                "-",
+                "yes",
+                Pick("Review"),
+                Pick("Import proposals"),
+                Pick("Assignment Alpha"),
+                Pick("Keep as new draft"),
+                Pick("Review"),
+                Pick("Import proposals"),
+                Pick("Project outline"),
+                Pick("Keep as new draft"),
+                Pick("Review"),
+                Pick("Saved work"),
+                Pick("Assignment Alpha"),
+                Pick("Importance / tags"),
+                "yes",
+                "demo",
+                "no",
+                "10",
+                "yes",
+                Pick("Review"),
+                Pick("Saved work"),
+                Pick("Assignment Alpha"),
+                Pick("Confirm date"),
+                "yes",
+                Pick("Quit"),
+            ],
+        )
         alpha, outline = store.items()
         assert (alpha.title, alpha.day, alpha.start, alpha.review_status) == (
-            "Assignment Alpha", "2026-12-16", "18:00", "confirmed",
+            "Assignment Alpha",
+            "2026-12-16",
+            "18:00",
+            "confirmed",
         )
         assert outline.day is None and outline.date_status == "needs_date"
 
-        session("2. No syllabus, then a later announcement", [
-            Pick("Courses"), Pick("Create course"), "DEMO 102", "Fall", "2026", "America/New_York", "yes",
-            Pick("Courses"), Pick("Edit selected course"), "", "", "", "", "10", "", "", "yes", "yes",
-            Pick("Import / Add work"), Pick("Add manually"), "Project report", "assignment", "-", "yes",
-            Pick("Quit"),
-        ])
+        session(
+            "2. No syllabus, then a later announcement",
+            [
+                Pick("Courses"),
+                Pick("Create course"),
+                "DEMO 102",
+                "Fall",
+                "2026",
+                "America/New_York",
+                "yes",
+                Pick("Courses"),
+                Pick("Edit selected course"),
+                "",
+                "",
+                "",
+                "",
+                "10",
+                "",
+                "",
+                "yes",
+                "yes",
+                Pick("Import / Add work"),
+                Pick("Add manually"),
+                "Project report",
+                "assignment",
+                "-",
+                "yes",
+                Pick("Quit"),
+            ],
+        )
         report_id = store.items()[-1].id
-        session("3. Merge the date into the same manual task", [
-            Pick("Import / Add work"), Pick("Paste announcement"), "Project report due December 17, 2026.", ".",
-            Pick("Review"), Pick("Import proposals"), Pick("Project report"), Pick("Match to existing"),
-            Pick("Project report"), Pick("Accept proposed date/time"), "yes",
-            Pick("Review"), Pick("Saved work"), Pick("Project report"), Pick("Confirm date"), "yes",
-            Pick("Quit"),
-        ])
+        session(
+            "3. Merge the date into the same manual task",
+            [
+                Pick("Import / Add work"),
+                Pick("Paste announcement"),
+                "Project report due December 17, 2026.",
+                ".",
+                Pick("Review"),
+                Pick("Import proposals"),
+                Pick("Project report"),
+                Pick("Match to existing"),
+                Pick("Project report"),
+                Pick("Accept proposed date/time"),
+                "yes",
+                Pick("Review"),
+                Pick("Saved work"),
+                Pick("Project report"),
+                Pick("Confirm date"),
+                "yes",
+                Pick("Quit"),
+            ],
+        )
         assert len(store.items()) == 3 and store.item(report_id).day == "2026-12-17"
 
-        session("4. Choose primary, preview, Sync and repeat", [
-            Pick("Connections"), Pick("Select writable test calendar"), Pick("Simulated primary"), "yes",
-            Pick("Sync"), "yes", Pick("Sync"), Pick("Quit"),
-        ])
+        session(
+            "4. Choose primary, preview, Sync and repeat",
+            [
+                Pick("Connections"),
+                Pick("Select writable test calendar"),
+                Pick("Simulated primary"),
+                "yes",
+                Pick("Sync"),
+                "yes",
+                Pick("Sync"),
+                Pick("Quit"),
+            ],
+        )
         assert len(store.mappings()) == 2 and not preview(store, provider).operations
         original_ids = {item_id: mapping["remote_id"] for item_id, _, mapping in store.mappings()}
-        session("5. Weekly review, done status and reminder cancellation", [
-            Pick("Weekly review"), "America/New_York", "2026-12-16", "yes", "no",
-            Pick("Courses"), Pick("Select course"), Pick("DEMO 101"),
-            Pick("Review"), Pick("Saved work"), Pick("Assignment Alpha"), Pick("Importance / tags"),
-            "yes", "demo", "yes", "10", "yes",
-            Pick("Review"), Pick("Saved work"), Pick("Assignment Alpha"), Pick("Confirm date"), "yes",
-            Pick("Sync"), "yes", Pick("Sync"), Pick("Quit"),
-        ])
+        session(
+            "5. Weekly review, done status and reminder cancellation",
+            [
+                Pick("Weekly review"),
+                "America/New_York",
+                "2026-12-16",
+                "yes",
+                "no",
+                Pick("Courses"),
+                Pick("Select course"),
+                Pick("DEMO 101"),
+                Pick("Review"),
+                Pick("Saved work"),
+                Pick("Assignment Alpha"),
+                Pick("Importance / tags"),
+                "yes",
+                "demo",
+                "yes",
+                "10",
+                "yes",
+                Pick("Review"),
+                Pick("Saved work"),
+                Pick("Assignment Alpha"),
+                Pick("Confirm date"),
+                "yes",
+                Pick("Sync"),
+                "yes",
+                Pick("Sync"),
+                Pick("Quit"),
+            ],
+        )
         saved = store.items()
         store.close()
         store = Store(workspace / "work.sqlite3")
         assert store.items() == saved
-        session("6. Restart and re-import without losing edits", [
-            Pick("Import / Add work"), Pick("PDF or UTF-8"), str(source),
-            Pick("Weekly review"), "America/New_York", "2026-12-16", "yes", "no", Pick("Sync"), Pick("Quit"),
-        ])
+        session(
+            "6. Restart and re-import without losing edits",
+            [
+                Pick("Import / Add work"),
+                Pick("PDF or UTF-8"),
+                str(source),
+                Pick("Weekly review"),
+                "America/New_York",
+                "2026-12-16",
+                "yes",
+                "no",
+                Pick("Sync"),
+                Pick("Quit"),
+            ],
+        )
         assert len(store.items()) == 3 and not any(store.candidates(course.id) for course in store.courses())
         assert {item_id: mapping["remote_id"] for item_id, _, mapping in store.mappings()} == original_ids
         plan = preview(store, provider)
@@ -179,12 +312,18 @@ def run_demo(directory: Path) -> dict[str, object]:
         assert provider.db.execute("SELECT count(*) FROM events").fetchone()[0] == 2
         head, dirty = git_stamp()
         summary: dict[str, object] = {
-            "mode": "simulation", "commit": head, "working_tree_dirty": dirty,
-            "clock": now.isoformat(), "courses": len(store.courses()),
-            "saved_items": len(store.items()), "needs_dates": sum(item.day is None for item in store.items()),
-            "simulated_events": len(original_ids), "repeat_operations": len(plan.operations),
+            "mode": "simulation",
+            "commit": head,
+            "working_tree_dirty": dirty,
+            "clock": now.isoformat(),
+            "courses": len(store.courses()),
+            "saved_items": len(store.items()),
+            "needs_dates": sum(item.day is None for item in store.items()),
+            "simulated_events": len(original_ids),
+            "repeat_operations": len(plan.operations),
             "later_date_preserved_id": store.item(report_id).id == report_id,
-            "google_delivery_observed": False, "notification_observed": False,
+            "google_delivery_observed": False,
+            "notification_observed": False,
         }
         (directory / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
         return summary
@@ -198,7 +337,12 @@ def run_demo(directory: Path) -> dict[str, object]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=Path("output/demo-rehearsal"), help="A NEW folder; existing folders are never overwritten")
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=Path("output/demo-rehearsal"),
+        help="A NEW folder; existing folders are never overwritten",
+    )
     args = parser.parse_args()
     try:
         result = run_demo(args.output)

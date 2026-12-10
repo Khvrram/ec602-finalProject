@@ -75,7 +75,7 @@ def test_timed_out_sign_in_offers_try_again_and_enter_accepts(store, monkeypatch
     client = tmp_path / "client.json"
     client.write_text("{}", encoding="utf-8")
     # 1) Connections > Sign in or reconnect; 2) credentials path; 3) Enter at "Try again"; 4) calendar; 5) confirm.
-    terminal, output, remaining = menu(store, [Pick("Sign in or reconnect"), str(client), "", "1", "yes"])
+    terminal, output, remaining = menu(store, [Pick("Sign in or reconnect"), str(client), "", Pick("Primary"), "yes"])
     terminal.connections()
     assert attempts == [True, True] and next(remaining, None) is None
     assert any("timed out" in line.lower() and "Try again" in line for line in output)
@@ -109,10 +109,13 @@ def fake_connection_class(keyring: MemoryKeyring):
     class Connection(GoogleConnection):
         def __init__(self, path):
             super().__init__(path, cast(KeyringBackend, keyring))
+
     return Connection
 
 
-def test_disconnect_after_restart_without_the_json_removes_the_token_and_says_so(store, monkeypatch, tmp_path: Path) -> None:
+def test_disconnect_after_restart_without_the_json_removes_the_token_and_says_so(
+    store, monkeypatch, tmp_path: Path
+) -> None:
     keyring = MemoryKeyring()
     keyring.set_password(auth.SERVICE, "saved-account", "synthetic-refresh")
     store.set_setting("google_client", str(tmp_path / "moved-away.json"))

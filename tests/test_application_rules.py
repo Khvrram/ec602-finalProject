@@ -51,7 +51,19 @@ def test_plain_merge_hides_the_date_option_for_undated_proposals(workspace):
     saved = add_manual(store, course, "Project proposal", "2026-12-30", "09:00", "10:00", reviewed=True)
     undated_candidate(store, course)
     # Review > Import proposals > first > Match to existing > saved item > keep-my-fields > yes
-    transcript = run_plain(store, [Pick("Review"), Pick("Import proposals"), "1", Pick("Match to existing work"), "1", "1", "yes", Pick("Quit")])
+    transcript = run_plain(
+        store,
+        [
+            Pick("Review"),
+            Pick("Import proposals"),
+            Pick("Project"),
+            Pick("Match to existing work"),
+            Pick("Project proposal"),
+            Pick("Keep my"),
+            "yes",
+            Pick("Quit"),
+        ],
+    )
     assert "Accept proposed date/time" not in transcript
     item = store.item(saved.id)
     assert (item.day, item.start, item.end, item.review_status) == ("2026-12-30", "09:00", "10:00", "draft")
@@ -63,10 +75,18 @@ def test_plain_merge_hides_the_date_option_for_undated_proposals(workspace):
 ANNOUNCEMENT = "Quiz 5 due January 12, 2027 at 09:00.\nBring a calculator."
 
 
-@pytest.mark.parametrize("variant", [
-    ANNOUNCEMENT + "\n", "\n\n" + ANNOUNCEMENT, ANNOUNCEMENT.replace("\n", "\r\n"), ANNOUNCEMENT.replace("\n", "\r"),
-    ANNOUNCEMENT.replace(" ", "  "), "  " + ANNOUNCEMENT + "   \n\n", ANNOUNCEMENT.replace("\n", " \t\n"),
-])
+@pytest.mark.parametrize(
+    "variant",
+    [
+        ANNOUNCEMENT + "\n",
+        "\n\n" + ANNOUNCEMENT,
+        ANNOUNCEMENT.replace("\n", "\r\n"),
+        ANNOUNCEMENT.replace("\n", "\r"),
+        ANNOUNCEMENT.replace(" ", "  "),
+        "  " + ANNOUNCEMENT + "   \n\n",
+        ANNOUNCEMENT.replace("\n", " \t\n"),
+    ],
+)
 def test_same_announcement_with_different_whitespace_is_not_imported_twice(workspace, variant):
     store, course = workspace
     first = import_text(store, course, ANNOUNCEMENT)
@@ -84,6 +104,7 @@ def test_genuinely_different_text_is_a_new_source(workspace):
 
 
 # --- Weekly review (#87) ---
+
 
 def week_at(store, moment, day="2026-12-14"):
     return weekly_view(store, moment, "America/New_York", date.fromisoformat(day))

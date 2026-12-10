@@ -9,7 +9,7 @@ from dataclasses import replace
 
 import pytest
 
-from plain import Pick, run_plain
+from plain import Pick, Script, run_plain
 from syllabus_app.application import add_manual, reconfirm_work, reconfirmable, weekly_view
 from syllabus_app.domain import Course, confirm, encode, new_id, revise
 from syllabus_app.ics import build_calendar
@@ -74,7 +74,13 @@ def test_reminder_default_change_only_affects_work_using_the_default(workspace):
     assert store.update_course(replace(course, timed_reminder_minutes=60), course) == 2
     status = {name: store.item(item.id).review_status for name, item in items.items()}
     # The explicit reminder, the all-day item and the done item (no alarm) are unaffected.
-    assert status == {"timed": "draft", "point": "draft", "allday": "confirmed", "explicit": "confirmed", "done": "confirmed"}
+    assert status == {
+        "timed": "draft",
+        "point": "draft",
+        "allday": "confirmed",
+        "explicit": "confirmed",
+        "done": "confirmed",
+    }
 
 
 def test_point_deadline_length_affects_only_work_without_an_end(workspace):
@@ -152,8 +158,10 @@ def test_main_menu_falls_back_to_no_course_when_the_selected_course_is_unusable(
 
 def test_main_menu_stops_after_repeated_failures_instead_of_looping(workspace, monkeypatch):
     store, course = workspace
+
     def explode(key):
         raise sqlite3.OperationalError("disk I/O error")
+
     monkeypatch.setattr(store, "setting", explode)
     output = []
     Terminal(store, None, read=lambda prompt: pytest.fail("No input should be requested"), write=output.append).run()
@@ -256,8 +264,10 @@ def test_a_locked_migration_reports_clearly_and_a_retry_works(tmp_path):
 
 def test_manual_entry_is_atomic(workspace, monkeypatch):
     store, course = workspace
+
     def explode(*args):
         raise RuntimeError("disk failure")
+
     monkeypatch.setattr(store, "_write_item", explode)
     with pytest.raises(RuntimeError):
         add_manual(store, course, "Exam 1", "2026-12-15", reviewed=True)
@@ -282,11 +292,20 @@ SECTION = "Class times: R 16:00-17:00 discussion section"
 def save_sessions(store, course, source_text, name, *, start=None, end=None, previously_reviewed=False):
     from syllabus_app.application import import_text
     from syllabus_app.meetings import expand_meetings
+
     import_text(store, course, source_text, name)
     proposal = next(p for p in store.meeting_proposals(course.id) if store.source(p.source_id).name == name)
     pattern = proposal.patterns[0]
-    drafts = expand_meetings(proposal, course, pattern.weekdays, start or pattern.start, end or pattern.end,
-                             date(2026, 9, 3), date(2026, 9, 3), set())
+    drafts = expand_meetings(
+        proposal,
+        course,
+        pattern.weekdays,
+        start or pattern.start,
+        end or pattern.end,
+        date(2026, 9, 3),
+        date(2026, 9, 3),
+        set(),
+    )
     items = tuple(replace(confirm(i, course), revision=1) for i in drafts)
     store.save_meetings(proposal, items, store.items(course.id), course, previously_reviewed=previously_reviewed)
     return items
@@ -310,14 +329,18 @@ def test_an_overlapping_class_is_still_retained_for_review(workspace):
 def test_meeting_review_adds_the_non_overlapping_section_and_retains_the_overlap(workspace):
     from syllabus_app.application import import_text
     from syllabus_app.meeting_review import review_meetings
+
     store, course = workspace
     save_sessions(store, course, LECTURE, "lecture.txt")
     import_text(store, course, SECTION, "section.txt")
-    output = []
-    answers = iter(["1", "2026-09-03", "2026-09-03", "-", "", "", "", "15", "yes"])
-    review_meetings(Terminal(store, read=lambda _: next(answers), write=output.append))
-    assert any("16:00" in line and "Class" in line for line in output)
-    assert sorted((i.start, i.end) for i in store.items(course.id) if i.kind == "meeting") == [("13:30", "14:30"), ("16:00", "17:00")]
+    script = Script([Pick("section.txt"), "2026-09-03", "2026-09-03", "-", "", "", "", "15", "yes"])
+    review_meetings(Terminal(store, read=script.read, write=script.write))
+    script.assert_consumed()
+    assert any("16:00" in line and "Class" in line for line in script.transcript)
+    assert sorted((i.start, i.end) for i in store.items(course.id) if i.kind == "meeting") == [
+        ("13:30", "14:30"),
+        ("16:00", "17:00"),
+    ]
 
 
 def test_restoring_a_class_on_a_date_that_has_one_warns_and_needs_confirmation(workspace):
@@ -327,14 +350,19 @@ def test_restoring_a_class_on_a_date_that_has_one_warns_and_needs_confirmation(w
     right = save_sessions(store, course, "Lectures: Tue Thu 17:30-19:15", "right.txt")[0]
     assert store.meeting_conflicts(store.item(wrong.id), store.items(course.id), overlap_only=False) == [right]
     # My work / edit: Review > Removed work > the class > Restore removed work as draft > Enter (default: no).
-    transcript = run_plain(store, [Pick("Review"), Pick("Removed work"), "1", Pick("Restore removed work"), "", Pick("Quit")])
+    transcript = run_plain(
+        store, [Pick("Review"), Pick("Removed work"), "1", Pick("Restore removed work"), "", Pick("Quit")]
+    )
     assert "A class already exists on 2026-09-03" in transcript
     assert store.item(wrong.id).review_status == "removed"
-    transcript = run_plain(store, [Pick("Review"), Pick("Removed work"), "1", Pick("Restore removed work"), "yes", "yes", Pick("Quit")])
+    transcript = run_plain(
+        store, [Pick("Review"), Pick("Removed work"), "1", Pick("Restore removed work"), "yes", "yes", Pick("Quit")]
+    )
     assert store.item(wrong.id).review_status == "draft"
 
 
 # --- Duplicate, rename and delete courses (#100) ---
+
 
 def test_duplicate_course_name_term_year_is_rejected_even_when_spelled_differently(workspace):
     store, course = workspace
@@ -386,6 +414,7 @@ def test_select_course_rows_are_distinguishable(workspace):
 def course_deletion_setup(tmp_path, store, course):
     from syllabus_app.simulation import SimulatedProvider
     from syllabus_app.sync import execute, preview, select_target
+
     provider = SimulatedProvider(tmp_path / "remote.sqlite3")
     target = select_target(store, provider, "primary")
     other = Course.create("KEEP", "Fall", 2026, "UTC")
@@ -398,6 +427,7 @@ def course_deletion_setup(tmp_path, store, course):
 
 def test_deleting_a_course_previews_then_removes_only_its_work_and_keeps_mappings(workspace, tmp_path):
     from syllabus_app.sync import preview
+
     store, course = workspace
     provider, target, other, kept, items = course_deletion_setup(tmp_path, store, course)
     try:
@@ -421,10 +451,18 @@ def test_plain_delete_course_previews_and_enter_keeps_everything_while_yes_delet
     store, course = workspace
     confirmed_work(store, course)
     # Courses > More course actions > Delete this course > answer the confirmation.
-    transcript = run_plain(store, [Pick("Courses"), Pick("More course actions"), Pick("Delete this course"), "", Pick("Quit")])  # Enter keeps the course: deletion has no one-key path.
-    assert "DELETE DEMO" in transcript and "5 saved items" in transcript and "Course kept — nothing was deleted." in transcript
+    transcript = run_plain(
+        store, [Pick("Courses"), Pick("More course actions"), Pick("Delete this course"), "", Pick("Quit")]
+    )  # Enter keeps the course: deletion has no one-key path.
+    assert (
+        "DELETE DEMO" in transcript
+        and "5 saved items" in transcript
+        and "Course kept — nothing was deleted." in transcript
+    )
     assert [c.id for c in store.courses()] == [course.id]
-    transcript = run_plain(store, [Pick("Courses"), Pick("More course actions"), Pick("Delete this course"), "yes", Pick("Quit")])
+    transcript = run_plain(
+        store, [Pick("Courses"), Pick("More course actions"), Pick("Delete this course"), "yes", Pick("Quit")]
+    )
     assert "Course DEMO deleted: 5 saved items removed" in transcript and "no course selected" in transcript
     assert store.courses() == [] and all(i.review_status == "removed" for i in store.items())
 
@@ -433,7 +471,9 @@ def test_edit_course_with_enter_through_every_prompt_reports_no_changes(workspac
     store, course = workspace
     before = snapshot(confirmed_work(store, course) and store)
     # Courses > Edit selected course; Enter accepts all eight defaults; the all-day question defaults to yes.
-    transcript = run_plain(store, [Pick("Courses"), Pick("Edit selected course"), "", "", "", "", "", "", "", "", Pick("Quit")])
+    transcript = run_plain(
+        store, [Pick("Courses"), Pick("Edit selected course"), "", "", "", "", "", "", "", "", Pick("Quit")]
+    )
     assert "No changes to save." in transcript
     assert snapshot(store) == before
     assert store.course(course.id) == course
@@ -442,6 +482,22 @@ def test_edit_course_with_enter_through_every_prompt_reports_no_changes(workspac
 def test_edit_course_timezone_reports_how_many_items_returned_to_review(workspace):
     store, course = workspace
     confirmed_work(store, course)
-    transcript = run_plain(store, [Pick("Courses"), Pick("Edit selected course"), "", "", "", "America/Chicago", "", "", "", "", "yes", Pick("Quit")])
+    transcript = run_plain(
+        store,
+        [
+            Pick("Courses"),
+            Pick("Edit selected course"),
+            "",
+            "",
+            "",
+            "America/Chicago",
+            "",
+            "",
+            "",
+            "",
+            "yes",
+            Pick("Quit"),
+        ],
+    )
     assert "4 confirmed items moved back to draft" in transcript
     assert store.course(course.id).timezone == "America/Chicago"

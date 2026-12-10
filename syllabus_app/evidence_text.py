@@ -11,14 +11,18 @@ from syllabus_app.domain import Evidence
 
 LIMIT = 150
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])")
-TRAILING_TIME = re.compile(r"[,\s]*(?:at|@|from|by|before)?\s*\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?"
-                           r"(?:\s*[-–]\s*\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?)?", re.IGNORECASE)
+TRAILING_TIME = re.compile(
+    r"[,\s]*(?:at|@|from|by|before)?\s*\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?"
+    r"(?:\s*[-–]\s*\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?)?",
+    re.IGNORECASE,
+)
 STOPWORDS = {"the", "and", "due", "for", "exam", "date"}
 
 
 def words(text: str) -> set[str]:
     return {w for w in re.findall(r"[a-z0-9]{2,}", text.casefold()) if w not in STOPWORDS} or set(
-        re.findall(r"[a-z0-9]{2,}", text.casefold()))
+        re.findall(r"[a-z0-9]{2,}", text.casefold())
+    )
 
 
 def clauses(sentence: str) -> list[str]:
@@ -48,7 +52,7 @@ def evidence_sentence(context: str, title: str) -> str:
     wanted = words(title)
     options = [clause for sentence in SENTENCE_END.split(text) for clause in clauses(sentence)] or [text]
     best = max(options, key=lambda option: (len(wanted & words(option)), bool(find_dates(option))))
-    return best if len(best) <= LIMIT else best[:LIMIT - 1].rstrip() + "…"
+    return best if len(best) <= LIMIT else best[: LIMIT - 1].rstrip() + "…"
 
 
 def evidence_line(evidence: Evidence, title: str, source_name: str = "") -> str:

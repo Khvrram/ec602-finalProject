@@ -15,18 +15,57 @@ PAGE_COUNTER = re.compile(r"^\s*page\s+\d+(?:\s*(?:of|/)\s*\d+)?\s*$", re.IGNORE
 LINK = re.compile(r"\[([^\]\n]*)\]\((?:[^)\s]*)\)")
 URL = re.compile(r"(?:https?://|www\.|mailto:)[^\s)>\]]+", re.IGNORECASE)
 BARE_DOMAIN = re.compile(
-    r"(?<![\w@.])(?:[A-Za-z0-9-]+\.)+(?:edu|com|org|net|gov|io|us|uk|ca|info)\b(?:/\S*)?", re.IGNORECASE)
+    r"(?<![\w@.])(?:[A-Za-z0-9-]+\.)+(?:edu|com|org|net|gov|io|us|uk|ca|info)\b(?:/\S*)?", re.IGNORECASE
+)
 EMAIL = re.compile(r"\S+@\S+\.\S+")
 TRAILING_PAGE_COUNT = re.compile(r"\s+\d{1,3}/\d{1,3}\s*$")
 LEADER_DOTS = re.compile(r"(?:\s?\.){3,}\s*")
 GUTTER = re.compile(r"(?<=\S)(?: {3,}|\t+)(?=\S)")
 ABBREVIATIONS = {
-    "mon", "tue", "tues", "wed", "thu", "thur", "thurs", "fri", "sat", "sun", "jan", "feb", "mar", "apr",
-    "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec", "dr", "prof", "mr", "mrs", "ms", "no", "fig",
-    "vs", "etc", "st", "ch", "sec", "pp", "approx", "ex", "eg", "ie", "al",
+    "mon",
+    "tue",
+    "tues",
+    "wed",
+    "thu",
+    "thur",
+    "thurs",
+    "fri",
+    "sat",
+    "sun",
+    "jan",
+    "feb",
+    "mar",
+    "apr",
+    "jun",
+    "jul",
+    "aug",
+    "sep",
+    "sept",
+    "oct",
+    "nov",
+    "dec",
+    "dr",
+    "prof",
+    "mr",
+    "mrs",
+    "ms",
+    "no",
+    "fig",
+    "vs",
+    "etc",
+    "st",
+    "ch",
+    "sec",
+    "pp",
+    "approx",
+    "ex",
+    "eg",
+    "ie",
+    "al",
 }
 URL_FRAGMENT = re.compile(
-    r"[^\s,;]*(?:://|\bwww\.|\.(?:aspx?|html?|php|jsp|pdf|edu|com|org|net|gov)\b)[^\s,;]*", re.IGNORECASE)
+    r"[^\s,;]*(?:://|\bwww\.|\.(?:aspx?|html?|php|jsp|pdf|edu|com|org|net|gov)\b)[^\s,;]*", re.IGNORECASE
+)
 SENTENCE_END = re.compile(r"([A-Za-z]*)([.!?])(\s+)(?=[A-Z\"'(\[])")
 
 
@@ -66,7 +105,7 @@ def split_sentences(text: str) -> list[str]:
         word = match[1].lower()
         if match[2] == "." and (word in ABBREVIATIONS or len(word) == 1):
             continue
-        parts.append(text[start:match.start(2) + 1])
+        parts.append(text[start : match.start(2) + 1])
         start = match.end()
     parts.append(text[start:])
     return [part.strip() for part in parts if part.strip()]
@@ -101,9 +140,9 @@ def drop_unbalanced_brackets(text: str) -> str:
             opened.append(index)
         elif char in ")]":
             if not opened:
-                return drop_unbalanced_brackets(text[index + 1:])
+                return drop_unbalanced_brackets(text[index + 1 :])
             opened.pop()
-    return text[:opened[0]] if opened else text
+    return text[: opened[0]] if opened else text
 
 
 def clean_ocr_title(text: str, uncertain: tuple[str, ...] | list[str] = ()) -> str:

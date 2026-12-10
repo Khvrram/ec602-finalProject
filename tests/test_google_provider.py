@@ -16,7 +16,15 @@ from syllabus_app.domain import Course, confirm, revise
 from fake_google import CalendarServer
 from syllabus_app.google import GoogleApi, GoogleProvider, remote_event
 from syllabus_app.store import Store
-from syllabus_app.sync import Conflict, ProviderError, accept_remote_version, execute, preview, select_target, same_payload
+from syllabus_app.sync import (
+    Conflict,
+    ProviderError,
+    accept_remote_version,
+    execute,
+    preview,
+    select_target,
+    same_payload,
+)
 
 
 @pytest.fixture
@@ -66,9 +74,11 @@ def test_canonical_account_pagination_readonly_and_switch_guard(connected):
 def test_repeated_calendar_page_stops_without_writing(connected, monkeypatch):
     store, course, server, provider, target = connected
     calls = []
+
     def repeated_page(method, path, **kwargs):
         calls.append((method, path))
         return {"items": [], "nextPageToken": "same-page"}
+
     monkeypatch.setattr(server, "call", repeated_page)
     with pytest.raises(ProviderError, match="repeated a calendar page"):
         provider.calendars()
@@ -96,11 +106,14 @@ def test_google_clear_checks_ownership_protection_and_conditional_delete(connect
     assert not preview(store, provider).operations
 
 
-@pytest.mark.parametrize("change", [
-    {"attendees": [{"email": "guest@example.invalid"}]},
-    {"recurrence": ["RRULE:FREQ=DAILY"]},
-    {"extendedProperties": {"private": {"app": "different-app"}}},
-])
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"attendees": [{"email": "guest@example.invalid"}]},
+        {"recurrence": ["RRULE:FREQ=DAILY"]},
+        {"extendedProperties": {"private": {"app": "different-app"}}},
+    ],
+)
 def test_clear_rechecks_protection_after_confirmation(connected, change):
     store, course, server, provider, target = connected
     approved(store, course)
@@ -118,6 +131,7 @@ def test_app_event_listing_reads_empty_pages_and_rejects_unstable_results(connec
     send(store, provider)
     raw = deepcopy(next(iter(server.events.values())))
     calls = []
+
     def paged(method, path, *, params=None, **kwargs):
         assert method == "GET" and path.endswith("/events")
         assert params is not None
@@ -130,6 +144,7 @@ def test_app_event_listing_reads_empty_pages_and_rejects_unstable_results(connec
         if failure == "malformed":
             return {"items": None}
         return {"items": [{**raw, "etag": "changed"}] if failure == "changed" else [raw]}
+
     monkeypatch.setattr(server, "call", paged)
     if failure:
         with pytest.raises(ProviderError):
@@ -186,7 +201,10 @@ def test_all_day_conversion_colors_reminders_and_conditional_patch_preserve_othe
     assert server.events[remote["id"]]["reminders"]["overrides"] == [{"method": "popup", "minutes": 30}]
 
 
-@pytest.mark.parametrize("extra", [{"attendees": [{"email": "guest@example.invalid"}]}, {"recurrence": ["RRULE:FREQ=DAILY"]}, {"locked": True}])
+@pytest.mark.parametrize(
+    "extra",
+    [{"attendees": [{"email": "guest@example.invalid"}]}, {"recurrence": ["RRULE:FREQ=DAILY"]}, {"locked": True}],
+)
 def test_external_meetings_cannot_be_overwritten_even_with_same_app_marker(connected, extra):
     store, course, server, provider, target = connected
     item = approved(store, course)
@@ -276,6 +294,7 @@ def test_malformed_calendar_response_is_recoverable(bad):
     class BrokenServer:
         def call(self, *args, **kwargs):
             return bad
+
     with pytest.raises(ProviderError, match="unreadable"):
         GoogleProvider(BrokenServer()).calendars()
 
@@ -284,19 +303,24 @@ def test_calendar_timezone_change_invalidates_an_approved_preview(connected):
     store, course, server, provider, target = connected
     approved(store, course, all_day=True, start=None)
     plan = preview(store, provider)
+
     class ChangedCalendar(GoogleProvider):
         def resolve(self, calendar_id):
             return replace(target, timezone="America/Los_Angeles")
+
     with pytest.raises(ValueError, match="Calendar selection changed"):
         execute(store, ChangedCalendar(server), plan)
     assert not server.events
 
 
 def test_equivalent_timezone_aliases_do_not_cause_false_conflicts():
-    assert same_payload({"start": {"dateTime": "2026-12-10T18:00:00-05:00", "timeZone": "US/Eastern"}},
-                        {"start": {"dateTime": "2026-12-10T23:00:00Z", "timeZone": "America/New_York"}})
-    assert not same_payload({"start": {"dateTime": "2026-12-10T18:00:00-05:00"}},
-                            {"start": {"dateTime": "2026-12-10T18:00:00Z"}})
+    assert same_payload(
+        {"start": {"dateTime": "2026-12-10T18:00:00-05:00", "timeZone": "US/Eastern"}},
+        {"start": {"dateTime": "2026-12-10T23:00:00Z", "timeZone": "America/New_York"}},
+    )
+    assert not same_payload(
+        {"start": {"dateTime": "2026-12-10T18:00:00-05:00"}}, {"start": {"dateTime": "2026-12-10T18:00:00Z"}}
+    )
 
 
 def test_one_invalid_target_reminder_does_not_block_other_approved_work(connected):
@@ -314,16 +338,20 @@ def test_one_invalid_target_reminder_does_not_block_other_approved_work(connecte
 def test_pending_unperformed_all_day_write_requires_review_after_calendar_zone_change(connected):
     store, course, server, provider, target = connected
     item = approved(store, course, all_day=True, start=None)
+
     class InterruptedProvider(GoogleProvider):
         timezone = target.timezone
         interrupted = True
+
         def resolve(self, calendar_id):
             return replace(super().resolve(calendar_id), timezone=self.timezone)
+
         def create(self, target, event_id, payload):
             if self.interrupted:
                 self.interrupted = False
                 raise ProviderError("Interrupted before sending")
             return super().create(target, event_id, payload)
+
     interrupted = InterruptedProvider(server)
     assert send(store, interrupted)[0].status == "retry"
     interrupted.timezone = "America/Los_Angeles"

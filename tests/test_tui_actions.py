@@ -29,6 +29,7 @@ def drive(tmp_path: Path, journey, size=(100, 38), **options):
             await journey(app, pilot)
             lines.extend(app.output_lines)
             await quit_app(app, pilot)
+
     asyncio.run(main())
     return lines
 
@@ -63,16 +64,20 @@ def test_remove_syllabus_enter_removes_and_escape_changes_nothing(tmp_path):
                 assert said(app, "Cancelled. Previously saved work is preserved.")
             else:
                 assert said(app, "Syllabus ec602_syl.pdf removed: 2 suggestions dismissed, 0 saved items removed")
+
     drive(tmp_path, journey)
 
 
 def test_remove_syllabus_enter_removes_imported_classes_and_suggestions(tmp_path):
     course = workspace(tmp_path)
     with open_store(tmp_path) as store:
-        source = import_text(store, course, "Lecture times: T TR 13:30-15:15\nFinal exam December 15, 2026", "ec602_syl.pdf")
+        source = import_text(
+            store, course, "Lecture times: T TR 13:30-15:15\nFinal exam December 15, 2026", "ec602_syl.pdf"
+        )
         from dataclasses import replace
         from datetime import date
         from syllabus_app.meetings import expand_meetings
+
         proposal = store.meeting_proposals(course.id)[0]
         drafts = expand_meetings(proposal, course, (1, 3), "13:30", "15:15", date(2026, 9, 1), date(2026, 9, 17), set())
         items = tuple(replace(confirm(i, course), revision=1) for i in drafts)
@@ -89,6 +94,7 @@ def test_remove_syllabus_enter_removes_imported_classes_and_suggestions(tmp_path
         await pilot.press("enter")
         await wait_prompt(app, pilot, home=True)
         assert said(app, "removed: 1 suggestions dismissed, 6 saved items removed, 0 shared items kept as drafts.")
+
     drive(tmp_path, journey)
     with open_store(tmp_path) as store:
         assert store.source_removed(source.id) and not store.candidates(course.id)
@@ -122,6 +128,7 @@ def test_courses_create_edit_select_with_enter_only(tmp_path):
         await pilot.press("enter")
         await wait_prompt(app, pilot, home=True)
         assert said(app, "Already using NEWCO; nothing changed.")
+
     drive(tmp_path, journey)
     with open_store(tmp_path) as store:
         assert [c.name for c in store.courses()] == ["DEMO", "NEWCO"]
@@ -133,6 +140,7 @@ def test_first_run_home_highlights_create_a_course(tmp_path):
         assert request.prompt.options[0].startswith("Create a course")
         await pilot.press("enter")
         await wait_prompt(app, pilot, "Courses")
+
     asyncio.run(_run_without_course(tmp_path, journey))
 
 
@@ -170,6 +178,7 @@ def test_mark_done_keeps_review_state_and_enter_saves(tmp_path):
             await pilot.press("enter")
             await wait_prompt(app, pilot, home=True)
             assert said(app, f"Marked done: {title}")
+
     drive(tmp_path, journey)
     with open_store(tmp_path) as store:
         assert (store.item(draft.id).done, store.item(draft.id).review_status) == (True, "draft")
@@ -182,7 +191,9 @@ def test_remove_item_and_restore_enter_perform_and_report(tmp_path):
     async def journey(app, pilot):
         await choose(app, pilot, "My work")
         request = await wait_prompt(app, pilot, "Choose work")
-        app.query_one(OptionList).highlighted = next(i for i, o in enumerate(request.prompt.options) if "Confirmed" in o)
+        app.query_one(OptionList).highlighted = next(
+            i for i, o in enumerate(request.prompt.options) if "Confirmed" in o
+        )
         await pilot.press("enter")
         await wait_prompt(app, pilot, "Work actions")
         await choose(app, pilot, "Remove this item")
@@ -190,6 +201,7 @@ def test_remove_item_and_restore_enter_perform_and_report(tmp_path):
         await pilot.press("enter")
         await wait_prompt(app, pilot, home=True)
         assert said(app, "Marked Confirmed for removal. It was never sent to Google, so Sync has nothing to delete.")
+
     drive(tmp_path, journey)
     with open_store(tmp_path) as store:
         assert store.item(confirmed.id).review_status == "removed"
@@ -197,8 +209,10 @@ def test_remove_item_and_restore_enter_perform_and_report(tmp_path):
 
 def test_discard_and_confirm_proposals_in_one_pass_with_summary(tmp_path):
     course = workspace(tmp_path)
-    text = ("Project outline due December 20, 2026 at 18:00.\nLab report due December 21, 2026 at 18:00.\n"
-            "Reading quiz due December 22, 2026 at 18:00.")
+    text = (
+        "Project outline due December 20, 2026 at 18:00.\nLab report due December 21, 2026 at 18:00.\n"
+        "Reading quiz due December 22, 2026 at 18:00."
+    )
     with open_store(tmp_path) as store:
         import_text(store, course, text)
         assert len(store.candidates(course.id)) == 3
@@ -223,15 +237,21 @@ def test_discard_and_confirm_proposals_in_one_pass_with_summary(tmp_path):
         await wait_prompt(app, pilot, "Review this proposal")
         await pilot.press("enter")  # 3: Suggested - keep as a new draft
         await wait_prompt(app, pilot, "Go to Sync now")
-        assert said(app, "Review summary: 3 proposals decided, 0 still pending. "
-                         "Saved work: 1 ready for Sync, 1 dated drafts to confirm, 0 missing dates.")
+        assert said(
+            app,
+            "Review summary: 3 proposals decided, 0 still pending. "
+            "Saved work: 1 ready for Sync, 1 dated drafts to confirm, 0 missing dates.",
+        )
         await pilot.press("enter")  # Not now: cancelling never writes.
         await wait_prompt(app, pilot, home=True)
         assert said(app, "Not syncing now — nothing was sent.")
+
     drive(tmp_path, journey)
     with open_store(tmp_path) as store:
         assert sorted((i.title, i.review_status) for i in store.items()) == [
-            ("Project outline", "confirmed"), ("Reading quiz", "draft")]
+            ("Project outline", "confirmed"),
+            ("Reading quiz", "draft"),
+        ]
 
 
 def test_custom_fix_defaults_never_merge_into_an_unrelated_or_ambiguous_item(tmp_path):
@@ -254,6 +274,7 @@ def test_custom_fix_defaults_never_merge_into_an_unrelated_or_ambiguous_item(tmp
         await wait_prompt(app, pilot, "Go to Sync")
         await pilot.press("enter")
         await wait_prompt(app, pilot, home=True)
+
     drive(tmp_path, journey)
     with open_store(tmp_path) as store:
         assert store.item(exam_a.id) == exam_a and len(store.items()) == 2
@@ -280,9 +301,12 @@ def test_ambiguous_custom_merge_requires_an_explicit_choice(tmp_path):
         await pilot.press("enter")  # Enter on the placeholder merges nothing.
         await wait_prompt(app, pilot, home=True)
         assert said(app, "No saved item chosen, so nothing was merged.")
+
     drive(tmp_path, journey)
     with open_store(tmp_path) as store:
-        assert store.item(first.id) == first and store.item(second.id) == second and len(store.candidates(course.id)) == 1
+        assert (
+            store.item(first.id) == first and store.item(second.id) == second and len(store.candidates(course.id)) == 1
+        )
 
 
 def test_adding_a_duplicate_exam_asks_first(tmp_path):
@@ -298,6 +322,7 @@ def test_adding_a_duplicate_exam_asks_first(tmp_path):
         await pilot.press("enter")  # Default: don't save.
         await wait_prompt(app, pilot, home=True)
         assert said(app, "Not saved — the existing item was kept.")
+
     drive(tmp_path, journey)
     with open_store(tmp_path) as store:
         assert len(store.items()) == 1
@@ -307,8 +332,15 @@ def synced_workspace(tmp_path, count=1):
     course = workspace(tmp_path)
     with open_store(tmp_path) as store:
         for number in range(count):
-            add_manual(store, course, f"Exam {number}", f"2026-12-{10 + number % 15:02d}", f"{8 + number % 10:02d}:00",
-                       kind="exam", reviewed=True)
+            add_manual(
+                store,
+                course,
+                f"Exam {number}",
+                f"2026-12-{10 + number % 15:02d}",
+                f"{8 + number % 10:02d}:00",
+                kind="exam",
+                reviewed=True,
+            )
         with closing(SimulatedProvider(tmp_path / "simulation.sqlite3")) as provider:
             select_target(store, provider, "primary")
     return course
@@ -327,6 +359,7 @@ def test_sync_enter_sends_without_deletions_and_declines_with_deletions(tmp_path
         with open_store(tmp_path) as store:
             item = store.items()[0]
             from dataclasses import replace
+
             store.save_item(replace(item, review_status="removed", revision=item.revision + 1), item.revision)
         await choose(app, pilot, "Sync changes")
         request = await wait_prompt(app, pilot, "1 delete")
@@ -334,6 +367,7 @@ def test_sync_enter_sends_without_deletions_and_declines_with_deletions(tmp_path
         await pilot.press("enter")
         await wait_prompt(app, pilot, home=True)
         assert said(app, "Cancelled — nothing was sent to the calendar.")
+
     drive(tmp_path, journey)
     with closing(SimulatedProvider(tmp_path / "simulation.sqlite3")) as provider:
         assert len(provider.app_events(provider.calendars()[0])) == 1
@@ -349,8 +383,11 @@ def test_large_sync_preview_is_fully_reachable_with_summary_and_buttons_pinned(t
         pane = app.query_one(PromptPane)
         body = app.query_one("#review-body", VerticalScroll)
         submit = app.query_one("#submit", Button)
-        await wait_for(pilot, lambda: body.max_scroll_y > 40 and submit.region.bottom <= app.size.height,
-                       "the preview to be laid out")
+        await wait_for(
+            pilot,
+            lambda: body.max_scroll_y > 40 and submit.region.bottom <= app.size.height,
+            "the preview to be laid out",
+        )
         assert body.max_scroll_y > 40  # The whole preview, not just the last lines, lives here.
         assert submit.region.bottom <= app.size.height
         assert pane.region.y <= 5  # The target/summary header is pinned at the top of the screen.
@@ -363,6 +400,7 @@ def test_large_sync_preview_is_fully_reachable_with_summary_and_buttons_pinned(t
         await pilot.press("escape")
         await wait_prompt(app, pilot, home=True)
         assert said(app, "Cancelled — nothing was sent to the calendar.")
+
     drive(tmp_path, journey, size=size)
     with closing(SimulatedProvider(tmp_path / "simulation.sqlite3")) as provider:
         assert not provider.app_events(provider.calendars()[0])
@@ -394,6 +432,7 @@ def test_class_sessions_save_enter_default_in_the_interface(tmp_path):
         await pilot.press("enter")
         await wait_prompt(app, pilot, home=True)
         assert said(app, "Saved 2 class sessions (2 confirmed locally).")
+
     drive(tmp_path, journey)
     with open_store(tmp_path) as store:
         assert len(store.items()) == 2
@@ -412,6 +451,7 @@ def test_select_calendar_enter_selects_and_reports(tmp_path):
         await pilot.press("enter")
         await wait_prompt(app, pilot, home=True)
         assert said(app, "Calendar selected: Simulated primary calendar")
+
     drive(tmp_path, journey)
     with open_store(tmp_path) as store:
         assert store.setting("target")["name"] == "Simulated primary calendar"
@@ -420,6 +460,7 @@ def test_select_calendar_enter_selects_and_reports(tmp_path):
 def test_more_course_actions_enter_performs_and_escape_changes_nothing(tmp_path):
     """Re-confirm, restore syllabus and delete course: Enter does what was chosen; Escape reports no change."""
     from dataclasses import replace
+
     course = workspace(tmp_path)
     with open_store(tmp_path) as store:
         add_manual(store, course, "Report", "2026-12-09", "10:00", reviewed=True)
@@ -475,6 +516,7 @@ def test_more_course_actions_enter_performs_and_escape_changes_nothing(tmp_path)
         await pilot.press("enter")  # Enter restores
         await wait_prompt(app, pilot, home=True)
         assert said(app, "Course DEMO restored: 1 items returned as drafts")
+
     drive(tmp_path, journey)
     with open_store(tmp_path) as store:
         assert [c.name for c in store.courses()] == ["DEMO"]

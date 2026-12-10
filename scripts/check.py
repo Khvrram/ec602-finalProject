@@ -25,8 +25,10 @@ def find_uv(root: Path = ROOT) -> str | None:
 
 def build_commands(root: Path = ROOT, uv: str | None = None) -> list[list[str]]:
     commands = [
-        [sys.executable, "-m", "pytest", "-q"],
+        # Coverage (line + branch, with the floor from pyproject.toml) is measured on this same run.
+        [sys.executable, "-m", "pytest", "-q", "--cov"],
         [sys.executable, "-m", "ruff", "check"],
+        [sys.executable, "-m", "ruff", "format", "--check"],
         [sys.executable, "-m", "ty", "check", "--python", sys.prefix],
     ]
     if uv:

@@ -20,11 +20,13 @@ uv run --locked --no-sync python scripts/check.py
 `.venv/Scripts/python.exe scripts/check.py` (Windows) or `./.venv/bin/python scripts/check.py` (Mac).
 A plain virtual environment with the development tools works the same way: `python scripts/check.py`.
 
-The gate runs pytest (300 s limit per test, which includes the documentation link and anchor
-check in `tests/test_docs.py`), `ruff check`, `ty check`, `uv lock --check` (when `uv` is found) and Git
+The gate runs pytest with coverage (120 s limit per test; the run fails below 87% line and branch
+coverage; the tests include the documentation link and anchor
+check in `tests/test_docs.py`), `ruff check`, `ruff format --check`, `ty check`, `uv lock --check` (when `uv` is found) and Git
 whitespace checks; Git steps are skipped in a ZIP download. The suite takes a few minutes because it
 runs real OCR. Lint covers real defects only (unused or undefined names, syntax problems,
-bug-prone patterns); `ruff format` is not enforced yet.
+bug-prone patterns). Run `ruff format` before committing; the one-time reformat commit is listed in
+`.git-blame-ignore-revs` (use `git config blame.ignoreRevsFile .git-blame-ignore-revs`).
 
 1. Test changed behavior and failure cases. For docs, check links, examples and accuracy.
 2. Use the affected workflow, review the complete diff a second time, and fix/retest findings.
