@@ -157,6 +157,14 @@ Check the account, calendar and each create/update/delete, then approve.
 Open the returned Google links to verify results. Repeating Sync without changes
 should produce no writes.
 
+Each Sync first checks the calendar with one request for events you deleted or edited
+in Google. They are listed and appear under sync failures; open **Review remote conflict**
+to recreate a deleted event (with a new ID) or to accept Google's version. Nothing is
+overwritten without that review. The preview also states each event's visibility:
+events are always **Private**; class sessions and exams show as **Busy**, deadlines as **Free**.
+Results say what happened: created, updated or deleted. "Cancelled" or "reconciled"
+means nothing new was sent; run Sync again.
+
 - **Update:** edit the saved item, **Save and confirm**, then Sync.
 - **Delete:** in My work, choose **Remove this item**, approve locally, then approve deletion in Sync.
 - **Restore:** open **My work > Removed work**, select the item, restore as a draft, then confirm and Sync.
@@ -164,8 +172,11 @@ should produce no writes.
   before allowing a local overwrite; it does not import Google's edits.
 
 Switching calendars preserves earlier events and mappings; it does not move them.
-Disconnect removes saved authorization, not Google events or reminders. Clean up
+Disconnect removes saved authorization, not Google events or reminders, and says whether a
+saved login was found; it works even if you moved the credentials file. Clean up
 unwanted events through Sync before disconnecting or discarding a workspace.
+Sign-in prints its web address if the browser does not open, waits two and a half
+minutes, then offers **Try again**.
 
 ## Clear older calendar events
 
@@ -178,6 +189,10 @@ Check the account, calendar and event list. Type the exact
 **Back / Esc** to cancel; blank Enter cannot delete anything.
 Unrelated/future events are excluded. Protected or changed events are skipped and
 reported. Deletions are verified and have no automatic undo.
+Only events this workspace sent are selected. Copies, events from another computer or
+workspace, and events with no local record are listed as **NOT SELECTED**; you must
+choose to include them. Pending Sync operations are reported before you type anything.
+No option skips the typed phrase, though the exact phrase may be piped in.
 
 Local work remains; unchanged cleared items are not resent by this workspace.
 To restore one, edit, confirm and Sync. After interruption, reopen this command to
@@ -236,7 +251,9 @@ duplicate repeated imports. Prefer direct Sync for managed updates.
 | No notification | Check future alarm time, Sync result and client settings; retain the missed result |
 | Saved work missing | Reopen the same `--data-dir`; relative paths depend on the terminal's folder |
 
-For help, send the action, exact error, OS/Python version and expected/actual result.
+For help, send the action, exact error, OS/Python version and expected/actual result,
+plus the last lines of `app.log` in your data folder (see **Saved data and backups**).
+It holds only error types, HTTP codes and Google error codes, never tokens or event text.
 Exclude credentials and unrelated calendar content. Volunteers use the
 [trial guides](docs/student-trial.md) and [results form](docs/student-trial-results.md).
 
@@ -324,6 +341,7 @@ Default workspaces: `%LOCALAPPDATA%\SyllabusCalendar` on Windows and
 Quit before copying a workspace; it contains private coursework, evidence and sync
 mappings. Deleting it does not delete Google events.
 
+The diagnostic log `app.log` (with two older rotated copies) is in the same folder.
 Authorization stays in Windows Credential Manager or macOS Keychain. Workspaces
 using the same client share that login; disconnecting affects them too, but does
 not sign your browser out. A backup moved to another computer may need sign-in.
