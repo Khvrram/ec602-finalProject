@@ -4,14 +4,8 @@ from dataclasses import dataclass
 import re
 import unicodedata
 
-from syllabus_calendar import DATE_PATTERN, parse_date
-from syllabus_app.domain import Evidence, Kind, WorkItem, clean_text, new_id
-
-
-@dataclass(frozen=True)
-class Page:
-    text: str
-    ocr: bool = False
+from syllabus_app.dates import DATE_PATTERN, parse_date
+from syllabus_app.domain import Evidence, Kind, Page, WorkItem, clean_text, new_id
 
 
 @dataclass(frozen=True)

@@ -8,7 +8,7 @@ from typing import Any, cast
 import pytest
 from keyring.backend import KeyringBackend
 
-from scripts import google_auth as auth
+from syllabus_app import google_auth as auth
 from syllabus_app.google_auth import forget
 from keyring.errors import KeyringError
 
@@ -48,7 +48,7 @@ def test_rejects_bad_client_without_echoing_values(client_file: Path, field: str
     data = json.loads(client_file.read_text())
     data["installed"][field] = value
     client_file.write_text(json.dumps(data))
-    with pytest.raises(auth.ProofError) as caught:
+    with pytest.raises(auth.AuthError) as caught:
         auth.load_client(client_file)
     assert "synthetic-client-secret" not in str(caught.value)
     assert "example.invalid" not in str(caught.value)
@@ -57,7 +57,7 @@ def test_rejects_bad_client_without_echoing_values(client_file: Path, field: str
 def test_requires_a_desktop_client(client_file: Path) -> None:
     data = json.loads(client_file.read_text())
     client_file.write_text(json.dumps({"web": data["installed"]}))
-    with pytest.raises(auth.ProofError):
+    with pytest.raises(auth.AuthError):
         auth.load_client(client_file)
 
 
@@ -81,7 +81,7 @@ def test_pkce_loopback_scope_check_and_refresh_only_storage(
     client = auth.load_client(client_file)
     assert "synthetic-client-secret" not in repr(client)
     if len(granted) == 1:
-        with pytest.raises(auth.ProofError, match="Both Calendar permissions"):
+        with pytest.raises(auth.AuthError, match="Both Calendar permissions"):
             auth.authorize(client, cast(KeyringBackend, backend))
         assert backend.items == {}
     else:
@@ -96,7 +96,7 @@ def test_pkce_loopback_scope_check_and_refresh_only_storage(
 
 
 def test_missing_authorization_is_actionable(client_file: Path) -> None:
-    with pytest.raises(auth.ProofError, match="login command"):
+    with pytest.raises(auth.AuthError, match="Connections"):
         auth.stored_credentials(auth.load_client(client_file), cast(KeyringBackend, MemoryKeyring()))
 
 
@@ -117,7 +117,7 @@ def test_credential_store_failure_is_actionable_and_redacted(client_file: Path) 
     client = auth.load_client(client_file)
     backend = BrokenKeyring()
     backend.set_password(auth.SERVICE, client.keyring_name, "synthetic-refresh")
-    with pytest.raises(auth.ProofError) as caught:
+    with pytest.raises(auth.AuthError) as caught:
         forget(client, cast(KeyringBackend, backend))
     assert "private-token" not in str(caught.value)
     assert backend.get_password(auth.SERVICE, client.keyring_name) == "synthetic-refresh"
@@ -130,7 +130,7 @@ def test_supported_platform_locations(monkeypatch: pytest.MonkeyPatch, tmp_path:
     monkeypatch.setattr(auth.sys, "platform", "darwin")
     assert auth.default_client_path().parts[-3:] == ("SyllabusCalendar", "credentials", "google-desktop-macos.json")
     monkeypatch.setattr(auth.sys, "platform", "linux")
-    with pytest.raises(auth.ProofError, match="Windows and macOS"):
+    with pytest.raises(auth.AuthError, match="Windows and macOS"):
         auth.data_directory()
 
 
@@ -144,7 +144,7 @@ def test_denied_or_timed_out_login_saves_nothing(
 
     monkeypatch.setattr(auth.InstalledAppFlow, "from_client_config", lambda *args, **kwargs: FakeFlow())
     backend = MemoryKeyring()
-    with pytest.raises(auth.ProofError) as caught:
+    with pytest.raises(auth.AuthError) as caught:
         auth.authorize(auth.load_client(client_file), cast(KeyringBackend, backend))
     assert backend.items == {}
     assert "private-response" not in str(caught.value)

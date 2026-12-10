@@ -89,7 +89,7 @@ def check_reviewed_sources(directory: Path) -> None:
     provider = SimulatedProvider(directory / "source-remote.sqlite3")
     try:
         for course in store.courses():
-            custom = replace(course, color="9" if course.name == "EC602" else "10", color_override=True)
+            custom = replace(course, color="9" if course.name == "EC602" else "10")
             store.update_course(custom, course)
             for item in store.items(course.id):
                 if not item.important or item.tags != ("acceptance",) or item.reminder_minutes != 5:
@@ -145,7 +145,7 @@ def check_no_syllabus(directory: Path) -> None:
         store = Store(directory / "work.sqlite3")
         if store.item(original.id) != organized:
             raise ValueError("State did not survive restart")
-        custom = replace(course, color="11", color_override=True)
+        custom = replace(course, color="11")
         store.update_course(custom, course)
         import_text(store, custom, "Update: Project outline is due November 24, 2026 at 18:00.")
         proposal = store.candidates(course.id)[0]

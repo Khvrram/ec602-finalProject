@@ -6,7 +6,7 @@ from dataclasses import replace
 from datetime import date, time
 from typing import TYPE_CHECKING
 
-from syllabus_app.domain import WorkItem, confirm
+from syllabus_app.domain import COLORS, WorkItem, confirm
 from syllabus_app.meetings import DAY_NAMES, expand_meetings, parse_weekdays
 
 if TYPE_CHECKING:
@@ -76,11 +76,26 @@ def review_meetings(ui: Terminal) -> None:
                 ui.say("  " + ui.label(saved))
             continue
         approved = replace(confirm(item, course), revision=1)
-        ui.show(approved)
         new.append(approved)
     if not generated:
         ui.say("No sessions in that range after exclusions. Proposal remains pending; check the source, dates, and weekdays.")
         return
-    if ui.yes(f"Confirm source, weekdays, times, exclusions and reminder; save {len(new)} new class sessions locally and finish this proposal"):
-        ui.store.save_meetings(proposal, tuple(new), existing, course)
-        ui.say("Class sessions saved. Sync is still required to send them to Google Calendar.")
+    reminder_label = "off" if reminder == -1 else f"{reminder} minutes before"
+    ui.say(f"\n{course.name} | {course.timezone} | {COLORS[course.color]} | Reminder: {reminder_label}")
+    ui.say("Date        Start–End    Class / source page (* = OCR)")
+    for item in new:
+        pages = ", ".join(f"{e.page}{'*' if e.ocr else ''}" for e in item.evidence)
+        ui.say(f"{item.day}  {item.start}–{item.end}  {item.title} / p. {pages}")
+    while True:
+        answer = ui.ask(f"Save {len(new)} new class sessions locally and finish this proposal? yes / no / details", "no").lower()
+        if answer in {"y", "yes"}:
+            ui.store.save_meetings(proposal, tuple(new), existing, course)
+            ui.say("Class sessions saved. Sync is still required to send them to Google Calendar.")
+            return
+        if answer in {"n", "no"}:
+            return
+        if answer == "details":
+            for item in new:
+                ui.show(item)
+        else:
+            ui.say("Choose yes, no, or details.")

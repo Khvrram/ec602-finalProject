@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from datetime import date, timedelta
 import re
-from typing import Any
 import unicodedata
 
-from syllabus_calendar import DATE_PATTERN, parse_date
-from syllabus_app.domain import Course, Evidence, WorkItem, confirm, new_id
-from syllabus_app.extraction import Page, times
+from syllabus_app.dates import DATE_PATTERN, parse_date
+from syllabus_app.domain import Course, DatedSession, Evidence, MeetingPattern, MeetingProposal, Page, WorkItem, confirm, new_id
+from syllabus_app.extraction import times
 
 DAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 ALIASES = {
@@ -55,42 +53,6 @@ def parse_weekdays(text: str) -> tuple[int, ...]:
     if not days:
         raise ValueError("Supply at least one weekday")
     return tuple(sorted(days))
-
-
-@dataclass(frozen=True)
-class MeetingPattern:
-    label: str
-    weekdays: tuple[int, ...]
-    start: str | None
-    end: str | None
-    evidence: Evidence
-
-
-@dataclass(frozen=True)
-class DatedSession:
-    day: str
-    title: str
-    start: str | None
-    end: str | None
-    evidence: Evidence
-
-
-@dataclass(frozen=True)
-class MeetingProposal:
-    source_id: str
-    course_id: str
-    patterns: tuple[MeetingPattern, ...]
-    sessions: tuple[DatedSession, ...]
-    excluded: tuple[str, ...]
-    dated: bool
-    warnings: tuple[str, ...] = ()
-
-    @classmethod
-    def from_data(cls, data: dict[str, Any]) -> MeetingProposal:
-        return cls(data["source_id"], data["course_id"],
-                   tuple(MeetingPattern(p["label"], tuple(p["weekdays"]), p["start"], p["end"], Evidence(**p["evidence"])) for p in data["patterns"]),
-                   tuple(DatedSession(s["day"], s["title"], s["start"], s["end"], Evidence(**s["evidence"])) for s in data["sessions"]),
-                   tuple(data["excluded"]), data["dated"], tuple(data["warnings"]))
 
 
 def extract_meetings(pages: list[Page], course_id: str, source_id: str, year: int) -> MeetingProposal | None:

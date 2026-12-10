@@ -7,8 +7,7 @@ from pathlib import Path
 import pytest
 
 from syllabus_app.application import import_file, import_text, weekly_view
-from syllabus_app.domain import Course, confirm, revise
-from syllabus_app.extraction import Page
+from syllabus_app.domain import Course, Page, confirm, revise
 from syllabus_app.ics import export_calendar
 from syllabus_app.meetings import expand_meetings, extract_meetings, parse_weekdays
 from syllabus_app.simulation import SimulatedProvider
@@ -114,6 +113,18 @@ def run_review(store: Store, extra: list[str] | None = None) -> str:
     Terminal(store, read=read, write=output.append).run()
     assert next(entries, None) is None
     return "\n".join(output)
+
+
+def test_compact_preview_keeps_dates_and_optional_source_details(workspace) -> None:
+    store, course = workspace
+    compact = run_review(store, ["no", "8"])
+    for day in ("2026-09-01", "2026-09-08", "2026-09-10"):
+        assert f"{day}  13:30–15:15" in compact
+    assert compact.count("Reminder: 15 minutes before") == 1
+    assert "SHA-256" not in compact and not store.items()
+    expanded = run_review(store, ["details", "no", "8"])
+    assert "SHA-256" in expanded and "Lecture times: T TR" in expanded
+    assert not store.items() and store.meeting_proposals(course.id)
 
 
 def test_review_cancel_restart_sync_and_ics(workspace, tmp_path: Path) -> None:

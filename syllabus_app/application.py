@@ -13,10 +13,10 @@ from rapidocr.inference_engine.onnxruntime.main import ONNXRuntimeError
 from rapidocr.utils.load_image import LoadImageError
 from rapidocr.utils.process_img import ResizeImgError
 
-from syllabus_calendar import read_file
-from syllabus_app.domain import Course, Evidence, Kind, Source, WorkItem, clean_text, local_instant, new_id, revise, zone
-from syllabus_app.extraction import Page, extract
-from syllabus_app.meetings import MeetingProposal, extract_meetings
+from syllabus_app.sources import read_file
+from syllabus_app.domain import Course, Evidence, Kind, MeetingProposal, Page, Source, WorkItem, clean_text, local_instant, new_id, revise, zone
+from syllabus_app.extraction import extract
+from syllabus_app.meetings import extract_meetings
 from syllabus_app.store import Store
 
 
@@ -44,7 +44,7 @@ def import_file(store: Store, course: Course, path: Path) -> Source:
         existing = store.find_source(course.id, hashlib.sha256(content).hexdigest())
         if existing and store.meeting_scan_complete(existing.id):
             return existing
-        pages = [Page(p["text"], p["ocr"]) for p in read_file(path)]
+        pages = read_file(path)
         # Refuse a file changed while OCR/read was running; evidence must match its hash.
         if path.read_bytes() != content:
             raise ValueError("The source changed while reading it; import again")

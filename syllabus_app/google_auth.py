@@ -1,6 +1,5 @@
-"""Desktop OAuth shared by the application and the compatibility proof CLI."""
+"""Google Desktop OAuth with tokens stored in the native credential store."""
 
-import argparse
 import hashlib
 import json
 import logging
@@ -29,15 +28,12 @@ SCOPES = (
 )
 AUTH_URI = "https://accounts.google.com/o/oauth2/auth"
 TOKEN_URI = "https://oauth2.googleapis.com/token"
+# Retain the original namespace so existing users stay signed in.
 SERVICE = "SyllabusCalendar.GoogleProof"
 
 
 class AuthError(ProviderError):
     """An actionable error whose message contains no credentials or responses."""
-
-
-# Backward-compatible name and credential namespace retain the Sprint 1 login.
-ProofError = AuthError
 
 
 def data_directory() -> Path:
@@ -122,7 +118,7 @@ def stored_credentials(client: DesktopClient, backend: KeyringBackend) -> Creden
     except (KeyringError, OSError):
         raise AuthError("The native credential store could not be read.") from None
     if not refresh_token:
-        raise AuthError("No saved authorization for this client. Use Connections to sign in (or the Google login command).")
+        raise AuthError("No saved authorization for this client. Use Connections to sign in.")
     return Credentials(
         None, refresh_token=refresh_token, token_uri=TOKEN_URI,
         client_id=client.client_id, client_secret=client.client_secret, scopes=SCOPES,
@@ -164,28 +160,3 @@ def forget(client: DesktopClient, backend: KeyringBackend) -> None:
             backend.delete_password(SERVICE, client.keyring_name)
     except (KeyringError, OSError):
         raise AuthError("Could not remove authorization from the native credential store.") from None
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("validate", "login"))
-    parser.add_argument("--client", type=Path)
-    args = parser.parse_args()
-    try:
-        client = load_client(args.client or default_client_path())
-        if args.action == "validate":
-            print("PASS: Google Desktop client structure and Google endpoints are valid. Account access is not yet proven.")
-        else:
-            authorize(client, native_keyring())
-            print("PASS: Google authorization saved in the native credential store. No calendar events were written.")
-        return 0
-    except AuthError as error:
-        print(f"STOP: {error}", file=sys.stderr)
-        return 1
-    except KeyboardInterrupt:
-        print("Sign-in cancelled; no calendar events were written.", file=sys.stderr)
-        return 130
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

@@ -3,6 +3,7 @@
 from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
+import json
 import sqlite3
 
 import pytest
@@ -10,6 +11,38 @@ import pytest
 from syllabus_app.application import add_manual, correct_proposal, import_file, import_text, merge_candidate, save_correction, suggested_matches, weekly_view
 from syllabus_app.domain import Course, confirm, eligible, event_payload, local_instant, revise
 from syllabus_app.store import StaleState, Store
+
+
+def test_older_records_keep_colors_sources_and_sync_mappings(tmp_path: Path) -> None:
+    path = tmp_path / "work.sqlite3"
+    store = Store(path)
+    course = replace(Course.create("LEGACY", "Fall", 2026, "UTC"), color="11")
+    store.add_course(course)
+    item = add_manual(store, course, "Saved report", "2026-12-10")
+    source = store.source(item.evidence[0].source_id)
+    mapping = {"event_id": "existing-event", "version": "existing-version"}
+    store.save_mapping(item.id, "original-target", mapping, None)
+    # Records written before cleanup included these otherwise unused fields.
+    with store.db:
+        for table, identity, field, value in [("courses", course.id, "color_override", True), ("sources", source.id, "result", "readable")]:
+            data = json.loads(store.db.execute(f"SELECT data FROM {table} WHERE id=?", (identity,)).fetchone()[0])
+            data[field] = value
+            store.db.execute(f"UPDATE {table} SET data=? WHERE id=?", (json.dumps(data), identity))
+    store.close()
+    reopened = Store(path)
+    try:
+        assert reopened.courses() == [course] and reopened.course(course.id) == course
+        assert reopened.source(source.id) == source and reopened.item(item.id) == item
+        updated = replace(course, name="Renamed")
+        reopened.update_course(updated, course)
+        assert reopened.course(course.id) == updated
+        assert reopened.item(item.id).id == item.id
+        assert reopened.mapping(item.id, "original-target") == mapping
+        with pytest.raises(StaleState, match="Course changed"):
+            reopened.update_course(replace(course, color="2"), course)
+        assert reopened.course(course.id) == updated
+    finally:
+        reopened.close()
 
 
 @pytest.fixture
@@ -87,14 +120,14 @@ def test_color_override_does_not_follow_import_or_importance(local) -> None:
     item = add_manual(store, course, "Report", "2026-11-19")
     approved = confirm(item, course)
     store.save_item(approved, item.revision)
-    custom = replace(course, color="11", color_override=True)
+    custom = replace(course, color="11")
     store.update_course(custom, course)
     changed = store.item(item.id)
     assert changed.review_status == "draft"
     marked = revise(changed, important=True)
     store.save_item(marked, changed.revision)
     import_text(store, custom, "Project details date TBA.")
-    assert store.course(course.id).color == "11" and store.course(course.id).color_override
+    assert store.course(course.id).color == "11"
     assert event_payload(confirm(marked, custom), custom)["colorId"] == "11"
 
 

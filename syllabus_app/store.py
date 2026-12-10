@@ -6,8 +6,7 @@ from pathlib import Path
 import sqlite3
 from typing import Any
 
-from syllabus_app.domain import Course, Source, WorkItem, encode, revise
-from syllabus_app.meetings import MeetingProposal
+from syllabus_app.domain import Course, MeetingProposal, Source, WorkItem, encode, revise
 
 
 class StaleState(ValueError):
@@ -58,13 +57,13 @@ class Store:
         self.db.close()
 
     def courses(self) -> list[Course]:
-        return [Course(**json.loads(row[0])) for row in self.db.execute("SELECT data FROM courses ORDER BY rowid")]
+        return [Course.from_data(json.loads(row[0])) for row in self.db.execute("SELECT data FROM courses ORDER BY rowid")]
 
     def course(self, course_id: str) -> Course:
         row = self.db.execute("SELECT data FROM courses WHERE id=?", (course_id,)).fetchone()
         if row is None:
             raise ValueError("Course not found")
-        return Course(**json.loads(row[0]))
+        return Course.from_data(json.loads(row[0]))
 
     def add_course(self, course: Course) -> None:
         with self.db:
@@ -75,9 +74,10 @@ class Store:
         if course.id != previous.id:
             raise ValueError("Course identity cannot change")
         with self.db:
-            result = self.db.execute("UPDATE courses SET data=? WHERE id=? AND data=?", (encode(course), course.id, encode(previous)))
-            if not result.rowcount:
+            self.db.execute("BEGIN IMMEDIATE")
+            if self.course(course.id) != previous:
                 raise StaleState("Course changed; reopen it before saving")
+            self.db.execute("UPDATE courses SET data=? WHERE id=?", (encode(course), course.id))
             for item in self.items(course.id):
                 if item.review_status != "removed":
                     self._write_item(revise(item), item.revision)
@@ -134,9 +134,7 @@ class Store:
         row = self.db.execute("SELECT data FROM sources WHERE id=?", (source_id,)).fetchone()
         if row is None:
             raise ValueError("Source not found")
-        data = json.loads(row[0])
-        data["page_ocr"], data["warnings"] = tuple(data["page_ocr"]), tuple(data["warnings"])
-        return Source(**data)
+        return Source.from_data(json.loads(row[0]))
 
     def find_source(self, course_id: str, digest: str) -> Source | None:
         row = self.db.execute("SELECT id FROM sources WHERE course_id=? AND digest=?", (course_id, digest)).fetchone()

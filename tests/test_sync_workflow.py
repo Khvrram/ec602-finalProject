@@ -310,7 +310,7 @@ def test_color_and_done_changes_update_same_event_after_confirmation(sync_state)
     send(store, provider)
     remote_id = store.mapping(item.id, target.key)["remote_id"]
     color = "11" if course.color != "11" else "10"
-    custom = replace(course, color=color, color_override=True)
+    custom = replace(course, color=color)
     store.update_course(custom, course)
     draft = store.item(item.id)
     changed = revise(draft, tags=("team",), important=True, done=True)

@@ -70,7 +70,6 @@ class Course:
     year: int
     timezone: str
     color: str
-    color_override: bool = False
     point_minutes: int = 15
     timed_reminder_minutes: int = 1440
     all_day_reminders: bool = True
@@ -94,6 +93,12 @@ class Course:
         name, term = clean_text(name, 100), clean_text(term, 100)
         color = str(int(hashlib.sha256(f"{name.casefold()}|{term}|{year}".encode()).hexdigest(), 16) % 11 + 1)
         return cls(new_id(), name, term, year, timezone, color)
+
+    @classmethod
+    def from_data(cls, data: dict[str, Any]) -> Course:
+        data = dict(data)
+        data.pop("color_override", None)  # Older records stored an unused flag.
+        return cls(**data)
 
 
 @dataclass(frozen=True)
@@ -119,7 +124,6 @@ class Source:
     version: int
     page_ocr: tuple[bool, ...]
     warnings: tuple[str, ...] = ()
-    result: str = "readable"
 
     def __post_init__(self) -> None:
         check_id(self.id)
@@ -129,6 +133,56 @@ class Source:
             raise ValueError("Source content requires a SHA-256 fingerprint")
         if self.version < 1:
             raise ValueError("Source versions start at 1")
+
+    @classmethod
+    def from_data(cls, data: dict[str, Any]) -> Source:
+        data = dict(data)
+        data.pop("result", None)  # All saved sources have already been read.
+        data["page_ocr"] = tuple(data["page_ocr"])
+        data["warnings"] = tuple(data["warnings"])
+        return cls(**data)
+
+
+@dataclass(frozen=True)
+class Page:
+    text: str
+    ocr: bool = False
+
+
+@dataclass(frozen=True)
+class MeetingPattern:
+    label: str
+    weekdays: tuple[int, ...]
+    start: str | None
+    end: str | None
+    evidence: Evidence
+
+
+@dataclass(frozen=True)
+class DatedSession:
+    day: str
+    title: str
+    start: str | None
+    end: str | None
+    evidence: Evidence
+
+
+@dataclass(frozen=True)
+class MeetingProposal:
+    source_id: str
+    course_id: str
+    patterns: tuple[MeetingPattern, ...]
+    sessions: tuple[DatedSession, ...]
+    excluded: tuple[str, ...]
+    dated: bool
+    warnings: tuple[str, ...] = ()
+
+    @classmethod
+    def from_data(cls, data: dict[str, Any]) -> MeetingProposal:
+        return cls(data["source_id"], data["course_id"],
+                   tuple(MeetingPattern(p["label"], tuple(p["weekdays"]), p["start"], p["end"], Evidence(**p["evidence"])) for p in data["patterns"]),
+                   tuple(DatedSession(s["day"], s["title"], s["start"], s["end"], Evidence(**s["evidence"])) for s in data["sessions"]),
+                   tuple(data["excluded"]), data["dated"], tuple(data["warnings"]))
 
 
 @dataclass(frozen=True)
