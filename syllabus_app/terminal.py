@@ -77,6 +77,7 @@ from syllabus_app.work_rules import duplicate_of, keep_state, saved_form, saved_
 
 
 NOTHING_CHANGED = "Cancelled — nothing was changed."
+PRACTICE_FOLDER = "practice"  # --simulate without --data-dir lives here, apart from the real saved work
 WINDOWS_RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 
 
@@ -1775,6 +1776,8 @@ def run_session(
     """Own connections on the calling thread; both interfaces use these workflows."""
     store = simulation = connection = terminal = None
     try:
+        if simulate:
+            write(f"Practice mode: this workspace is {directory}. It is separate from any real saved work.")
         store = Store(directory / "work.sqlite3")
         provider: Provider | None = None
         if simulate:
@@ -1840,7 +1843,10 @@ def main() -> int:
     )
     parser.add_argument("--data-dir", type=Path, help="Override the OS user-data directory")
     parser.add_argument(
-        "--simulate", action="store_true", help="Use a persistent local fake calendar; never contacts Google"
+        "--simulate",
+        action="store_true",
+        help=f"Practice with a local fake calendar in its own '{PRACTICE_FOLDER}' folder (unless --data-dir is "
+        "given); never contacts Google and never opens your real saved work",
     )
     parser.add_argument(
         "--plain", action="store_true", help="Use numbered text prompts instead of the interactive interface"
@@ -1855,7 +1861,7 @@ def main() -> int:
     )
     args = parser.parse_args()
     try:
-        directory = args.data_dir or data_directory()
+        directory = args.data_dir or (data_directory() / PRACTICE_FOLDER if args.simulate else data_directory())
     except ValueError as error:
         print(str(error), file=sys.stderr)
         return 1

@@ -336,7 +336,9 @@ python3 setup_app.py --simulate --data-dir "practice workspace"
 Skip connection during setup, then create a practice course. Before Sync, use
 **Google Calendar / connections > Select writable test calendar** and approve a writable target.
 Practice never sends Google events or notifications. To reopen, add `--launch`
-to the same command, keeping `--simulate` and the same `--data-dir`.
+to the same command, keeping `--simulate` and the same `--data-dir`. If you leave `--data-dir` out,
+`--simulate` uses its own `practice` folder next to your real saved work and prints where it is; it never
+opens your real workspace.
 
 <details>
 <summary>Numbered / plain mode</summary>

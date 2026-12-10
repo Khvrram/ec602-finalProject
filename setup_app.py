@@ -194,7 +194,9 @@ def main() -> int:
     mode.add_argument(
         "--launch", action="store_true", help="Open the installed app without reinstalling or forcing setup"
     )
-    parser.add_argument("--simulate", action="store_true", help="Practice with a local fake calendar")
+    parser.add_argument(
+        "--simulate", action="store_true", help="Practice with a local fake calendar in a separate practice folder"
+    )
     parser.add_argument(
         "--plain", action="store_true", help="Use numbered prompts instead of the interactive interface"
     )
