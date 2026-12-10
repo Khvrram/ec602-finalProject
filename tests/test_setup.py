@@ -47,6 +47,26 @@ def test_install_uses_isolated_tooling_and_locked_dependencies(tmp_path: Path, m
     assert all(Path(command[0]).is_relative_to(setup_app.ROOT) for command in syncs)
 
 
+def test_setup_environment_symlinks_the_interpreter_off_windows(tmp_path: Path, monkeypatch) -> None:
+    """A copied interpreter from a relocatable build (uv or Homebrew Python) aborts on macOS."""
+    monkeypatch.setattr(setup_app, "ROOT", tmp_path)
+    options = {}
+
+    class RecordingBuilder:
+        def __init__(self, **kwargs):
+            options.update(kwargs)
+
+        def create(self, path):
+            python = setup_app.python_path(Path(path))
+            python.parent.mkdir(parents=True)
+            python.touch()
+
+    monkeypatch.setattr(setup_app.venv, "EnvBuilder", RecordingBuilder)
+    monkeypatch.setattr(setup_app, "run", lambda *args, **kwargs: None)
+    setup_app.install({})
+    assert options == {"with_pip": True, "symlinks": setup_app.os.name != "nt"}
+
+
 def test_half_created_setup_environment_is_rebuilt(tmp_path: Path, monkeypatch, capsys) -> None:
     monkeypatch.setattr(setup_app, "ROOT", tmp_path)
     broken = setup_app.python_path(tmp_path / ".setup-venv")

@@ -149,7 +149,9 @@ def install(environment: dict[str, str]) -> Path:
     if not python.is_file():
         print("Step 1 of 3: preparing the setup environment...", flush=True)
         try:
-            venv.EnvBuilder(with_pip=True).create(bootstrap)
+            # Symlink on macOS: a copied interpreter from a relocatable build (uv's or Homebrew's
+            # Python) cannot find its library and aborts. `python -m venv` makes the same choice.
+            venv.EnvBuilder(with_pip=True, symlinks=os.name != "nt").create(bootstrap)
         except subprocess.CalledProcessError as error:
             raise SetupError(explain_failure("Creating the setup environment", error)) from None
     # No --isolated or fixed index: honour the student's pip.ini, proxy or mirror settings.
