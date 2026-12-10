@@ -9,7 +9,13 @@ Calendar. A course can start without a syllabus or known dates.
 
 ## Install and open
 
-From the extracted project folder:
+1. Download the [project ZIP](https://github.com/Khvrram/ec602-finalProject/archive/refs/heads/main.zip)
+   and extract it.
+2. Check the [installation prerequisites](docs/installation.md#automatic-setup-recommended):
+   Windows 11 x64 or macOS 15+, Python 3.9+, and additional build tools for Intel Macs.
+3. Open PowerShell (Windows) or Terminal (macOS), then `cd "path to extracted folder"`.
+   Use the folder containing `setup_app.py`.
+4. With internet access, run your platform's command:
 
 ```text
 # Windows
@@ -18,12 +24,9 @@ py setup_app.py
 python3 setup_app.py
 ```
 
-Follow [installation](docs/installation.md) for prerequisites, including Intel Mac
-build tools. Setup guides Google connection and course creation; skip Google if
-credentials are not ready.
-
-For practice, add `--simulate --data-dir "practice workspace"`. Simulation creates
-no Google events or notifications.
+Follow setup; skip Google with `no` if credentials aren't ready. Create and save
+your first course to reach the main menu.
+To try the app without Google, use [practice mode](#practice-without-google).
 
 ## Run after installation
 
@@ -46,17 +49,28 @@ These commands open the installed app and your saved work. If you used `--data-d
 during setup, include the same path when reopening; for practice, also include
 `--simulate`.
 
-Type a menu number and press Enter. Enter accepts a bracketed default; `/back`
-cancels the current step. Saved work remains. Most actions return to the main menu.
+Type a menu number and press Enter. Enter accepts the bracketed default; type
+`yes` when asked to save or approve. `/back` cancels the current step. **Quit**
+closes the app; saved work remains. Most actions return to the main menu.
+**Review** below means **Review / Organize / Needs dates** on that menu.
 
 ## Create a course and add work
 
-1. **Courses > Create course:** enter the name, term/year and time zone; save the defaults.
-2. **Import / Add work:** choose a local PDF or UTF-8 text/Markdown file, paste an
-   announcement (finish with `.` alone), or add manually. Use date `-` if unknown.
-3. **Review > Import proposals:** check source evidence and warnings. Correct,
-   keep as a draft, discard, or leave pending. Manual items already appear in **Saved work**.
-   After correcting a proposal, reopen it to keep it as a draft.
+1. Use the course created during setup. **Courses > Create course** adds another:
+   enter its name, term/year and a time zone such as `America/New_York`. Switch with
+   **Courses > Select course**; check the main-menu heading.
+2. **Import / Add work:** choose **PDF or UTF-8 text/Markdown** and enter a full file
+   path, **Paste announcement** (end with `.` alone), or **Add manually** and save.
+   File paths accept spaces and surrounding double quotes.
+3. **Review > Import proposals:** inspect each item and choose **Keep as new draft**,
+   correct, discard or leave pending. After correcting, reopen the proposal to keep it.
+   Kept proposals and manual drafts appear in **Review > Saved work**.
+4. [Confirm each dated draft](#organize-and-confirm) before Sync. Undated work stays
+   in **Needs dates** until you supply a date.
+
+For manual dates/times, use `YYYY-MM-DD` and 24-hour `HH:MM`. At **Date**, `-` means
+unknown; at **Start**, all-day; at **End**, a point deadline. An end time must be
+later on the same day.
 
 Import sends nothing. PDFs use text or local OCR, which can take time. Website
 PDFs contain captured pages only. Extraction can miss wrapped/relative deadlines
@@ -86,13 +100,18 @@ are not overdue deadlines.
 
 ## Organize and confirm
 
-In **Review > Saved work**, select **Importance / tags / done / reminder**.
-Change course colors under **Courses > Edit selected course / color / defaults**.
-Colors represent courses; importance and completion are separate.
+1. Open **Review > Saved work** and select an item. Use **Edit title/date/time/kind**
+   to correct it, or **Importance / tags / done / reminder** to organize it; save changes.
+   Tags are comma-separated; `-` clears them.
+2. Reopen the item and choose **Confirm date and representation**. Check the date,
+   time zone, all-day or timed representation, and reminder; answer `yes` to **Save
+   this change**. Its status becomes `confirmed`.
+3. Repeat for each dated draft, then [Sync](#send-update-and-remove-events).
+   Edits require confirmation again.
 
-Reopen the item and choose **Confirm date and representation**. Check the date,
-time zone, all-day or timed representation, and reminder. Edits or changed course
-settings require confirmation again before Sync.
+Change course colors under **Courses > Edit selected course / color / defaults**;
+save, then reconfirm affected work. Colors represent courses; importance and
+completion are separate.
 
 Undated work stays in **Needs dates** without becoming overdue or generating
 reminders. Edit the saved item when a date arrives, or import the update and
@@ -105,14 +124,18 @@ Follow [Google setup](docs/google-calendar.md) to obtain and store a Desktop cli
 JSON. Invited testers get it privately from the owner and sign in with their own account.
 
 Choose **Connections > Sign in or reconnect**, enter the file path, finish browser
-consent, and select a writable calendar. Your primary calendar is supported.
+consent, then return to the terminal. Select a writable calendar and answer `yes`
+to **Select this target**. Your primary calendar is supported. If setup already
+connected the intended calendar, continue to Sync.
 After restarting, **Use saved login / choose calendar** reuses authorization.
 
 ## Send, update and remove events
 
-**Sync** previews eligible changes across all courses for the selected calendar.
-Check each create/update/delete, then approve. Open the returned Google links to
-verify results. Repeating Sync without changes should produce no writes.
+With Google connected, choose **Sync** from the main menu. It previews changes
+across all courses for the selected calendar. Drafts and undated work are not sent.
+Check the account, calendar and each create/update/delete, then approve.
+Open the returned Google links to verify results. Repeating Sync without changes
+should produce no writes.
 
 - **Update:** edit the saved item, confirm, then Sync.
 - **Delete:** choose **Remove (preview calendar deletion later)**, then approve deletion in Sync.
@@ -162,14 +185,16 @@ receipt or a missed attempt; saved alarm settings alone do not prove delivery.
 optional. Overdue is evaluated as of now. Needs dates and sync failures are separate.
 Edit from this view, then confirm and Sync changes intended for Google.
 
-**Export ICS** saves confirmed dated work across courses. It is a snapshot:
-importers may ignore colors/alarms or duplicate repeated imports. Prefer direct
-Sync for managed updates.
+**Export ICS:** enter an output path ending in `.ics` and approve saving.
+For example, `calendar.ics` saves in the project folder. It includes confirmed
+dated work across courses as a snapshot; importers may ignore colors/alarms or
+duplicate repeated imports. Prefer direct Sync for managed updates.
 
 ## Troubleshooting
 
 | Problem | Next step |
 | --- | --- |
+| `py` / `python3` unavailable, or setup file not found | Check [prerequisites](docs/installation.md) and open the extracted folder containing `setup_app.py` |
 | Installation or Intel Mac build fails | Check [prerequisites](docs/installation.md), retain the error, then rerun setup |
 | PDF unreadable / OCR fails | Try another copy or text/manual entry; distinguish failure from zero proposals |
 | Missing or wrong proposals | Compare with the source; correct, add manually or paste later information |
@@ -185,17 +210,24 @@ Exclude credentials and unrelated calendar content. Volunteers use the
 
 ## Reference (optional)
 
-<details>
-<summary>Input formats and course defaults</summary>
+### Practice without Google
 
-| Field | Format |
-| --- | --- |
-| Date | `YYYY-MM-DD`; `-` keeps it unknown |
-| Start | 24-hour `HH:MM`; `-` means all-day |
-| End | Later same-day `HH:MM`; `-` means a point deadline |
-| Time zone | IANA name, such as `America/New_York` |
-| Tags | Comma-separated words; `-` clears them |
-| File path | Spaces and surrounding double quotes are accepted |
+From the project folder, run your platform's command:
+
+```text
+# Windows
+py setup_app.py --simulate --data-dir "practice workspace"
+# macOS
+python3 setup_app.py --simulate --data-dir "practice workspace"
+```
+
+Skip connection during setup, then create a practice course. Before Sync, use
+**Connections > Select writable test calendar** and approve a writable target.
+Practice never sends Google events or notifications. To reopen, add `--launch`
+to the same command, keeping `--simulate` and the same `--data-dir`.
+
+<details>
+<summary>Course defaults and other weekday forms</summary>
 
 Point deadlines display for 15 minutes by default; change this under Courses.
 Google's 11 course colors may repeat. All-day reminder overrides count backward
