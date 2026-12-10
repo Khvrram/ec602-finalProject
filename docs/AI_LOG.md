@@ -9,6 +9,7 @@ Khurram Valiyev is the sole member. Code implementation and documentation creati
 - **Notifications:** an initial reminder was missed. A later trial with Calendar open in Alerts mode demonstrated delivery after Python exited; saved API settings alone were not accepted as evidence.
 - **Course instructions:** checking the authenticated course page caught the revised deadline/video limit and the need to show tests running and explain actual code in the demo.
 - **Rejected choices:** inferred deadlines and office-hour calendar entries require correction rather than automatic acceptance. A dependency downgrade was rejected in favor of the documented Intel build. Unneeded prototype clients and repeated sprint journals were retired after production coverage review.
+- **Agent student trial:** a fresh-use agent found dropped “date to be announced” work, duplicate proposals across text/OCR pages and a raw error for invalid reminders. Failing regression cases preceded the fixes; source evidence and unresolved dates were preserved. This [agent trial](https://github.com/Khvrram/ec602-finalProject/issues/37) is supplemental testing, not outside-student feedback or observed notification delivery.
 
 Generated changes were checked with pytest, type checks, installed-package/OCR probes, source comparisons, manual journeys and a second diff review before commit. Exact-head Windows/macOS CI is a merge gate. Codex's second pass is not an independent human review; native Mac and outside-student observations remain pending.
 

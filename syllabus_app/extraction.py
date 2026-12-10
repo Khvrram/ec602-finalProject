@@ -1,6 +1,6 @@
 """Conservative rule-based work extraction. Source prose is always inert data."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import re
 import unicodedata
 
@@ -15,6 +15,10 @@ class Extraction:
 
 
 WORK = re.compile(r"\b(?:midterm(?: exam)?|final exam|exam|quiz|assignment|homeworks?|worksheet|report|presentations?|project|problem set)\b", re.I)
+UNDATED = re.compile(
+    r"\b(?:TBA|TBD|tomorrow|next|last week|final week|announced later|"
+    r"to be (?:announced|determined)|(?:date|deadline)(?: is)? (?:pending|not yet (?:announced|set)))\b", re.I,
+)
 TIME = re.compile(r"\b(\d{1,2}):(\d{2})\s*([ap]\.?m\.?)?", re.I)
 HOUR_TIME = re.compile(r"\b(\d{1,2})\s*([ap]\.?m\.?)\b", re.I)
 HOUR_RANGE = re.compile(r"\b(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)?\s*[-–—]\s*(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)\b", re.I)
@@ -95,7 +99,7 @@ def extract(pages: list[Page], course_id: str, source_id: str, year: int | None)
         raise ValueError("No readable text was found; try another file or add work manually")
     items: list[WorkItem] = []
     warnings: list[str] = []
-    seen: set[tuple[str, str | None, str | None, str | None, str, str]] = set()
+    seen: dict[tuple[str, str | None, str | None, str | None, str, str], int] = {}
     if any(re.search(r"https?://|\b(?:brief posted later|linked assignments)\b", p.text, re.I) for p in pages):
         warnings.append("Snapshot only: linked pages and later announcements are not included. Import them separately or add work manually.")
     for page_number, page in enumerate(pages, 1):
@@ -121,7 +125,7 @@ def extract(pages: list[Page], course_id: str, source_id: str, year: int | None)
                 # programming topic rows (e.g. 'assignment') require a due cue.
                 explicit_work = work[1] == "exam" or bool(re.search(r"\bdue\b|\bdeadline\b", line, re.I))
                 starts_work = bool(re.match(r"^(?:[-*•]\s*)?(?:(?:final|project)\s+)?(?:assignments?|homeworks?|worksheet|project|report|presentations?|quiz)\b", line, re.I))
-                undated_cue = bool(re.search(r"\b(?:TBA|TBD|tomorrow|next|last week|final week|announced later)\b", line, re.I))
+                undated_cue = bool(UNDATED.search(line))
                 if re.search(r"\b(?:brief posted later|with due dates|enough for|grading, exams|no exam|no quiz)\b", line, re.I):
                     continue
                 if not ((dates and (explicit_work or starts_work)) or (undated_cue and (explicit_work or starts_work))):
@@ -156,19 +160,27 @@ def extract(pages: list[Page], course_id: str, source_id: str, year: int | None)
                     day = None
             else:
                 notes.append("Needs date: no exact due date; relative wording is not resolved")
+            uncertainty = "; ".join(notes)
             if page.ocr:
                 notes.append("Check OCR text against the source")
             for title, kind in labels:
-                # Repeated headers/rows in one snapshot must not multiply work.
+                # Equivalent dates and OCR routes identify the same proposal;
+                # unresolved or conflicting dates/times still need separate review.
                 raw_dates = " / ".join(m[0] for m in matches) if matches else event_text.casefold()
-                key = (title.casefold(), day, start, end, raw_dates, "; ".join(notes))
+                key = (title.casefold(), day, start, end, "" if day else raw_dates, "" if day else uncertainty)
+                evidence = Evidence(source_id, page_number, context, page.ocr, inference)
                 if key in seen:
+                    index = seen[key]
+                    previous = items[index]
+                    items[index] = replace(previous,
+                        evidence=tuple(dict.fromkeys((*previous.evidence, evidence))),
+                        warnings=tuple(dict.fromkeys((*previous.warnings, *notes))))
                     continue
-                seen.add(key)
+                seen[key] = len(items)
                 items.append(WorkItem(
                     new_id(), course_id, title, kind, day, start, end,
                     all_day=start is None, date_status="needs_review" if day else "needs_date",
-                    evidence=(Evidence(source_id, page_number, context, page.ocr, inference),),
+                    evidence=(evidence,),
                     warnings=tuple(notes),
                 ))
     if not any(item.day for item in items):

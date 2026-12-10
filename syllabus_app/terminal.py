@@ -326,10 +326,13 @@ class Terminal:
             def parse_reminder(text: str) -> int | None:
                 if text == "default":
                     return None
-                value = int(text)
-                if not -1 <= value <= 40320:
-                    raise ValueError("Use default, -1 (off), or 0–40320 minutes")
-                return value
+                try:
+                    value = int(text)
+                    if -1 <= value <= 40320:
+                        return value
+                except ValueError:
+                    pass
+                raise ValueError("Use default, -1 (off), or 0–40320 minutes")
             reminder = self.value("Reminder minutes (default or -1 off)", parse_reminder, "default" if item.reminder_minutes is None else str(item.reminder_minutes))
             updated = revise(item, important=important, tags=tags, done=done, reminder_minutes=reminder)
         elif action == 2:
