@@ -180,14 +180,20 @@ def slot_steps(ui: Terminal, proposal: MeetingProposal, pattern: MeetingPattern 
         )
 
     def clock(label: str, found: str | None) -> Step:
-        def ask(previous: Any, _: list[Any]) -> str | None | Quiet:
+        def ask(previous: Any, so_far: list[Any]) -> str | None | Quiet:
             if not on["included"]:
                 return Quiet(None)
             if not needs_default_times(proposal):
                 return Quiet(found)
-            return ui.value(
-                f"Confirm class {label} HH:MM", lambda text: parse_clock(text, f"Class {label}"), previous or found
-            )
+            opening = so_far[-1] if label == "end" else None
+
+            def parse(text: str) -> str:
+                value = parse_clock(text, f"Class {label}")
+                if opening and value <= opening:
+                    raise ValueError(f"Class end {value} must be later than the class start {opening} on the same day.")
+                return value
+
+            return ui.value(f"Confirm class {label} HH:MM", parse, previous or found)
 
         return ask
 

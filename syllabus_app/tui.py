@@ -33,7 +33,7 @@ from syllabus_app.application import (
 from syllabus_app.domain import Course, Kind, Source, WorkItem, new_id, revise
 from syllabus_app.google_auth import cancel_authorization
 from syllabus_app.sources import ReadCancelled
-from syllabus_app.inputs import clean_title, parse_clock, parse_day_text, parse_reminder, parse_tags
+from syllabus_app.inputs import check_wall_time, clean_title, parse_clock, parse_day_text, parse_reminder, parse_tags
 from syllabus_app.work_rules import saved_form, saved_note, toggled_done
 from syllabus_app.meeting_review import review_meetings
 from syllabus_app.terminal import Back, Terminal, input_path, run_session
@@ -117,10 +117,16 @@ class InteractiveTerminal(Terminal):
         self.ui = app
         self.memo: dict[str, tuple[tuple[int, int], Any]] = {}
 
+    match_hint = "Use Custom / fix to choose the matching saved work."
+    conflict_hint = "Open it in My work / edit dates, choose it, then Review remote conflict."
     sync_menu = "Sync changes"
     saved_work_menu = "My work / edit dates"
     meetings_menu = "Class meetings"
     inbox_menu = "Review suggested work"
+
+    @staticmethod
+    def interrupted_code(code: int) -> int:
+        return 0  # closing the window is a normal exit, not a failure
 
     def data_key(self) -> tuple[int, int]:
         """Changes whenever saved work changes, here (rows changed) or in another window (data_version)."""
@@ -217,7 +223,7 @@ class InteractiveTerminal(Terminal):
                 selected=selected,
                 home=home,
                 submit_label="Select",
-                hint="↑ / ↓ choose · Enter select · Esc back · Ctrl+F search",
+                hint="↑ / ↓ choose · Enter select · Esc back" + (" · Ctrl+F search" if len(options) > 8 else ""),
             )
         )
         return int(text_of(answer))
@@ -447,7 +453,7 @@ class InteractiveTerminal(Terminal):
         self.edit_menu(item)
 
     def review_proposal(self, candidate: WorkItem) -> None:
-        existing = self.store.items(candidate.course_id)
+        existing = [i for i in self.store.items(candidate.course_id) if i.review_status != "removed"]
         matches = suggested_matches(candidate, existing)
         suggestion = suggested_merge(candidate, existing)
         course = self.store.course(candidate.course_id)
@@ -503,8 +509,7 @@ class InteractiveTerminal(Terminal):
             self.say(f"Discarded proposal: {candidate.title}.")
 
     def custom_proposal(self, candidate: WorkItem, existing: list[WorkItem], matches: list[WorkItem]) -> None:
-        available = [item for item in existing if item.review_status != "removed"]
-        available.sort(key=lambda item: item not in matches)
+        available = sorted(existing, key=lambda item: item not in matches)
         usable = [m for m in matches if m in available]
         # Merging is the default only when exactly one saved item plausibly matches.
         default = 0 if usable else 1
@@ -548,6 +553,17 @@ class InteractiveTerminal(Terminal):
                     warnings=candidate.warnings,
                 )
         changed = self.work_form(template, heading="Merge into saved work" if old else "Review imported work")
+        course = self.store.course(candidate.course_id)
+        if not self.confirm_not_duplicate(
+            course,
+            changed.title,
+            changed.day,
+            changed.start,
+            ignore=old.id if old else None,
+            kind=changed.kind,
+            end=changed.end,
+        ):
+            return
         saved = accept_corrected_proposal(self.store, candidate, changed, old)
         self.say(
             f"Saved {saved.title}{' (merged into the existing item)' if old else ''} and confirmed it locally. "
@@ -562,7 +578,7 @@ class InteractiveTerminal(Terminal):
             self.courses()
         course = self.course()
         item = self.work_form(None)
-        if not self.confirm_not_duplicate(course, item.title, item.day, item.start):
+        if not self.confirm_not_duplicate(course, item.title, item.day, item.start, kind=item.kind, end=item.end):
             return
         saved = add_manual(
             self.store,
@@ -641,6 +657,9 @@ class InteractiveTerminal(Terminal):
             raise FieldError("start", "Add a start time before an end time.")
         if start and end and end <= start:
             raise FieldError("end", "End time must be later than the start time on the same day.")
+        for key, clock, label in (("start", start, "Start time"), ("end", end, "End time")):
+            if day and clock:
+                checked(key, lambda _, clock=clock, label=label: check_wall_time(day, clock, course.timezone, label))
         reminder_minutes = checked("reminder", parse_reminder)
         tags = checked("tags", parse_tags)
         template = old or WorkItem(new_id(), course.id, "New work")
@@ -668,7 +687,7 @@ class InteractiveTerminal(Terminal):
             f"Default reminder: {reminder} for timed work; {'09:00 the previous day' if course.all_day_reminders else 'off'} "
             "for all-day work. Done disables its reminder after Sync."
         )
-        values = self.form_values(old)
+        values = original = self.form_values(old)
         error, error_field = "", ""
         while True:
             dated = str(values["day"]).strip() not in {"", "-"}
@@ -680,6 +699,7 @@ class InteractiveTerminal(Terminal):
                         fields=self.form_fields(values),
                         error=error,
                         error_field=error_field,
+                        edited=values != original,
                         hint=f"{course.name} · {course.timezone} · Blank date: Needs dates. Blank start: all-day. Tab moves fields; "
                         "Enter on the last field or Ctrl+S saves locally. Esc closes an open dropdown first, then asks before "
                         "discarding.",
@@ -754,6 +774,11 @@ class InteractiveTerminal(Terminal):
     def custom_edit(self, item: WorkItem) -> None:
         changed = self.work_form(item)
         if replace(changed, revision=item.revision) != item:
+            course = self.store.course(item.course_id)
+            if not self.confirm_not_duplicate(
+                course, changed.title, changed.day, changed.start, ignore=item.id, kind=changed.kind, end=changed.end
+            ):
+                return
             save_correction(self.store, item, changed)
             self.say(
                 f"Saved {changed.title}{' and confirmed it' if changed.review_status == 'confirmed' else ' as a draft'}. "
@@ -922,6 +947,7 @@ class CalendarApp(App[int]):
                 "Your work is saved; nothing is lost while you resize."
             )
         for pane in self.query(PromptPane):
+            pane.hold(small)  # a prompt nobody can see must not answer keys (a blind Ctrl+S once sent events)
             pane.fit()
 
     @on(ActivityLog.Resized)
@@ -996,6 +1022,8 @@ class CalendarApp(App[int]):
             PromptPane(request.prompt, lambda answer: self.reply(request, answer), lambda: self.reply(request, None))
         )
         self.set_class(request.prompt.kind == "review", "reviewing")
+        for pane in self.query(PromptPane):
+            pane.hold(self.has_class("toosmall"))
         busy = self.find("#busy")
         if busy:
             busy.display = False
@@ -1028,6 +1056,8 @@ class CalendarApp(App[int]):
             if isinstance(status, Static):
                 status.update("Cancelling after this page…")
             return
+        if self.has_class("toosmall"):
+            return
         focused = self.focused
         if isinstance(focused, Input) and focused.id == "filter" and focused.value:
             focused.value = ""  # The first Esc clears the search; it never cancels the question.
@@ -1037,19 +1067,21 @@ class CalendarApp(App[int]):
             panes[0].cancel()
 
     def action_submit(self) -> None:
-        if self.screen is self.screen_stack[0]:
+        if self.screen is self.screen_stack[0] and not self.has_class("toosmall"):
             panes = list(self.query(PromptPane))
             if panes:
                 panes[0].submit()
 
     def action_search(self) -> None:
-        fields = list(self.screen.query("#filter"))
+        fields = [] if self.has_class("toosmall") else list(self.screen.query("#filter"))
         if fields:
             fields[0].display = True
             cast(Input, fields[0]).focus()
 
     async def action_quit(self) -> None:
         self.stopping.set()
+        if self.cancellable.is_set():
+            self.cancel_read.set()  # quitting during an import stops the read at the next page and saves nothing
         cancel_authorization()  # a sign-in waiting for the browser would otherwise delay closing
         if self.active_request:
             self.reply(self.active_request, None)

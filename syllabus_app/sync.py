@@ -279,6 +279,37 @@ def preview(store: Store, provider: Provider) -> Preview:
     return Preview(target, tuple(operations), tuple(warnings))
 
 
+def cleared_items(store: Store, target: Target) -> list[WorkItem]:
+    """Confirmed work whose Google event a calendar Clear deleted. Sync does not send these again on its own."""
+    cleared = []
+    for item in store.items():
+        mapping = store.mapping(item.id, target.key)
+        if (
+            mapping
+            and mapping.get("deleted")
+            and not mapping.get("pending")
+            and mapping.get("cleared_revision") == item.revision
+            and eligible(item)
+        ):
+            cleared.append(item)
+    return cleared
+
+
+def send_cleared_again(store: Store, target: Target, items: list[WorkItem]) -> int:
+    """Allow cleared work back into the next preview (as a CREATE). Nothing is sent here."""
+    rearmed = 0
+    for item in items:
+        mapping = store.mapping(item.id, target.key)
+        if not mapping or mapping.get("cleared_revision") != item.revision:
+            continue
+        again = deepcopy(mapping)
+        again.pop("cleared_revision")
+        again["outcome"] = "cleared earlier; approved to send again"
+        store.save_mapping(item.id, target.key, again, mapping)
+        rearmed += 1
+    return rearmed
+
+
 def owned(remote: RemoteEvent, item_id: str) -> bool:
     markers = remote.payload.get("extendedProperties", {}).get("private", {})
     return remote.modifiable and markers.get("app") == "syllabus-calendar" and markers.get("item") == item_id

@@ -429,7 +429,7 @@ class Store:
     def require_active_source(self, source_id: str) -> None:
         if self.source_removed(source_id):
             raise StaleState(
-                "This syllabus was removed from this course. Its suggestions stay dismissed. Restore saved items through Removed work, or import into the correct course."
+                "This syllabus was removed from this course. Its suggestions stay dismissed. To bring it back use Courses > More course actions > Restore a removed syllabus, or import into the correct course."
             )
 
     @staticmethod

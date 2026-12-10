@@ -85,6 +85,8 @@ def test_every_proceed_prompt_names_its_refusal_and_defaults_to_the_action():
         "Possible matches exist",
         "Go to Sync",
         "Save a second copy",
+        "Save an overlapping class anyway",
+        "Send the cleared items again",
         "There are no confirmed dated events",
         "Apply exactly this preview",
         "Restore this class anyway",
@@ -374,7 +376,8 @@ def test_clear_confirmation_enter_cancels_with_the_standard_message(ws, tmp_path
         select_target(store, provider, "primary")
         run(store, [SYNC, "", QUIT], provider)
         out = run(store, [CONNECTIONS, Pick("Clear app events"), "2026-12-31", "", QUIT], provider)
-        assert "Cancelled; no deletion was requested. Cancelled — nothing was changed." in out
+        assert "Cancelled; no deletion was requested and no event was changed." in out
+        assert "Cancelled — nothing was changed." not in out  # said once, not twice
         assert provider.app_events(provider.calendars()[0])
 
 

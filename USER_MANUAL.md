@@ -171,7 +171,9 @@ reopened), and approve. Work you removed yourself stays removed. The same menu c
 Delete; Google events are deleted only after you approve them in Sync changes),
 **Restore a deleted course** (Enter restores it: the work the deletion removed returns as
 drafts, its suggestions and class schedules reopen, and work you had removed earlier stays
-removed) and **Re-confirm work** returned to review by a time zone or reminder change.
+removed), **Re-confirm work** returned to review by a time zone or reminder change, and
+**Repair a course whose time zone cannot be read** (the course was hidden because its saved
+time zone is not valid; choose it, enter the right zone, and only the zone is replaced).
 
 ## Organize and confirm
 
@@ -255,8 +257,9 @@ workspace, and events with no local record are listed as **NOT SELECTED**; inclu
 them is a separate question that defaults to No. Pending Sync operations are reported before you type anything.
 No option skips the typed phrase, though the exact phrase may be piped in.
 
-Local work remains; unchanged cleared items are not resent by this workspace.
-To restore one, edit, confirm and Sync. After interruption, reopen this command to
+Local work remains; unchanged cleared items are not resent on their own. **Sync** tells you how many
+confirmed items were cleared and offers **Send cleared items again**; choose it to see them in the
+normal preview and approve as usual (or edit and confirm one item). After interruption, reopen this command to
 resume or cancel remaining deletions before using Sync on that target.
 
 ## Reminders
@@ -336,7 +339,9 @@ python3 setup_app.py --simulate --data-dir "practice workspace"
 Skip connection during setup, then create a practice course. Before Sync, use
 **Google Calendar / connections > Select writable test calendar** and approve a writable target.
 Practice never sends Google events or notifications. To reopen, add `--launch`
-to the same command, keeping `--simulate` and the same `--data-dir`.
+to the same command, keeping `--simulate` and the same `--data-dir`. If you leave `--data-dir` out,
+`--simulate` uses its own `practice` folder next to your real saved work and prints where it is; it never
+opens your real workspace.
 
 <details>
 <summary>Numbered / plain mode</summary>

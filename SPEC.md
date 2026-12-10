@@ -21,7 +21,7 @@ multiline paste and visible course/calendar status. Direct exam/special-date ent
 editing share one form. Suggested review is highlighted first; Custom / fix is second.
 After the student chooses an action, its confirmation highlights that action (Enter performs it),
 and every decline, Esc or success prints what did or did not change; only questions whose safe
-answer is no (deleting a course, duplicates, Sync previews that delete, a second class on the same day, unrecorded events in Clear, an empty export file, Clear itself) default to no. Sync approval uses a
+answer is no (deleting a course, duplicates, Sync previews that delete, a second class on the same day or overlapping one, sending cleared items again, unrecorded events in Clear, an empty export file, Clear itself) default to no. Sync approval uses a
 scrollable full-height preview with the target and totals pinned.
 Use numbered prompts with `--plain` or when input/output is piped. Slow operations
 keep the interface responsive; quitting waits for an active operation to finish.
@@ -171,7 +171,8 @@ selected calendar's zone. Require the exact typed target/date confirmation. Pres
 unrelated and future events; recheck ownership, protection and ETags before deletion,
 then verify absence. Journal progress for restart/resume/cancel; settle an unfinished
 clear before Sync on that target. Keep local work and suppress recreation of unchanged
-cleared revisions. An explicit edit/confirmation can restore them. No whole-calendar
+cleared revisions, but Sync names them ("N confirmed items were cleared") and offers
+"Send cleared items again", which re-arms them for the normal preview and approval. No whole-calendar
 clear API or unattended bypass is allowed: no option skips the typed phrase, which may be
 piped. Only events this workspace mapped are selected; copies and unrecorded events are
 listed separately and need explicit selection. Network I/O never runs inside a database
