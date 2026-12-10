@@ -40,13 +40,30 @@ def test_imported_sources_are_numbered_without_manual_entries_and_corrections(tm
         assert [s.version for s in store.imported_sources(course.id)] == [1, 2]
 
 
-def test_core_modules_use_shared_limits_and_no_runtime_asserts():
-    for name in CORE:
-        tree = ast.parse((PACKAGE / name).read_text(encoding="utf-8"))
-        assert not [n for n in ast.walk(tree) if isinstance(n, ast.Assert)], f"{name} uses assert"
-        if name != "domain.py":
-            literals = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and n.value in (40320, 371)]
-            assert not literals, f"{name} repeats a limit; use the constants in domain.py"
+ALL_MODULES = sorted(path.name for path in PACKAGE.glob("*.py"))
+LIMITS = (40320, 371, 2500, "2500")  # each is defined once, as a module constant, in its home module
+HOMES = {"domain.py": (40320, 371), "google.py": (2500,)}
+# tui.py still asserts and repeats 40320 until the UI stream lands (#99); drop it from this set then.
+UI_PENDING = {"tui.py"}
+
+
+def _tree(name: str) -> ast.Module:
+    return ast.parse((PACKAGE / name).read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("name", [n for n in ALL_MODULES if n not in UI_PENDING])
+def test_runtime_invariants_are_not_asserts(name):
+    assert not [n for n in ast.walk(_tree(name)) if isinstance(n, ast.Assert)], f"{name} uses assert"
+
+
+@pytest.mark.parametrize("name", [n for n in ALL_MODULES if n not in UI_PENDING])
+def test_limits_are_defined_once_and_imported_elsewhere(name):
+    tree = _tree(name)
+    home = HOMES.get(name, ())
+    definitions = {id(top.value) for top in tree.body if isinstance(top, ast.Assign)}
+    literals = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and n.value in LIMITS
+                and not (n.value in home and id(n) in definitions)]
+    assert not literals, f"{name} repeats a limit {literals}; use the named constants"
 
 
 def test_importing_the_application_module_does_not_load_the_ocr_error_classes_eagerly():

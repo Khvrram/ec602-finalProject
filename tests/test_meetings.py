@@ -118,6 +118,19 @@ def test_bounded_dates_exclusions_and_dst(workspace) -> None:
         expand_meetings(proposal, course, (6,), "02:30", "03:30", date(2026, 3, 8), date(2026, 3, 8), set())
 
 
+def test_semester_range_limit_is_the_shared_constant(workspace) -> None:
+    from datetime import timedelta
+    from syllabus_app.domain import MAX_SEMESTER_DAYS
+
+    store, course = workspace
+    proposal = store.meeting_proposals(course.id)[0]
+    first = date(2026, 9, 1)
+    last_allowed = first + timedelta(days=MAX_SEMESTER_DAYS - 1)
+    assert expand_meetings(proposal, course, (1,), "13:30", "15:15", first, last_allowed, set())
+    with pytest.raises(ValueError, match=f"at most {MAX_SEMESTER_DAYS} days"):
+        expand_meetings(proposal, course, (1,), "13:30", "15:15", first, last_allowed + timedelta(days=1), set())
+
+
 def run_review(store: Store, extra: list[str] | None = None) -> str:
     entries = iter(["3", "5", "1", "2026-09-01", "2026-09-10", "2026-09-03", "15", "", "", "", *(extra or ["yes", "8"])])
     output: list[str] = []
