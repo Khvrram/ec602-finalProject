@@ -267,7 +267,10 @@ def test_removed_work_has_an_explicit_restore_without_losing_identity(tmp_path):
             await pilot.press("down", "enter")
             await wait_prompt(app, pilot, home=True)
             await choose(app, pilot, "My work")
-            await wait_prompt(app, pilot, "Choose work to view")
+            request = await wait_prompt(app, pilot, "Choose work to view")
+            assert request.prompt.options == ("Removed work (1) — view or restore",)
+            await pilot.press("enter")
+            await wait_prompt(app, pilot, "Removed work — restore")
             await pilot.press("enter")
             await wait_prompt(app, pilot, "Restore this removed item")
             await pilot.press("enter")  # Default No leaves it removed.
@@ -277,6 +280,8 @@ def test_removed_work_has_an_explicit_restore_without_losing_identity(tmp_path):
             await choose(app, pilot, "My work")
             await wait_prompt(app, pilot, "Choose work to view")
             await pilot.press("enter")
+            await wait_prompt(app, pilot, "Removed work — restore")
+            await pilot.press("enter")
             await wait_prompt(app, pilot, "Restore this removed item")
             await pilot.press("down", "enter")
             await wait_prompt(app, pilot, home=True)
@@ -285,6 +290,69 @@ def test_removed_work_has_an_explicit_restore_without_losing_identity(tmp_path):
     with closing(Store(tmp_path / "work.sqlite3")) as store:
         assert len(store.items()) == 1 and store.item(old.id).review_status == "draft"
         assert store.item(old.id).day == old.day and store.item(old.id).evidence == old.evidence
+
+
+def test_remove_syllabus_cancel_approve_and_recover_class_schedule(tmp_path):
+    course = workspace(tmp_path)
+    with closing(Store(tmp_path / "work.sqlite3")) as store:
+        wrong = import_text(store, course, "Final exam December 15, 2026", "wrong.txt")
+        import_text(store, course, "Lectures: Tue + Thu, 5:30-7:15 pm\nOffice hours: Wed 16:30-17:30", "correct.txt")
+        schedule = store.meeting_proposals(course.id)[0]
+        store.save_meetings(schedule, (), [], course)
+    async def journey():
+        app = CalendarApp(tmp_path, simulate=True)
+        async with app.run_test(size=(100, 38)) as pilot:
+            for approve in (False, True):
+                await wait_prompt(app, pilot, home=True)
+                await choose(app, pilot, "Syllabi / remove")
+                await wait_prompt(app, pilot, "Syllabi for")
+                await choose(app, pilot, "wrong.txt")
+                await wait_prompt(app, pilot, "Syllabus actions")
+                await choose(app, pilot, "Remove this syllabus")
+                request = await wait_prompt(app, pilot, "Remove this syllabus from")
+                assert request.prompt.selected == 0
+                assert any("Dismiss suggestion:" in line and "Final exam" in line for line in app.output_lines)
+                if approve:
+                    await pilot.press("down")
+                await pilot.press("enter")
+                await wait_prompt(app, pilot, home=True)
+                with closing(Store(tmp_path / "work.sqlite3")) as store:
+                    assert store.source_removed(wrong.id) == approve
+                    assert bool(store.candidates(course.id)) != approve
+            await choose(app, pilot, "Review suggested")
+            await wait_prompt(app, pilot, home=True)
+            assert any("No pending proposals" in line for line in app.output_lines)
+            await choose(app, pilot, "Class meetings")
+            request = await wait_prompt(app, pilot, "Class schedule source")
+            assert len(request.prompt.options) == 1 and "previously reviewed" in request.prompt.options[0]
+            await pilot.press("enter")
+            await wait_prompt(app, pilot, "Confirm semester start")
+            await fill(app, pilot, answer="2026-09-01")
+            await wait_prompt(app, pilot, "Confirm semester end")
+            await fill(app, pilot, answer="2026-09-03")
+            await wait_prompt(app, pilot, "Confirm extra holidays")
+            await fill(app, pilot, answer="-")
+            await wait_prompt(app, pilot, "Class reminder")
+            await pilot.press("enter")
+            request = await wait_prompt(app, pilot, "Confirm weekdays")
+            assert request.prompt.value == "Tuesday Thursday"
+            await pilot.press("enter")
+            request = await wait_prompt(app, pilot, "Confirm class start")
+            assert request.prompt.value == "17:30"
+            await pilot.press("enter")
+            request = await wait_prompt(app, pilot, "Confirm class end")
+            assert request.prompt.value == "19:15"
+            await pilot.press("enter")
+            await wait_prompt(app, pilot, "Save 2 class sessions?")
+            await choose(app, pilot, "Save the shown sessions")
+            await wait_prompt(app, pilot, home=True)
+            await quit_app(app, pilot)
+    asyncio.run(journey())
+    with closing(Store(tmp_path / "work.sqlite3")) as store:
+        assert [(i.day, i.start, i.end) for i in store.items()] == [
+            ("2026-09-01", "17:30", "19:15"), ("2026-09-03", "17:30", "19:15")]
+        assert all(i.review_status == "confirmed" for i in store.items())
+        assert not store.candidates(course.id)
 
 
 def test_calendar_selection_safe_sync_repeat_and_typed_clear(tmp_path):

@@ -11,11 +11,12 @@ from typing import Any, Callable
 
 from syllabus_app.application import add_manual, correct_proposal, import_file, import_text, merge_candidate, save_correction, suggested_matches, weekly_view
 from syllabus_app.calendar_clear import ClearProvider, execute_clear, preview_clear
-from syllabus_app.domain import COLORS, Course, Kind, WorkItem, clean_text, confirm, revise, zone
+from syllabus_app.domain import COLORS, Course, Kind, Source, WorkItem, clean_text, confirm, revise, zone
 from syllabus_app.google import GoogleConnection
 from syllabus_app.google_auth import default_client_path
 from syllabus_app.ics import export_calendar, save_calendar
 from syllabus_app.meeting_review import review_meetings
+from syllabus_app.meetings import DAY_NAMES
 from syllabus_app.simulation import SimulatedProvider
 from syllabus_app.store import Store
 from syllabus_app.sync import Provider, ProviderError, accept_remote_version, execute, inspect_conflict, preview, select_target
@@ -168,7 +169,7 @@ class Terminal:
         self.say("Setup finished. Add work, import a syllabus, or paste an announcement from the main menu. Review class meetings and deadlines before Sync. Google sends reminders after the app closes; check notification permissions in Connections > Reminder setup help.")
 
     def courses(self) -> None:
-        action = self.choose("Courses", ["Create course (no syllabus required)", "Select course", "Edit selected course / color / defaults"])
+        action = self.choose("Courses", ["Create course (no syllabus required)", "Select course", "Edit selected course / color / defaults", "Syllabi / remove imports"])
         if action == 0:
             name = self.value("Course name/code", lambda s: clean_text(s, 100))
             term = self.value("Term", lambda s: clean_text(s, 100), "Fall")
@@ -187,7 +188,7 @@ class Terminal:
                 return
             chosen = self.choose("Select course", [f"{c.name} — {c.term} {c.year}" for c in courses])
             self.store.set_setting("course", courses[chosen].id)
-        else:
+        elif action == 2:
             old = self.course()
             name = self.value("Name/code", lambda s: clean_text(s, 100), old.name)
             term = self.value("Term", lambda s: clean_text(s, 100), old.term)
@@ -201,6 +202,44 @@ class Terminal:
             updated = replace(old, name=clean_text(name, 100), term=clean_text(term, 100), year=year, timezone=timezone, color=color, point_minutes=point, timed_reminder_minutes=timed, all_day_reminders=all_day)
             if self.yes("Save course changes and return its work to review"):
                 self.store.update_course(updated, old)
+        else:
+            self.syllabi()
+
+    def syllabi(self) -> None:
+        course = self.course()
+        sources = self.store.imported_sources(course.id)
+        if not sources:
+            self.say("No active syllabus imports for this course. Import a file or paste an announcement.")
+            return
+        source = sources[self.choose(f"Syllabi for {course.name}", [f"{s.name} — version {s.version}" for s in sources])]
+        self.show_import(source)
+        action = self.choose("Syllabus actions", ["Back / keep syllabus", "Remove this syllabus and its work"])
+        if action == 0:
+            return
+        plan = self.store.preview_source_removal(source.id)
+        self.say(f"REMOVE {source.name} FROM {course.name}\nDismiss {len(plan.candidates)} pending suggestions and this source's class schedule.\nRemove {len(plan.remove)} saved items. Keep {len(plan.keep)} items shared with other sources as drafts for review.")
+        for heading, items in [("Dismiss suggestion", plan.candidates), ("Remove saved work", plan.remove), ("Keep; review merged work", plan.keep)]:
+            for item in items:
+                self.say(f"{heading}: {self.label(item)}")
+        self.say("Source history is retained. Importing the identical file again will not bring its suggestions back. Google events remain until you approve their deletion in Sync changes; repeat Sync for each calendar you used.")
+        if self.yes(f"Remove this syllabus from {course.name} and apply exactly this local preview"):
+            self.store.remove_source(plan)
+            self.say("Syllabus removed. Its suggestions are dismissed and its removed work is hidden. Open Sync changes to review calendar deletions. Review any retained merged drafts in My work.")
+
+    def show_import(self, source: Source) -> None:
+        pending = [i for i in self.store.candidates(source.course_id) if any(e.source_id == source.id for e in i.evidence)]
+        self.say(f"Source: {source.name}, version {source.version}. {len(pending)} pending work suggestions. Nothing was sent.\n" + "\n".join(source.warnings))
+        schedules = [p for p in self.store.meeting_proposals(source.course_id, include_reviewed=True) if p.source_id == source.id]
+        for proposal in schedules:
+            for pattern in proposal.patterns:
+                self.say(f"Detected classes: {', '.join(DAY_NAMES[d] for d in pattern.weekdays)} {pattern.start or '?'}–{pattern.end or '?'}")
+            if proposal.dated:
+                self.say(f"Detected {len(proposal.sessions)} dated class sessions.")
+            self.say("Open Class meetings to confirm semester dates and times, or review this schedule again.")
+        if not schedules:
+            self.say("No class schedule detected in this source. Paste labeled lecture times or add a meeting manually.")
+        if pending:
+            self.say("Open Review suggested work for exams and deadlines. Class meetings are reviewed separately.")
 
     def import_add(self) -> None:
         course = self.course()
@@ -217,10 +256,7 @@ class Terminal:
                 add_manual(self.store, course, title, day, start, end, kind)
                 self.say("Draft saved. Review it before confirming. Needs dates stays separate.")
             return
-        self.say(f"Source saved: {source.name}, version {source.version}. Nothing was sent.\n" + "\n".join(source.warnings))
-        self.say(f"{len(self.store.candidates(course.id))} pending proposals for this course. Open Review.\nYou can also add manually, paste an update, or import later.")
-        if meetings := self.store.meeting_proposals(course.id):
-            self.say(f"{len(meetings)} class schedule proposal(s): Review > Class meetings. Confirm semester dates and exclusions there.")
+        self.show_import(source)
 
     def kind(self, default: str = "assignment") -> Kind:
         kinds: list[Kind] = ["assignment", "exam", "other", "group", "meeting"]
@@ -278,7 +314,8 @@ class Terminal:
         )
         for e in item.evidence:
             source = self.store.source(e.source_id)
-            self.say(f"Source: {source.name} v{source.version}, SHA-256 {source.digest[:12]}, page {e.page or '-'}, {'OCR' if e.ocr else 'text/manual'}\n  {e.context}\n  {e.inference}")
+            status = " [removed syllabus; check any merged details]" if self.store.source_removed(source.id) else ""
+            self.say(f"Source: {source.name}{status} v{source.version}, SHA-256 {source.digest[:12]}, page {e.page or '-'}, {'OCR' if e.ocr else 'text/manual'}\n  {e.context}\n  {e.inference}")
         for warning in item.warnings:
             self.say("Review note: " + warning)
         target = self.store.setting("target")

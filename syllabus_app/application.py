@@ -23,6 +23,8 @@ from syllabus_app.store import Store
 def import_pages(store: Store, course: Course, name: str, content: bytes, pages: list[Page]) -> Source:
     digest = hashlib.sha256(content).hexdigest()
     existing = store.find_source(course.id, digest)
+    if existing:
+        store.require_active_source(existing.id)
     if existing and store.meeting_scan_complete(existing.id):
         return existing
     source_id = existing.id if existing else new_id()
@@ -42,6 +44,8 @@ def import_file(store: Store, course: Course, path: Path) -> Source:
     try:
         content = path.read_bytes()
         existing = store.find_source(course.id, hashlib.sha256(content).hexdigest())
+        if existing:
+            store.require_active_source(existing.id)
         if existing and store.meeting_scan_complete(existing.id):
             return existing
         pages = read_file(path)

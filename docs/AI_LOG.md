@@ -15,6 +15,7 @@ The application itself does not use an LLM.
 | Agent trial found three defects | Reproduced and fixed dropped undated work, duplicate proposals and invalid-reminder messaging in [#37](https://github.com/Khvrram/ec602-finalProject/issues/37) |
 | Synthetic PDF exposed another omission | Fixed class days lost at a section boundary; other parsing limits remain in [#40](https://github.com/Khvrram/ec602-finalProject/issues/40) |
 | Numbered prompts made exams difficult to add/edit | Added an interactive interface, shared work form and suggested merges in [#47](https://github.com/Khvrram/ec602-finalProject/issues/47); exercised keyboard/mouse workflows in simulation |
+| Deleted work left import suggestions visible; reviewed lectures disappeared | Added source removal and class-schedule recovery in [#50](https://github.com/Khvrram/ec602-finalProject/issues/50); validated local persistence and simulated cleanup |
 
 Changes receive tests, type checks, relevant workflow checks and a second diff review
 before commit; exact-head CI gates merging. Codex review and simulation are not

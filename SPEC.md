@@ -55,6 +55,8 @@ sync and export rules but never become overdue deadlines.
 Identical imports must not duplicate sessions. Existing same-date classes, including
 removed ones, remain for explicit review. New sources do not overwrite edits or
 remove earlier sessions. Reimporting a pre-feature source can backfill meeting proposals.
+Previously reviewed/discarded schedules can be reviewed again without duplicate
+sessions. Classes belonging only to a removed import do not block a replacement.
 
 ## Local state and review
 
@@ -72,12 +74,17 @@ across restarts. Course colors persist independently of importance; Google's
 | Edit item or course defaults | New revision; affected live work returns to review |
 | Needs date | No automatic date, overdue status, reminder or send |
 | Remove | Retain local history/mappings for separately approved deletion |
+| Remove syllabus | Preview and confirm dismissal of its suggestions and derived work; preserve shared work as drafts and unrelated courses |
 | Done / not done | Preserve the task; update completion and alarm plan after confirmation/Sync |
 
 Date states are `needs_date`, `needs_review`, `resolved`; review states are `draft`,
 `confirmed`, `removed`. Only confirmed/resolved work creates or updates events.
 Completion is separate from calendar RSVP status. Stale edits must fail without
 partial saves.
+
+Removed work is hidden from active lists and has an explicit restore path.
+Removing an import keeps its source history and suppresses identical reimports;
+existing Google events require separately approved Sync deletion.
 
 Content hashes detect repeat imports. Changed files produce reviewable proposals;
 filenames and titles are not identities. Suggested matches require approval. Preserve
