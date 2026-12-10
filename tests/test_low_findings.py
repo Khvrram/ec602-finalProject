@@ -12,10 +12,9 @@ import pytest
 from plain import Pick, run_plain
 from syllabus_app import terminal
 from syllabus_app.application import add_manual, import_text
-from syllabus_app.domain import Course, revise
+from syllabus_app.domain import Course
 from syllabus_app.simulation import SimulatedProvider
 from syllabus_app.store import Store
-from syllabus_app.sync import select_target
 from syllabus_app.terminal import Terminal
 from syllabus_app.tui import InteractiveTerminal
 from test_tui import choose, fill, wait_for, wait_prompt, workspace

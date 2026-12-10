@@ -255,8 +255,9 @@ workspace, and events with no local record are listed as **NOT SELECTED**; inclu
 them is a separate question that defaults to No. Pending Sync operations are reported before you type anything.
 No option skips the typed phrase, though the exact phrase may be piped in.
 
-Local work remains; unchanged cleared items are not resent by this workspace.
-To restore one, edit, confirm and Sync. After interruption, reopen this command to
+Local work remains; unchanged cleared items are not resent on their own. **Sync** tells you how many
+confirmed items were cleared and offers **Send cleared items again**; choose it to see them in the
+normal preview and approve as usual (or edit and confirm one item). After interruption, reopen this command to
 resume or cancel remaining deletions before using Sync on that target.
 
 ## Reminders
