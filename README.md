@@ -19,7 +19,7 @@ python3 setup_app.py
 Requires Python 3.9+ to start; setup installs the app's Python 3.13 and dependencies.
 Targets: Windows 11 x64 and macOS 15+.
 [Intel Macs need build tools](docs/installation.md#additional-intel-mac-prerequisites).
-Add `--launch` to the same command to reopen saved work.
+To reopen saved work, follow [Run after installation](USER_MANUAL.md#run-after-installation).
 
 1. Follow Google/course setup; Google can be connected later.
 2. **Import / Add work:** import a PDF or text file, paste an update, or add manually.
