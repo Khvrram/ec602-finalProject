@@ -303,42 +303,42 @@ def _fetch(provider: Provider, target: Target, mapping: dict[str, Any], kind: st
                             "run Sync again to retry.") from None
 
 
-VERBS = {"create": ("created", "Created"), "update": ("updated", "Updated"), "delete": ("deleted", "Deleted")}
+def _cancel_stale(mapping: dict[str, Any], pending: dict[str, Any], remote: RemoteEvent | None,
+                  never_existed: bool) -> dict[str, Any]:
+    """The local revision moved on: drop the saved operation unless the remote state shows it half-landed."""
+    kind = pending["kind"]
+    # A changed local revision cannot authorize a previously unperformed operation.
+    # An uncertain write that did land is reconciled by the caller.
+    if kind == "create" and remote is not None:
+        raise Conflict("Pending create differs remotely; review it before continuing")
+    if kind != "create" and (remote is None or remote.version != pending["expected_version"]):
+        raise Conflict("Pending operation and remote state differ; review the conflict")
+    cancelled = deepcopy(mapping)
+    cancelled["pending"] = None
+    cancelled["deleted"] = kind == "create" and cancelled["last_payload"] is None
+    if kind == "create" and remote is None and not never_existed:
+        # The event existed and is gone; Google keeps deleted IDs reserved.
+        cancelled["recreate"] = True
+    cancelled["outcome"] = "cancelled stale operation; review latest revision"
+    return cancelled
 
 
-def _fetch(provider: Provider, target: Target, mapping: dict[str, Any], kind: str) -> tuple[RemoteEvent | None, bool]:
-    """Read the mapped event. Returns (event or None, never_existed).
-
-    Only a pending create with no earlier remote state may treat HTTP 404 as
-    "never created". For an event this app already made, 404 is an unexplained
-    answer and must be retried rather than recorded as a deletion.
-    """
-    try:
-        return provider.get(target, mapping["remote_id"]), False
-    except NotFound:
-        if kind == "create" and mapping.get("version") is None and not mapping.get("last_payload"):
-            return None, True
-        raise ProviderError("Google could not find an event this app created (HTTP 404). Nothing was changed; "
-                            "run Sync again to retry.") from None
-
-
-VERBS = {"create": ("created", "Created"), "update": ("updated", "Updated"), "delete": ("deleted", "Deleted")}
-
-
-def _fetch(provider: Provider, target: Target, mapping: dict[str, Any], kind: str) -> tuple[RemoteEvent | None, bool]:
-    """Read the mapped event. Returns (event or None, never_existed).
-
-    Only a pending create with no earlier remote state may treat HTTP 404 as
-    "never created". For an event this app already made, 404 is an unexplained
-    answer and must be retried rather than recorded as a deletion.
-    """
-    try:
-        return provider.get(target, mapping["remote_id"]), False
-    except NotFound:
-        if kind == "create" and mapping.get("version") is None and not mapping.get("last_payload"):
-            return None, True
-        raise ProviderError("Google could not find an event this app created (HTTP 404). Nothing was changed; "
-                            "run Sync again to retry.") from None
+def _perform(provider: Provider, target: Target, mapping: dict[str, Any], pending: dict[str, Any],
+             remote: RemoteEvent | None) -> RemoteEvent | None:
+    """Send the saved operation to Google after checking the remote event is still what it was."""
+    kind, payload = pending["kind"], pending["payload"]
+    if kind == "create":
+        if remote is not None:
+            raise Conflict("An event already uses this identity with different content")
+        return provider.create(target, mapping["remote_id"], payload)
+    if remote is None:
+        raise Conflict("The remote event was deleted; review before recreating it")
+    if remote.version != pending["expected_version"]:
+        raise Conflict("The event was edited outside this app; review the remote change")
+    if kind == "update":
+        return provider.update(target, remote.id, payload, remote.version)
+    provider.delete(target, remote.id, remote.version)
+    return None
 
 
 def _run_pending(store: Store, provider: Provider, target: Target, item: WorkItem,
@@ -360,36 +360,9 @@ def _run_pending(store: Store, provider: Provider, target: Target, item: WorkIte
         if (kind != "delete" and payload and "date" in payload.get("start", {})
                 and pending.get("calendar_timezone", target.timezone) != target.timezone):
             raise Conflict("The calendar time zone changed. Review the remote state and preview the all-day reminder again.")
-        current = store.item(item.id)
-        if current.revision != pending["revision"]:
-            # A changed local revision cannot authorize a previously unperformed
-            # operation. An uncertain write that did land is reconciled above.
-            if kind == "create" and remote is not None:
-                raise Conflict("Pending create differs remotely; review it before continuing")
-            if kind != "create" and (remote is None or remote.version != pending["expected_version"]):
-                raise Conflict("Pending operation and remote state differ; review the conflict")
-            mapping = deepcopy(mapping)
-            mapping["pending"] = None
-            mapping["deleted"] = kind == "create" and mapping["last_payload"] is None
-            if kind == "create" and remote is None and not never_existed:
-                # The event existed and is gone; Google keeps deleted IDs reserved.
-                mapping["recreate"] = True
-            mapping["outcome"] = "cancelled stale operation; review latest revision"
-            return mapping, "cancelled"
-        if kind == "create":
-            if remote is not None:
-                raise Conflict("An event already uses this identity with different content")
-            remote = provider.create(target, mapping["remote_id"], payload)
-        else:
-            if remote is None:
-                raise Conflict("The remote event was deleted; review before recreating it")
-            if remote.version != pending["expected_version"]:
-                raise Conflict("The event was edited outside this app; review the remote change")
-            if kind == "update":
-                remote = provider.update(target, remote.id, payload, remote.version)
-            else:
-                provider.delete(target, remote.id, remote.version)
-                remote = None
+        if store.item(item.id).revision != pending["revision"]:
+            return _cancel_stale(mapping, pending, remote, never_existed), "cancelled"
+        remote = _perform(provider, target, mapping, pending, remote)
     if remote and (not owned(remote, item.id) or remote.id != mapping["remote_id"] or not same_payload(remote.payload, payload)):
         raise Conflict("Provider returned an unexpected event; inspect before retrying")
     result = deepcopy(mapping)

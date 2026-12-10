@@ -157,13 +157,8 @@ def _delete_event(provider: ClearProvider, current: Target, plan: ClearPreview, 
         return "retry", str(error), False
 
 
-def execute_clear(store: Store, provider: ClearProvider, plan: ClearPreview, *, cancel: bool = False,
-                  clock: Callable[[], float] = time.time) -> list[Outcome]:
-    """Apply only after typed confirmation; cancellation reconciles without deletes.
-
-    Each event is journaled (intent), handled with no database transaction open,
-    and journaled again (result), so a slow request never blocks other processes.
-    """
+def _checked_target(store: Store, provider: ClearProvider, plan: ClearPreview, cancel: bool) -> Target:
+    """The calendar selected right now, provided it is still the one the preview was made for."""
     current = selected_target(store, provider)
     if current.key != plan.target.key:
         raise StaleState("Calendar selection changed; reopen the clear preview")
@@ -173,6 +168,27 @@ def execute_clear(store: Store, provider: ClearProvider, plan: ClearPreview, *, 
                          else "Calendar selection changed; reopen the clear preview")
     if cancel and plan.previous is None:
         raise ValueError("There is no unfinished clear to cancel")
+    return current
+
+
+def _release_lease(store: Store, key: str, job: dict[str, Any], index: int) -> None:
+    """Interrupted (Ctrl+C): free the event's lease so the clear can resume at once."""
+    released = deepcopy(job)
+    released["events"][index].update(status="retry", message="Interrupted; will be checked again", lease_until=0)
+    try:
+        store.advance_clear_job(key, released, job)
+    except StaleState:
+        pass
+
+
+def execute_clear(store: Store, provider: ClearProvider, plan: ClearPreview, *, cancel: bool = False,
+                  clock: Callable[[], float] = time.time) -> list[Outcome]:
+    """Apply only after typed confirmation; cancellation reconciles without deletes.
+
+    Each event is journaled (intent), handled with no database transaction open,
+    and journaled again (result), so a slow request never blocks other processes.
+    """
+    current = _checked_target(store, provider, plan, cancel)
     key = plan.target.key
     job = deepcopy(plan.job)
     store.advance_clear_job(key, job, plan.previous)
@@ -194,13 +210,8 @@ def execute_clear(store: Store, provider: ClearProvider, plan: ClearPreview, *, 
         job = intent
         try:
             status, message, limited = _delete_event(provider, current, plan, job, entry, cancel)
-        except BaseException:  # interrupted (Ctrl+C): release the lease so the clear can resume at once
-            released = deepcopy(job)
-            released["events"][index].update(status="retry", message="Interrupted; will be checked again", lease_until=0)
-            try:
-                store.advance_clear_job(key, released, job)
-            except StaleState:
-                pass
+        except BaseException:
+            _release_lease(store, key, job, index)
             raise
         throttled = throttled + 1 if limited else 0
         updated = deepcopy(job)

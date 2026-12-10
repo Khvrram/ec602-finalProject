@@ -457,6 +457,12 @@ class Scanner:
                                              start, end, evidence))
             if time_note:
                 warnings.append(time_note + ": " + row.line[:160])
+        return self.conclude(patterns, sessions, excluded, warnings, total)
+
+    @staticmethod
+    def conclude(patterns: list[MeetingPattern], sessions: list[DatedSession], excluded: set[str],
+                 warnings: list[str], total: int) -> tuple[list[DatedSession], set[str], list[str], bool]:
+        """Trust the dated schedule only when most of its rows could be read; otherwise fall back to the pattern."""
         resolved = len(sessions) + len(excluded)
         rows_resolved = len({(s.evidence.page, s.evidence.context) for s in sessions}) + len(excluded)
         share_ok = total and rows_resolved >= 0.5 * total
@@ -663,10 +669,8 @@ def dropped_sessions(proposal: MeetingProposal, first: date, last: date, exclusi
     return outside, excluded
 
 
-def expand_meetings(proposal: MeetingProposal, course: Course, weekdays: tuple[int, ...],
-                    start: str, end: str, first: date, last: date, exclusions: set[str],
-                    reminder: int = 15, pattern: MeetingPattern | None = None) -> tuple[WorkItem, ...]:
-    """Generate a finite reviewed proposal; confirmation also validates DST/reminders."""
+def _check_expansion(proposal: MeetingProposal, course: Course, weekdays: tuple[int, ...], first: date, last: date,
+                     exclusions: set[str]) -> None:
     if proposal.course_id != course.id:
         raise ValueError("Meeting proposal belongs to another course")
     if not 1 <= first.year <= last.year <= 9998 or last < first or (last - first).days >= MAX_SEMESTER_DAYS:
@@ -678,15 +682,26 @@ def expand_meetings(proposal: MeetingProposal, course: Course, weekdays: tuple[i
             raise ValueError("Use YYYY-MM-DD for each exclusion")
         if not first.isoformat() <= value <= last.isoformat():
             raise ValueError("Each extra exclusion must be within the confirmed semester")
+
+
+def _weekly_sessions(proposal: MeetingProposal, pattern: MeetingPattern | None, generic: str,
+                     weekdays: tuple[int, ...], first: date, last: date) -> tuple[DatedSession, ...]:
+    """Every date in the range on a confirmed weekday, for a proposal that has a pattern but no dated rows."""
+    context = (pattern or proposal.patterns[0]).evidence
+    return tuple(DatedSession((first + timedelta(days=n)).isoformat(), generic, None, None, context)
+                 for n in range((last - first).days + 1) if (first + timedelta(days=n)).weekday() in weekdays)
+
+
+def expand_meetings(proposal: MeetingProposal, course: Course, weekdays: tuple[int, ...],
+                    start: str, end: str, first: date, last: date, exclusions: set[str],
+                    reminder: int = 15, pattern: MeetingPattern | None = None) -> tuple[WorkItem, ...]:
+    """Generate a finite reviewed proposal; confirmation also validates DST/reminders."""
+    _check_expansion(proposal, course, weekdays, first, last, exclusions)
     omitted = set(proposal.excluded) | exclusions
     items: list[WorkItem] = []
     generic = (pattern.label if pattern else "") or "Class"
-    if proposal.dated:
-        sessions = proposal.sessions
-    else:
-        context = (pattern or proposal.patterns[0]).evidence
-        sessions = tuple(DatedSession((first + timedelta(days=n)).isoformat(), generic, None, None, context)
-                         for n in range((last - first).days + 1) if (first + timedelta(days=n)).weekday() in weekdays)
+    sessions = proposal.sessions if proposal.dated else _weekly_sessions(proposal, pattern, generic, weekdays,
+                                                                         first, last)
     seen: set[tuple[str, str, str]] = set()
     for session in sessions:
         if not first.isoformat() <= session.day <= last.isoformat() or session.day in omitted:

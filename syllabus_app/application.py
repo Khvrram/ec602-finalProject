@@ -273,6 +273,34 @@ def due_instant(item: WorkItem, course: Course) -> datetime:
     return local_instant(item.day, item.end or item.start or "00:00", course.timezone)
 
 
+def _display_day(item: WorkItem, day: str, course: Course, timezone: str,
+                 warnings: list[str]) -> tuple[date, datetime | None]:
+    """The day shown in the viewer's zone and the due instant (None when the item's time cannot be read)."""
+    display_day, due = date.fromisoformat(day), None
+    try:
+        due = due_instant(item, course)
+        if not item.all_day:
+            display_day = local_instant(day, item.start or "00:00", course.timezone).astimezone(zone(timezone)).date()
+    except ValueError as error:
+        # Keep the item visible in its own week instead of hiding it as undated.
+        warnings.append(f"{item.title} ({day}): {error}")
+    return display_day, due
+
+
+def _sync_failures(store: Store) -> list[SyncFailure]:
+    failures = []
+    known = {item.id: item for item in store.items()}
+    for item_id, target, mapping in store.mappings():
+        if item_id not in known:
+            continue
+        item, outcome = known[item_id], mapping.get("outcome", "")
+        if mapping.get("pending") or outcome.startswith(("retry", "conflict")):
+            failures.append(SyncFailure(item, target, outcome))
+        elif message := stale_event_message(item, mapping):
+            failures.append(SyncFailure(item, target, message))
+    return failures
+
+
 def weekly_view(store: Store, now: datetime, timezone: str, selected_day: date | None = None, include_done: bool = True) -> WeekView:
     if now.tzinfo is None:
         raise ValueError("Weekly review requires a timezone-aware clock")
@@ -294,14 +322,7 @@ def weekly_view(store: Store, now: datetime, timezone: str, selected_day: date |
             warnings.append(f"{item.title}: its course could not be read, so the item is hidden here")
             continue
         course = courses[item.course_id]
-        display_day, due = date.fromisoformat(item.day), None
-        try:
-            due = due_instant(item, course)
-            if not item.all_day:
-                display_day = local_instant(item.day, item.start or "00:00", course.timezone).astimezone(zone(timezone)).date()
-        except ValueError as error:
-            # Keep the item visible in its own week instead of hiding it as undated.
-            warnings.append(f"{item.title} ({item.day}): {error}")
+        display_day, due = _display_day(item, item.day, course, timezone, warnings)
         if start <= display_day < end:
             week.append(item)
         if item.review_status == "draft":
@@ -310,16 +331,7 @@ def weekly_view(store: Store, now: datetime, timezone: str, selected_day: date |
               and due.astimezone(UTC) < now.astimezone(UTC)):
             overdue.append(item)
     order = lambda i: (courses[i.course_id].name if i.course_id in courses else "", i.day or "", i.start or "", i.title)
-    failures = []
-    known = {item.id: item for item in store.items()}
-    for item_id, target, mapping in store.mappings():
-        if item_id not in known:
-            continue
-        item, outcome = known[item_id], mapping.get("outcome", "")
-        if mapping.get("pending") or outcome.startswith(("retry", "conflict")):
-            failures.append(SyncFailure(item, target, outcome))
-        elif message := stale_event_message(item, mapping):
-            failures.append(SyncFailure(item, target, message))
+    failures = _sync_failures(store)
     if note := store.unreadable_note():
         warnings.append(note)
     return WeekView(start, end, tuple(sorted(week, key=order)), tuple(sorted(overdue, key=order)),

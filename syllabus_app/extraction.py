@@ -892,11 +892,45 @@ def date_only(line: str, ctx: Context) -> tuple[DateMention, bool] | None:
     return dates[0], bool(found)
 
 
+def _adopt_neighbour_date(drafts: list[Draft], row: TableDate, complete: TableDate | None, number: int,
+                          line: str, mention: DateMention, has_time: bool) -> None:
+    """Give the date-less drafts of the line above the date in this date-only row (or flag the ambiguity)."""
+    for draft in drafts:
+        if complete and number - complete.line <= 4 and not has_time:
+            draft.notes.append(f"The date could be {complete.text} (row above) or {row.text} (row below); "
+                               "choose one")
+            continue
+        draft.day, draft.stateful = row.day, False
+        draft.inference = f"Date taken from the neighbouring date row ({row.text}); confirm it"
+        draft.notes = [n for n in draft.notes if n != NEEDS_DATE] + [draft.inference]
+        draft.context = f"{draft.context} | {row.text}"
+        if has_time:
+            start, end, _ = times(line.replace(" | ", " ").replace(mention.text, " "))
+            draft.start = draft.start or start
+            draft.end = draft.end if draft.start != start else draft.end or end
+
+
+def _adopt_wrapped_date(previous: list[Draft], line: str, ctx: Context) -> None:
+    """A wrapped table cell: the date arrives in the last column of the next line."""
+    cells = line.split(" | ")
+    if not _is_dateish(cells[-1], ctx.year):
+        return
+    waiting = [d for d in previous if d.day is None and d.last_cell and d.stateful]
+    if not waiting:
+        return
+    resolved = resolve_date(find_dates(cells[-1], ctx.year)[0], ctx)
+    for draft in waiting:
+        if resolved.day:
+            draft.day, draft.stateful = resolved.day, False
+            draft.notes = [n for n in draft.notes if n != NEEDS_DATE] + resolved.notes
+            draft.inference = resolved.inference
+            draft.context = f"{draft.context} | {line}"[:400]
+
+
 def scan_page(lines: list[str], ctx: Context) -> list[Draft]:
     drafts: list[Draft] = []
     forward: TableDate | None = None
     complete: TableDate | None = None
-    pending: list[Draft] = []
     previous_line_drafts: list[Draft] = []
     lines = merge_continuations(lines, ctx.year)
     for number, line in enumerate(lines):
@@ -909,40 +943,16 @@ def scan_page(lines: list[str], ctx: Context) -> list[Draft]:
                 continue
             row = TableDate(resolved.day, line.replace(" | ", " ").strip(" .,;:"), number, notes=resolved.notes)
             adjacent = [d for d in previous_line_drafts if d.day is None and d.stateful]
-            for draft in adjacent:
-                if complete and number - complete.line <= 4 and not has_time:
-                    draft.notes.append(f"The date could be {complete.text} (row above) or {row.text} (row below); "
-                                       "choose one")
-                    continue
-                draft.day, draft.stateful = row.day, False
-                draft.inference = f"Date taken from the neighbouring date row ({row.text}); confirm it"
-                draft.notes = [n for n in draft.notes if n != NEEDS_DATE] + [draft.inference]
-                draft.context = f"{draft.context} | {row.text}"
-                if has_time:
-                    start, end, _ = times(line.replace(" | ", " ").replace(mention.text, " "))
-                    draft.start = draft.start or start
-                    draft.end = draft.end if draft.start != start else draft.end or end
+            _adopt_neighbour_date(adjacent, row, complete, number, line, mention, has_time)
             forward, complete = (None, row) if has_time else (row, complete)
             previous_line_drafts = []
             continue
         here = line_drafts(line, ctx, forward if forward and forward.line == number - 1 else None)
-        # A wrapped table cell: the date arrives in the last column of the next line.
         if previous_line_drafts and "|" in line and number:
-            cells = line.split(" | ")
-            if _is_dateish(cells[-1], ctx.year):
-                waiting = [d for d in previous_line_drafts if d.day is None and d.last_cell and d.stateful]
-                if waiting:
-                    resolved = resolve_date(find_dates(cells[-1], ctx.year)[0], ctx)
-                    for draft in waiting:
-                        if resolved.day:
-                            draft.day, draft.stateful = resolved.day, False
-                            draft.notes = [n for n in draft.notes if n != NEEDS_DATE] + resolved.notes
-                            draft.inference = resolved.inference
-                            draft.context = f"{draft.context} | {line}"[:400]
+            _adopt_wrapped_date(previous_line_drafts, line, ctx)
         for draft in here:
             draft.line = number
         drafts.extend(here)
-        pending.extend(d for d in here if d.stateful)
         previous_line_drafts = here
         forward = None
     return drafts
@@ -987,19 +997,54 @@ def detect_slash_order(pages: list[Page]) -> tuple[str, str]:
     return order, proof
 
 
+def _zone(tz: str | None) -> ZoneInfo | None:
+    if not tz:
+        return None
+    try:
+        return ZoneInfo(tz)
+    except (ZoneInfoNotFoundError, ValueError):
+        return None
+
+
+def _add_draft(items: list[WorkItem], seen: dict[tuple[str, str | None, str | None, str | None, str, str], int],
+               draft: Draft, page: Page, page_number: int, course_id: str, source_id: str) -> None:
+    """Turn one scanned draft into a proposal, folding it into an equivalent one already found."""
+    notes = list(dict.fromkeys(draft.notes))
+    if draft.day and page.ocr and any(
+            re.search(r"\d", box) and " ".join(box.split()).casefold() in " ".join(draft.context.split()).casefold()
+            for box in page.uncertain):
+        # A date read from a low-confidence OCR box is never auto-resolved.
+        draft.day = None
+        notes.append("Low-confidence OCR text near this date; confirm it against the source")
+    uncertainty = "; ".join(notes)
+    if page.ocr:
+        notes.append("Check OCR text against the source")
+    # Equivalent dates and OCR routes identify the same proposal;
+    # unresolved or conflicting dates/times still need separate review.
+    key = (draft.title.casefold(), draft.day, draft.start, draft.end,
+           "" if draft.day else draft.raw, "" if draft.day else uncertainty)
+    evidence = Evidence(source_id, page_number, " ".join(draft.context.split())[:1200], page.ocr,
+                        draft.inference)
+    if key in seen:
+        previous = items[seen[key]]
+        items[seen[key]] = replace(
+            previous, evidence=tuple(dict.fromkeys((*previous.evidence, evidence))),
+            warnings=tuple(dict.fromkeys((*previous.warnings, *notes))))
+        return
+    seen[key] = len(items)
+    items.append(WorkItem(
+        new_id(), course_id, draft.title, draft.kind, draft.day, draft.start, draft.end,
+        all_day=draft.start is None, date_status="needs_review" if draft.day else "needs_date",
+        evidence=(evidence,), warnings=tuple(notes)))
+
+
 def extract(pages: list[Page], course_id: str, source_id: str, year: int | None, term: str = "",
             tz: str | None = None) -> Extraction:
     if year is not None and not 1 <= year <= 9998:
         raise ValueError("Course year must be between 1 and 9998")
     if not pages or not any(page.text.strip() for page in pages):
         raise ValueError("No readable text was found; try another file or add work manually")
-    zone = None
-    if tz:
-        try:
-            zone = ZoneInfo(tz)
-        except (ZoneInfoNotFoundError, ValueError):
-            zone = None
-    ctx = Context(year, term or detect_term(pages, year), zone)
+    ctx = Context(year, term or detect_term(pages, year), _zone(tz))
     ctx.slash_order, ctx.slash_proof = detect_slash_order(pages)
     warnings: list[str] = []
     if looks_like_website_capture(pages):
@@ -1009,33 +1054,7 @@ def extract(pages: list[Page], course_id: str, source_id: str, year: int | None,
     seen: dict[tuple[str, str | None, str | None, str | None, str, str], int] = {}
     for page_number, page in enumerate(pages, 1):
         for draft in scan_page(textclean.clean_lines(page.text), ctx):
-            notes = list(dict.fromkeys(draft.notes))
-            if draft.day and page.ocr and any(
-                    re.search(r"\d", box) and " ".join(box.split()).casefold() in " ".join(draft.context.split()).casefold()
-                    for box in page.uncertain):
-                # A date read from a low-confidence OCR box is never auto-resolved.
-                draft.day = None
-                notes.append("Low-confidence OCR text near this date; confirm it against the source")
-            uncertainty = "; ".join(notes)
-            if page.ocr:
-                notes.append("Check OCR text against the source")
-            # Equivalent dates and OCR routes identify the same proposal;
-            # unresolved or conflicting dates/times still need separate review.
-            key = (draft.title.casefold(), draft.day, draft.start, draft.end,
-                   "" if draft.day else draft.raw, "" if draft.day else uncertainty)
-            evidence = Evidence(source_id, page_number, " ".join(draft.context.split())[:1200], page.ocr,
-                                draft.inference)
-            if key in seen:
-                previous = items[seen[key]]
-                items[seen[key]] = replace(
-                    previous, evidence=tuple(dict.fromkeys((*previous.evidence, evidence))),
-                    warnings=tuple(dict.fromkeys((*previous.warnings, *notes))))
-                continue
-            seen[key] = len(items)
-            items.append(WorkItem(
-                new_id(), course_id, draft.title, draft.kind, draft.day, draft.start, draft.end,
-                all_day=draft.start is None, date_status="needs_review" if draft.day else "needs_date",
-                evidence=(evidence,), warnings=tuple(notes)))
+            _add_draft(items, seen, draft, page, page_number, course_id, source_id)
     if not any(item.day for item in items):
         warnings.append("No exact dated deadlines found. Review Needs dates, add manually, paste an update, "
                         "or import later.")
