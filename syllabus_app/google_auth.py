@@ -5,6 +5,7 @@ import json
 import logging
 import re
 import sys
+import threading
 import webbrowser
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -150,13 +151,17 @@ class _SignIn:
     _active: "_SignIn | None" = None
 
     def __init__(self, flow: InstalledAppFlow, write: Callable[[str], None]) -> None:
-        self.flow, self.write, self.cancelled = flow, write, False
+        self.flow, self.write, self.cancelled, self.listening = flow, write, False, False
 
     def __bool__(self) -> bool:  # the library only reports when the message is truthy
         return True
 
     def format(self, *, url: str) -> str:
-        _SignIn._active = self
+        # Called once the local server is bound and about to wait (binding can take seconds on macOS).
+        self.listening = True
+        if self.cancelled:  # a cancel arrived during startup: end the wait as soon as it begins
+            threading.Thread(target=self._end_wait, daemon=True).start()
+            return ""
         try:
             opened = webbrowser.open(url, new=1, autoraise=True)
         except (webbrowser.Error, OSError):
@@ -167,6 +172,10 @@ class _SignIn:
 
     def cancel(self) -> None:
         self.cancelled = True
+        if self.listening:
+            self._end_wait()
+
+    def _end_wait(self) -> None:
         try:  # the library's local server returns from its wait when any callback arrives
             requests_get(self.flow.redirect_uri + "?error=access_denied", timeout=3)
         except (RequestException, TypeError):
@@ -188,6 +197,7 @@ def authorize(client: DesktopClient, backend: KeyringBackend, timeout: int = SIG
         client.oauth_config(), scopes=SCOPES, autogenerate_code_verifier=True,
     )
     sign_in = _SignIn(flow, write)
+    _SignIn._active = sign_in  # cancellable from the start, including while the local server binds
     try:
         write(f"Opening Google sign-in in your browser. Approve both Calendar permissions there, then return "
               f"here. Sign-in waits up to {timeout // 60} minutes {timeout % 60} seconds.")

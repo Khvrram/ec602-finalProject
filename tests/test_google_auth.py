@@ -247,10 +247,10 @@ def test_a_waiting_sign_in_can_be_cancelled_from_another_thread(
     worker = threading.Thread(target=sign_in)
     worker.start()
     deadline = time.monotonic() + 10
-    while not auth.cancel_authorization():
-        assert time.monotonic() < deadline, "sign-in never started waiting"
+    while not auth.cancel_authorization():  # registered before the (possibly slow) local server binds
+        assert time.monotonic() < deadline, "sign-in never became cancellable"
         time.sleep(0.05)
-    worker.join(10)
+    worker.join(60)  # binding can take many seconds on macOS (reverse DNS in HTTPServer.server_bind)
     assert not worker.is_alive() and len(failures) == 1 and isinstance(failures[0], auth.SignInCancelled)
     assert backend.items == {} and auth.cancel_authorization() is False
 
@@ -290,3 +290,36 @@ def test_disconnect_reports_when_nothing_was_stored_and_verifies_deletion(client
     stubborn.set_password(auth.SERVICE, account, "synthetic-refresh")
     with pytest.raises(auth.AuthError, match="still holds"):
         GoogleConnection(client_file, cast(KeyringBackend, stubborn)).disconnect()
+
+
+def test_a_cancel_during_slow_server_startup_still_ends_the_wait(
+        client_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Quit before the local server is listening (slow bind on macOS): the wait must still end promptly."""
+    import http.server
+    import threading
+    import time
+    monkeypatch.setattr(auth.webbrowser, "open", lambda *a, **k: False)
+    bound = threading.Event()
+    original_bind = http.server.HTTPServer.server_bind
+
+    def slow_bind(self) -> None:
+        assert auth.cancel_authorization() is True  # cancel arrives while still binding
+        original_bind(self)
+        bound.set()
+
+    monkeypatch.setattr(http.server.HTTPServer, "server_bind", slow_bind)
+    failures: list[BaseException] = []
+
+    def sign_in() -> None:
+        try:
+            auth.authorize(auth.load_client(client_file), cast(KeyringBackend, MemoryKeyring()), timeout=60,
+                           write=lambda _: None)
+        except BaseException as error:
+            failures.append(error)
+
+    started = time.monotonic()
+    worker = threading.Thread(target=sign_in)
+    worker.start()
+    worker.join(30)
+    assert bound.is_set() and not worker.is_alive() and time.monotonic() - started < 30
+    assert len(failures) == 1 and isinstance(failures[0], auth.SignInCancelled)
