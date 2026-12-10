@@ -5,8 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 import re
-import unicodedata
 
+from syllabus_app import textclean
 from syllabus_app.dates import DATE_PATTERN, MONTH_NAMES, parse_date
 from syllabus_app.domain import Course, DatedSession, Evidence, MeetingPattern, MeetingProposal, Page, WorkItem, confirm, new_id
 from syllabus_app.extraction import times
@@ -24,7 +24,7 @@ HEADER_ROW = re.compile(r"\b(?:date|day)\b.*\b(?:topic|topics|lecture|subject|ti
 STOP = re.compile(
     r"^(?:instructor|professor|teaching assistant|contact|email|grading|assignments?|exams?|textbooks?|references|policies"
     r"|prerequisites|course description|learning outcomes)\b", re.I)
-NOISE = re.compile(r"https?://|^printed\b|^page\s+\d|^\d{1,2}/\d{1,2}/\d{2,4},?\s+\d{1,2}:\d{2}", re.I)
+NOISE = re.compile(r"https?://|^www\.", re.I)
 CANCEL = re.compile(
     r"\b(?:no (?:class|classes|lecture|meeting|school)|class(?:es)? (?:is |are )?(?:cancel[el]*ed|does not meet|will not meet)"
     r"|cancel[el]*ed|holiday|recess|closed|closure|instructor ill|reading (?:day|period)"
@@ -108,7 +108,7 @@ class Scanner:
         for number, page in enumerate(self.pages, 1):
             self.page_number, self.page = number, page
             self.row = None
-            for raw in unicodedata.normalize("NFKC", page.text).expandtabs(4).splitlines():
+            for raw in textclean.normalize(page.text).expandtabs(4).splitlines():
                 if not raw.strip():
                     self.gap = True
                     self.after_complete = False
@@ -128,7 +128,7 @@ class Scanner:
                 body)]
         for part, column in parts:
             text = " ".join(part.split()).strip(" |")
-            if not text or NOISE.search(text):
+            if not text or NOISE.search(text) or textclean.is_print_metadata(text):
                 continue
             self.line(part.strip(), text, column)
             self.gap = False

@@ -305,6 +305,11 @@ def test_office_hours_rows_in_a_schedule_stay_out() -> None:
     assert extract_meetings([Page(text)], COURSE, SOURCE, 2026) is None
 
 
+def test_print_stamps_and_page_counters_are_not_schedule_rows() -> None:
+    text = "9/3/26, 10:15 AM\nSchedule\nSep 3 Intro\nSep 8 Basics\nPage 2 of 9\nPrinted on Sep 9, 2026"
+    assert days(text) == ["2026-09-03", "2026-09-08"]
+
+
 # ---- OCR provenance --------------------------------------------------------------------------------------------
 
 def test_low_confidence_ocr_dates_are_not_auto_accepted() -> None:
