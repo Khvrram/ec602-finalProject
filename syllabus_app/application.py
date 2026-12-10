@@ -11,6 +11,7 @@ from syllabus_app.domain import Course, Evidence, Kind, MeetingProposal, Page, S
 from syllabus_app.extraction import extract
 from syllabus_app.meetings import extract_meetings
 from syllabus_app.store import Store
+from syllabus_app.sync import stale_event_message
 
 
 def import_pages(store: Store, course: Course, name: str, content: bytes, pages: list[Page]) -> Source:
@@ -243,8 +244,12 @@ def weekly_view(store: Store, now: datetime, timezone: str, selected_day: date |
         if item.kind != "meeting" and item.date_status == "resolved" and not item.done and due.astimezone(UTC) <= now.astimezone(UTC):
             overdue.append(item)
     order = lambda i: (courses[i.course_id].name, i.day or "", i.start or "", i.title)
-    failures = [SyncFailure(store.item(item_id), target, mapping["outcome"])
-                for item_id, target, mapping in store.mappings()
-                if mapping.get("pending") or mapping.get("outcome", "").startswith(("retry", "conflict"))]
+    failures = []
+    for item_id, target, mapping in store.mappings():
+        outcome = mapping.get("outcome", "")
+        if mapping.get("pending") or outcome.startswith(("retry", "conflict")):
+            failures.append(SyncFailure(store.item(item_id), target, outcome))
+        elif message := stale_event_message(item := store.item(item_id), mapping):
+            failures.append(SyncFailure(item, target, message))
     return WeekView(start, end, tuple(sorted(week, key=order)), tuple(sorted(overdue, key=order)),
                     tuple(sorted(needs, key=order)), tuple(sorted(failures, key=lambda f: order(f.item))))
