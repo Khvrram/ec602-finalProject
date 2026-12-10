@@ -29,10 +29,17 @@ def due(clock: str, day: str = "November 19, 2026"):
 
 
 # 1: "17:00 PT", "5pm PT" and "17h00" keep their clock time.
-@pytest.mark.parametrize("clock,start", [
-    ("17:00 PT", "20:00"), ("5pm PT", "20:00"), ("5 pm PT", "20:00"), ("17h00", "17:00"), ("09h00", "09:00"),
-    ("17:00 PST", "20:00"),
-])
+@pytest.mark.parametrize(
+    "clock,start",
+    [
+        ("17:00 PT", "20:00"),
+        ("5pm PT", "20:00"),
+        ("5 pm PT", "20:00"),
+        ("17h00", "17:00"),
+        ("09h00", "09:00"),
+        ("17:00 PST", "20:00"),
+    ],
+)
 def test_pacific_abbreviation_and_h_notation_keep_the_time(clock, start) -> None:
     item = due(clock)
     assert item.start == start and not item.all_day
@@ -45,11 +52,20 @@ def test_points_are_still_not_times() -> None:
 
 
 # 2: zones after a time convert when unambiguous, otherwise the time stays and a warning says so.
-@pytest.mark.parametrize("clock,start", [
-    ("17:00 CET", "11:00"), ("17:00 CEST", "10:00"), ("17:00 JST", "03:00"), ("17:00 Z", "12:00"),
-    ("17:00Z", "12:00"), ("17:00 America/Los_Angeles", "20:00"), ("17:00 Europe/Paris", "11:00"),
-    ("17:00 Asia/Kolkata", "06:30"), ("17:00 UTC", "12:00"),
-])
+@pytest.mark.parametrize(
+    "clock,start",
+    [
+        ("17:00 CET", "11:00"),
+        ("17:00 CEST", "10:00"),
+        ("17:00 JST", "03:00"),
+        ("17:00 Z", "12:00"),
+        ("17:00Z", "12:00"),
+        ("17:00 America/Los_Angeles", "20:00"),
+        ("17:00 Europe/Paris", "11:00"),
+        ("17:00 Asia/Kolkata", "06:30"),
+        ("17:00 UTC", "12:00"),
+    ],
+)
 def test_unambiguous_zones_convert_with_a_note(clock, start) -> None:
     item = due(clock)
     assert item.start == start
@@ -94,15 +110,20 @@ def test_utc_offset_with_comma_form_converts_once() -> None:
 
 
 # 4: date-first table rows that say "due" keep the date cell.
-@pytest.mark.parametrize("text", [
-    "Date | Item\nNov 19, 2026 | Assignment Alpha due\nDec 3, 2026 | Final project due",
-    "Date\tItem\nNov 19, 2026\tAssignment Alpha due\nDec 3, 2026\tFinal project due",
-    "Date          Item\nNov 19, 2026  Assignment Alpha due\nDec 3, 2026   Final project due",
-    "Date | Item\n2026-11-19 | Assignment Alpha due\n2026-12-03 | Final project due",
-])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Date | Item\nNov 19, 2026 | Assignment Alpha due\nDec 3, 2026 | Final project due",
+        "Date\tItem\nNov 19, 2026\tAssignment Alpha due\nDec 3, 2026\tFinal project due",
+        "Date          Item\nNov 19, 2026  Assignment Alpha due\nDec 3, 2026   Final project due",
+        "Date | Item\n2026-11-19 | Assignment Alpha due\n2026-12-03 | Final project due",
+    ],
+)
 def test_date_first_rows_containing_due_keep_their_date(text) -> None:
-    assert rows(HEADER + text) == [("Assignment Alpha", "2026-11-19", None, None),
-                                   ("Final project", "2026-12-03", None, None)]
+    assert rows(HEADER + text) == [
+        ("Assignment Alpha", "2026-11-19", None, None),
+        ("Final project", "2026-12-03", None, None),
+    ]
 
 
 def test_second_row_with_spaces_and_no_due_word() -> None:
@@ -111,16 +132,27 @@ def test_second_row_with_spaces_and_no_due_word() -> None:
 
 
 # 5: a Topic column between the date and the work cell does not lose the row.
-@pytest.mark.parametrize("text,expected", [
-    ("Date | Topic | Due\nNov 19, 2026 | Intro | Homework 1\nDec 3, 2026 | Review | Quiz 2",
-     [("Homework 1", "2026-11-19"), ("Quiz 2", "2026-12-03")]),
-    ("Week | Date | Topic | Due\n1 | Sep 10 | Intro | Homework 1\n2 | Sep 17 | Basics | Quiz 1",
-     [("Homework 1", "2026-09-10"), ("Quiz 1", "2026-09-17")]),
-    ("Week | Date | Topic | Due\n1 | Sep 10 | Intro | Homework 1 due\n2 | Sep 17 | Basics | Quiz 1",
-     [("Homework 1", "2026-09-10"), ("Quiz 1", "2026-09-17")]),
-    ("Date | Topic | Reading | Homework\nSep 10 | Intro | Ch 1 | HW 1\nSep 17 | Basics | Ch 2 | HW 2",
-     [("HW 1", "2026-09-10"), ("HW 2", "2026-09-17")]),
-])
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        (
+            "Date | Topic | Due\nNov 19, 2026 | Intro | Homework 1\nDec 3, 2026 | Review | Quiz 2",
+            [("Homework 1", "2026-11-19"), ("Quiz 2", "2026-12-03")],
+        ),
+        (
+            "Week | Date | Topic | Due\n1 | Sep 10 | Intro | Homework 1\n2 | Sep 17 | Basics | Quiz 1",
+            [("Homework 1", "2026-09-10"), ("Quiz 1", "2026-09-17")],
+        ),
+        (
+            "Week | Date | Topic | Due\n1 | Sep 10 | Intro | Homework 1 due\n2 | Sep 17 | Basics | Quiz 1",
+            [("Homework 1", "2026-09-10"), ("Quiz 1", "2026-09-17")],
+        ),
+        (
+            "Date | Topic | Reading | Homework\nSep 10 | Intro | Ch 1 | HW 1\nSep 17 | Basics | Ch 2 | HW 2",
+            [("HW 1", "2026-09-10"), ("HW 2", "2026-09-17")],
+        ),
+    ],
+)
 def test_tables_with_a_topic_column_keep_their_rows(text, expected) -> None:
     assert [(t, d) for t, d, _, _ in rows(HEADER + text)] == expected
 
@@ -132,15 +164,18 @@ def test_a_row_with_two_dates_is_not_guessed() -> None:
 
 
 # 6: illustration prose is no deadline.
-@pytest.mark.parametrize("text", [
-    "Example: Homework 3 is due Oct 2.",
-    "Sample: Homework 3 due Oct 2.",
-    "Late work (e.g., Homework 3 due Oct 2) loses 10%.",
-    "Late work (e.g. Homework 3 due Oct 2) loses 10%.",
-    "For instance, if Homework 3 is due Oct 2 and you submit Oct 3, it is late.",
-    "For example, Homework 3 due Oct 2 would be late if submitted Oct 3.",
-    "Assignments such as Homework 3, due Oct 2, are graded.",
-])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Example: Homework 3 is due Oct 2.",
+        "Sample: Homework 3 due Oct 2.",
+        "Late work (e.g., Homework 3 due Oct 2) loses 10%.",
+        "Late work (e.g. Homework 3 due Oct 2) loses 10%.",
+        "For instance, if Homework 3 is due Oct 2 and you submit Oct 3, it is late.",
+        "For example, Homework 3 due Oct 2 would be late if submitted Oct 3.",
+        "Assignments such as Homework 3, due Oct 2, are graded.",
+    ],
+)
 def test_example_prose_creates_no_draft_but_is_counted(text) -> None:
     result = parse(HEADER + text)
     assert not result.items
@@ -173,10 +208,13 @@ def test_new_lowercase_free_item_lines_are_not_merged() -> None:
 
 
 # 8: meetings.
-@pytest.mark.parametrize("text,label", [
-    ("Laboratory sessions Tuesdays 3:00-5:30 pm in Room 4", "Lab"),
-    ("Lab sessions Tuesdays 3:00-5:30 pm in Room 4", "Lab"),
-])
+@pytest.mark.parametrize(
+    "text,label",
+    [
+        ("Laboratory sessions Tuesdays 3:00-5:30 pm in Room 4", "Lab"),
+        ("Lab sessions Tuesdays 3:00-5:30 pm in Room 4", "Lab"),
+    ],
+)
 def test_laboratory_sessions_are_recognised(text, label) -> None:
     proposal = extract_meetings([Page(text)], new_id(), new_id(), 2026)
     assert proposal is not None
@@ -232,9 +270,11 @@ def test_project_work_day_is_not_a_project_deadline() -> None:
 
 
 def test_import_path_stores_the_converted_time_and_the_meeting_zone_warning(tmp_path) -> None:
-    text = ("Lecture: Tue/Thu 09:00-10:15 Pacific\n"
-            "Laboratory sessions Fridays 1:00-3:50 pm\n"
-            "Assignment Alpha due November 19, 2026 at 17:00 PT.\n")
+    text = (
+        "Lecture: Tue/Thu 09:00-10:15 Pacific\n"
+        "Laboratory sessions Fridays 1:00-3:50 pm\n"
+        "Assignment Alpha due November 19, 2026 at 17:00 PT.\n"
+    )
     with closing(Store(tmp_path / "work.sqlite3")) as store:
         course = Course.create("DEMO", "Fall", 2026, NY)
         store.add_course(course)

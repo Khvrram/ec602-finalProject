@@ -53,14 +53,26 @@ def titles(store):
 
 def test_every_yes_prompt_is_a_field_question_not_an_action_confirmation():
     """`yes()` is only for questions whose answer is data. Actions must use `proceed()`."""
-    allowed = {"Connect or select Google now", "Create, select, or adjust a course now", "All-day reminders at 09:00",
-               "Important", "Done", "Include done work in the selected week", "Edit or complete work from this view",
-               "Include {pattern.label}", "prompt"}  # `prompt` is Terminal.decide delegating
+    allowed = {
+        "Connect or select Google now",
+        "Create, select, or adjust a course now",
+        "All-day reminders at 09:00",
+        "Important",
+        "Done",
+        "Include done work in the selected week",
+        "Edit or complete work from this view",
+        "Include {pattern.label}",
+        "prompt",
+    }  # `prompt` is Terminal.decide delegating
     found = set()
     for name in ("terminal.py", "tui.py", "meeting_review.py"):
         for node in ast.walk(ast.parse((ROOT / name).read_text(encoding="utf-8"))):
-            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "yes"
-                    and node.args):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "yes"
+                and node.args
+            ):
                 first = node.args[0]
                 text = str(first.value) if isinstance(first, ast.Constant) else ast.unparse(first).strip("f'\"")
                 found.add(next((a for a in allowed if text.startswith(a)), text))
@@ -69,13 +81,24 @@ def test_every_yes_prompt_is_a_field_question_not_an_action_confirmation():
 
 def test_every_proceed_prompt_names_its_refusal_and_defaults_to_the_action():
     """Static walk of every `proceed(` call: refusals carry a message and only listed prompts default to No."""
-    default_no = {"Possible matches exist", "Go to Sync", "Save a second copy", "There are no confirmed dated events",
-                  "Apply exactly this preview", "Restore this class anyway", "Also delete these", "Delete {course.name}"}
+    default_no = {
+        "Possible matches exist",
+        "Go to Sync",
+        "Save a second copy",
+        "There are no confirmed dated events",
+        "Apply exactly this preview",
+        "Restore this class anyway",
+        "Also delete these",
+        "Delete {course.name}",
+    }
     calls = []
     for name in ("terminal.py", "tui.py", "meeting_review.py"):
         for node in ast.walk(ast.parse((ROOT / name).read_text(encoding="utf-8"))):
-            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                    and node.func.attr in {"proceed", "approve_preview"}):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr in {"proceed", "approve_preview"}
+            ):
                 keywords = {k.arg: k.value for k in node.keywords}
                 calls.append((name, node.lineno, node.func.attr, keywords, ast.unparse(node.args[0])))
     assert len(calls) >= 24
@@ -83,7 +106,9 @@ def test_every_proceed_prompt_names_its_refusal_and_defaults_to_the_action():
         assert "declined" in keywords or kind == "approve_preview", f"{name}:{line} has no refusal message"
         default = keywords.get("default")
         if isinstance(default, ast.Constant) and default.value is False:
-            assert any(prompt.strip("f'\"").startswith(p) for p in default_no), f"{name}:{line} defaults to No: {prompt}"
+            assert any(prompt.strip("f'\"").startswith(p) for p in default_no), (
+                f"{name}:{line} defaults to No: {prompt}"
+            )
 
 
 def test_create_course_enter_saves_and_says_so(ws):
@@ -131,7 +156,10 @@ def test_remove_syllabus_enter_removes_and_no_keeps(ws):
     assert "Syllabus kept — nothing was removed from DEMO." in out
     out = run(store, [COURSES, Pick("Syllabi"), Pick(".txt"), Pick("Remove"), "", QUIT])
     assert store.source_removed(source.id) and not store.candidates(course.id)
-    assert "Syllabus wrong.txt removed: 1 suggestions dismissed, 0 saved items removed, 0 shared items kept as drafts." in out
+    assert (
+        "Syllabus wrong.txt removed: 1 suggestions dismissed, 0 saved items removed, 0 shared items kept as drafts."
+        in out
+    )
     assert "None of the removed work was sent to Google" in out
 
 
@@ -185,7 +213,9 @@ def test_review_proposal_match_and_merge_defaults(ws):
     import_text(store, course, "Project outline due December 20, 2026 at 18:00.")
     out = review(store, course, Pick("Keep as new draft"), "")  # Keep as new draft with a possible match: default is No
     assert len(store.items()) == 1 and "Not saved — the proposal is still pending." in out
-    out = review(store, course, Pick("Match to existing"), Pick("Project outline"), Pick("Keep my"), "")  # Match; keep my fields; save merge
+    out = review(
+        store, course, Pick("Match to existing"), Pick("Project outline"), Pick("Keep my"), ""
+    )  # Match; keep my fields; save merge
     merged = store.item(old.id)
     assert len(merged.evidence) == 2 and merged.review_status == "draft" and not store.candidates(course.id)
     assert "Merged into Project outline as a draft." in out
@@ -205,7 +235,9 @@ def test_edit_menu_every_action_confirm_defaults_to_performing_it(ws):
     assert done.done and done.review_status == "confirmed" and "Marked done." in out
     out = edit(store, item, "n", action="Mark done")
     assert store.item(item.id).done and "Not saved — nothing was changed." in out
-    out = edit(store, item, "Renamed", "", "2026-12-10", "", "", "", action="Edit title")  # Edit: dated form = save and confirm
+    out = edit(
+        store, item, "Renamed", "", "2026-12-10", "", "", "", action="Edit title"
+    )  # Edit: dated form = save and confirm
     edited = store.item(item.id)
     assert edited.title == "Renamed" and edited.review_status == "confirmed" and "Saved and confirmed." in out
     out = edit(store, item, "", "", "", "", "", "", action="Edit title")
@@ -262,7 +294,9 @@ def test_sync_without_a_target_offers_to_choose_one_and_flags_past_dates(ws, tmp
     with closing(SimulatedProvider(tmp_path / "remote.sqlite3")) as provider:
         out = run(store, [SYNC, "n", QUIT], provider)
         assert "Sync skipped — no calendar is selected and nothing was sent." in out
-        out = run(store, [SYNC, "", Pick("Select writable"), Pick("Primary"), "", "n", QUIT], provider)  # choose now, select, then decline the send
+        out = run(
+            store, [SYNC, "", Pick("Select writable"), Pick("Primary"), "", "n", QUIT], provider
+        )  # choose now, select, then decline the send
         assert "Calendar selected:" in out and "this date is in the past" in out
         assert "Cancelled — nothing was sent to the calendar." in out
 
@@ -290,8 +324,12 @@ def test_export_enter_writes_and_zero_events_does_not_write_a_file(ws, tmp_path)
     assert path.exists() and f"Exported 1 events to {path.resolve()}." in out
     out = run(store, [EXPORT, str(path), "n", QUIT])
     assert "Not exported — no file was written or replaced." in out
-    for bad, message in (("x.txt", "Use a filename ending in .ics"), (str(tmp_path / "nope" / "x.ics"), "does not exist"),
-                         (str(tmp_path / "CON.ics"), "not a usable filename"), (str(tmp_path / "a?b.ics"), "not a usable filename")):
+    for bad, message in (
+        ("x.txt", "Use a filename ending in .ics"),
+        (str(tmp_path / "nope" / "x.ics"), "does not exist"),
+        (str(tmp_path / "CON.ics"), "not a usable filename"),
+        (str(tmp_path / "a?b.ics"), "not a usable filename"),
+    ):
         out = run(store, [EXPORT, bad, "/back", QUIT])
         assert message in out
 
@@ -311,6 +349,7 @@ def test_setup_skip_of_course_question_is_acknowledged(ws):
 
 def test_remote_conflict_enter_accepts_the_reviewed_version(ws, tmp_path):
     from copy import deepcopy
+
     store, course = ws
     item = add_manual(store, course, "Report", "2026-12-09", reviewed=True)
     with closing(SimulatedProvider(tmp_path / "remote.sqlite3")) as provider:
@@ -341,8 +380,10 @@ def test_clear_confirmation_enter_cancels_with_the_standard_message(ws, tmp_path
 
 def test_unexpected_errors_return_to_the_menu(ws, monkeypatch):
     store, _ = ws
+
     def broken(self):
         raise KeyError("boom")
+
     monkeypatch.setattr(Terminal, "week", broken)
     out = run(store, [WEEK, QUIT])
     assert "Something unexpected went wrong (KeyError" in out and "back at the main menu" in out
@@ -361,9 +402,11 @@ def test_kind_is_case_insensitive_and_paste_keeps_dots_and_indentation(ws):
     assert Terminal(store, read=lambda _: next(answers), write=lambda _: None).kind() == "exam"
     pasted = iter(["  Midterm: October 20, 2026", "..", "   indented", "."])
     prompts = []
+
     def read(prompt):
         prompts.append(prompt)
         return next(pasted)
+
     text = Terminal(store, read=read, write=lambda _: None).paste()
     assert text == "  Midterm: October 20, 2026\n.\n   indented" and set(prompts) == {""}
 
@@ -378,9 +421,30 @@ def test_plain_messages_only_name_plain_menu_items(ws):
 
 def test_dates_and_times_have_actionable_messages(ws):
     store, course = ws
-    out = run(store, [IMPORT, ADD_MANUALLY, "Project", "", "2026-02-30", "tomorrow", "10000-01-01", "12/18/2026", "25:00", "9", "10:00", "", "n", QUIT])
-    for text in ("Date 2026-02-30 does not exist", "Date must look like 2026-12-18 (year-month-day); you entered 'tomorrow'",
-                 "Start time must look like 18:30"):
+    out = run(
+        store,
+        [
+            IMPORT,
+            ADD_MANUALLY,
+            "Project",
+            "",
+            "2026-02-30",
+            "tomorrow",
+            "10000-01-01",
+            "12/18/2026",
+            "25:00",
+            "9",
+            "10:00",
+            "",
+            "n",
+            QUIT,
+        ],
+    )
+    for text in (
+        "Date 2026-02-30 does not exist",
+        "Date must look like 2026-12-18 (year-month-day); you entered 'tomorrow'",
+        "Start time must look like 18:30",
+    ):
         assert text in out
     for banned in ("isoformat", "must be in 1..12", "hour must be in", "day is out of range"):
         assert banned not in out
@@ -389,6 +453,7 @@ def test_dates_and_times_have_actionable_messages(ws):
 
 def test_reconfirm_enter_confirms_and_no_reports_nothing_was_confirmed(ws):
     from dataclasses import replace
+
     store, course = ws
     item = add_manual(store, course, "Report", "2026-12-09", "10:00", reviewed=True)
     store.update_course(replace(course, timezone="America/Chicago"), course)
@@ -413,7 +478,9 @@ def test_restore_syllabus_and_delete_course_report_both_outcomes(ws):
     assert "Course DEMO deleted:" in out and not store.courses()
     out = run(store, [COURSES, MORE_COURSE_ACTIONS, Pick("Restore a deleted course"), Pick("DEMO"), "n", QUIT])
     assert "Course left deleted — DEMO was not restored." in out and not store.courses()
-    out = run(store, [COURSES, MORE_COURSE_ACTIONS, Pick("Restore a deleted course"), Pick("DEMO"), "", QUIT])  # Enter restores
+    out = run(
+        store, [COURSES, MORE_COURSE_ACTIONS, Pick("Restore a deleted course"), Pick("DEMO"), "", QUIT]
+    )  # Enter restores
     assert "Course DEMO restored:" in out and [c.name for c in store.courses()] == ["DEMO"]
 
 
@@ -435,6 +502,7 @@ def test_restoring_a_second_class_on_the_same_day_asks_and_enter_declines(ws):
 
 def test_sign_in_retry_enter_retries_and_no_says_google_was_not_connected(ws, monkeypatch, tmp_path):
     from syllabus_app import google_auth, terminal
+
     attempts: list[bool] = []
 
     class Connection:

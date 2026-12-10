@@ -64,8 +64,14 @@ def run(command: list[str], environment: dict[str, str], timeout: int = 1200, st
 def working_pip(python: Path, environment: dict[str, str]) -> bool:
     """A half-created bootstrap environment has python but no usable pip."""
     try:
-        result = subprocess.run([str(python), "-m", "pip", "--version"], cwd=ROOT, env=environment,
-                                capture_output=True, timeout=120, check=False)
+        result = subprocess.run(
+            [str(python), "-m", "pip", "--version"],
+            cwd=ROOT,
+            env=environment,
+            capture_output=True,
+            timeout=120,
+            check=False,
+        )
     except (OSError, subprocess.SubprocessError):
         return False
     return result.returncode == 0
@@ -85,19 +91,21 @@ def check_intel_prerequisites(environment: dict[str, str]) -> None:
     brew = shutil.which("brew", path=environment.get("PATH"))
     missing = []
     if not brew:
-        missing.append("Homebrew: install it from https://brew.sh, then run "
-                       f"{INTEL_BREW} openssl@3 pkgconf")
+        missing.append(f"Homebrew: install it from https://brew.sh, then run {INTEL_BREW} openssl@3 pkgconf")
     elif not shutil.which("pkg-config", path=environment.get("PATH")):
         missing.append(f"pkg-config: {INTEL_BREW} pkgconf")
     rustc = find_rustc(environment)
     if not rustc:
-        missing.append(f"Rust: install it with rustup ({RUSTUP}). Do not use 'brew install rust': Homebrew has "
-                       "no Intel binaries, so that compiles Rust for 20+ minutes")
+        missing.append(
+            f"Rust: install it with rustup ({RUSTUP}). Do not use 'brew install rust': Homebrew has "
+            "no Intel binaries, so that compiles Rust for 20+ minutes"
+        )
     prefix = None
     if brew:
         try:
-            result = subprocess.run([brew, "--prefix", "openssl@3"], check=True, capture_output=True,
-                                    text=True, timeout=30, env=environment)
+            result = subprocess.run(
+                [brew, "--prefix", "openssl@3"], check=True, capture_output=True, text=True, timeout=30, env=environment
+            )
             prefix = Path(result.stdout.strip())
         except (OSError, subprocess.SubprocessError):
             prefix = None
@@ -105,9 +113,12 @@ def check_intel_prerequisites(environment: dict[str, str]) -> None:
             missing.append(f"OpenSSL headers: {INTEL_BREW} openssl@3")
             prefix = None
     if missing:
-        raise SetupError("Intel Macs build one dependency from source and need Apple's Command Line Tools "
-                         "(xcode-select --install) plus:\n  - " + "\n  - ".join(missing)
-                         + "\nSee docs/installation.md, then rerun this command.")
+        raise SetupError(
+            "Intel Macs build one dependency from source and need Apple's Command Line Tools "
+            "(xcode-select --install) plus:\n  - "
+            + "\n  - ".join(missing)
+            + "\nSee docs/installation.md, then rerun this command."
+        )
     if rustc and Path(rustc).parent == cargo_bin():
         environment["PATH"] = str(cargo_bin()) + os.pathsep + environment.get("PATH", "")
     if prefix:
@@ -128,8 +139,10 @@ def build_environment(check_build: bool = True) -> dict[str, str]:
 def path_warning(root: Path, windows: bool) -> str | None:
     if not windows or len(str(root)) <= MAX_WINDOWS_PATH:
         return None
-    return (f"Warning: this folder's path is {len(str(root))} characters long. Installation can fail beyond about "
-            f"{MAX_WINDOWS_PATH}. If it does, move the folder somewhere short, such as C:\\syllabus.")
+    return (
+        f"Warning: this folder's path is {len(str(root))} characters long. Installation can fail beyond about "
+        f"{MAX_WINDOWS_PATH}. If it does, move the folder somewhere short, such as C:\\syllabus."
+    )
 
 
 def install(environment: dict[str, str]) -> Path:
@@ -144,8 +157,10 @@ def install(environment: dict[str, str]) -> Path:
         try:
             shutil.rmtree(bootstrap)
         except OSError as error:
-            raise SetupError(f"Could not remove the incomplete .setup-venv folder ({error}). "
-                             "Close programs using it, delete the folder, then rerun this command.") from None
+            raise SetupError(
+                f"Could not remove the incomplete .setup-venv folder ({error}). "
+                "Close programs using it, delete the folder, then rerun this command."
+            ) from None
     if not python.is_file():
         print("Step 1 of 3: preparing the setup environment...", flush=True)
         try:
@@ -156,13 +171,19 @@ def install(environment: dict[str, str]) -> Path:
             raise SetupError(explain_failure("Creating the setup environment", error)) from None
     # No --isolated or fixed index: honour the student's pip.ini, proxy or mirror settings.
     print("Step 2 of 3: installing the installer tool (needs internet access)...", flush=True)
-    run([str(python), "-m", "pip", "install", "--disable-pip-version-check", "--quiet", "uv==" + UV_VERSION],
-        environment, step="Installing the installer tool (pip install uv)")
+    run(
+        [str(python), "-m", "pip", "install", "--disable-pip-version-check", "--quiet", "uv==" + UV_VERSION],
+        environment,
+        step="Installing the installer tool (pip install uv)",
+    )
     uv = bootstrap / ("Scripts/uv.exe" if os.name == "nt" else "bin/uv")
     print("Step 3 of 3: installing Python 3.13 and the app's packages. This can take several minutes...", flush=True)
     # Students do not need the development tools (--no-dev); contributors run `uv sync --locked`.
-    run([str(uv), "sync", "--locked", "--no-dev", "--quiet", "--python", "3.13"], environment,
-        step="Installing the app's packages (uv sync)")
+    run(
+        [str(uv), "sync", "--locked", "--no-dev", "--quiet", "--python", "3.13"],
+        environment,
+        step="Installing the app's packages (uv sync)",
+    )
     return python_path(ROOT / ".venv")
 
 
@@ -170,11 +191,19 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--install-only", action="store_true", help="Install without opening guided setup")
-    mode.add_argument("--launch", action="store_true", help="Open the installed app without reinstalling or forcing setup")
+    mode.add_argument(
+        "--launch", action="store_true", help="Open the installed app without reinstalling or forcing setup"
+    )
     parser.add_argument("--simulate", action="store_true", help="Practice with a local fake calendar")
-    parser.add_argument("--plain", action="store_true", help="Use numbered prompts instead of the interactive interface")
+    parser.add_argument(
+        "--plain", action="store_true", help="Use numbered prompts instead of the interactive interface"
+    )
     parser.add_argument("--data-dir", type=Path, help="Use a separate workspace (for example a student trial)")
-    parser.add_argument("--clear-through", metavar="YYYY-MM-DD", help="With --launch, preview and confirm clearing app-created calendar events")
+    parser.add_argument(
+        "--clear-through",
+        metavar="YYYY-MM-DD",
+        help="With --launch, preview and confirm clearing app-created calendar events",
+    )
     args = parser.parse_args()
     if args.clear_through and not args.launch:
         parser.error("Use --launch with --clear-through; connect the app before clearing a calendar")
@@ -182,17 +211,25 @@ def main() -> int:
         if sys.platform not in ("win32", "darwin"):
             raise SetupError("This app supports Windows and macOS only.", retry=False)
         if sys.version_info < (3, 9):
-            raise SetupError("Install Python 3.9 or newer to start setup. The app's Python 3.13 is installed automatically.", retry=False)
+            raise SetupError(
+                "Install Python 3.9 or newer to start setup. The app's Python 3.13 is installed automatically.",
+                retry=False,
+            )
         if not all((ROOT / name).is_file() for name in ("pyproject.toml", "uv.lock")):
             raise SetupError("Extract the whole project ZIP or clone the repository before running setup.", retry=False)
         environment = build_environment(check_build=not args.launch)
         python = python_path(ROOT / ".venv") if args.launch else install(environment)
         if args.install_only:
-            print("Installation complete. Run this setup command again for guided setup, or add --launch to open the app.")
+            print(
+                "Installation complete. Run this setup command again for guided setup, or add --launch to open the app."
+            )
             return 0
         if not python.is_file():
-            raise SetupError("The app is not installed yet. Run the same command without --launch to install it "
-                             "first, for example: py setup_app.py (Windows) or python3 setup_app.py (Mac).", retry=False)
+            raise SetupError(
+                "The app is not installed yet. Run the same command without --launch to install it "
+                "first, for example: py setup_app.py (Windows) or python3 setup_app.py (Mac).",
+                retry=False,
+            )
         command = [str(python), "-m", "syllabus_app.terminal"]
         if not args.launch:
             command.append("--setup")
@@ -207,11 +244,16 @@ def main() -> int:
         # The interactive application has no install timeout and may remain open.
         return subprocess.run(command, cwd=ROOT, env=environment, check=False).returncode
     except SetupError as error:
-        tail = "\nFix the reported step and rerun the same command. Saved coursework is retained." if error.retry else ""
+        tail = (
+            "\nFix the reported step and rerun the same command. Saved coursework is retained." if error.retry else ""
+        )
         print(f"Setup stopped: {error}{tail}", file=sys.stderr)
         return 1
     except (ValueError, OSError, subprocess.SubprocessError) as error:
-        print(f"Setup stopped: {error}\nFix the reported step and rerun the same command. Saved coursework is retained.", file=sys.stderr)
+        print(
+            f"Setup stopped: {error}\nFix the reported step and rerun the same command. Saved coursework is retained.",
+            file=sys.stderr,
+        )
         return 1
     except KeyboardInterrupt:
         print("Setup interrupted. Rerun the same command to continue; saved coursework is retained.")

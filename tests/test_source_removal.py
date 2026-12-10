@@ -32,8 +32,9 @@ def workspace(tmp_path):
 
 def save_classes(store, course, proposal, *, previously_reviewed=False):
     pattern = proposal.patterns[0]
-    drafts = expand_meetings(proposal, course, pattern.weekdays, pattern.start, pattern.end,
-                             date(2026, 9, 1), date(2026, 9, 3), set())
+    drafts = expand_meetings(
+        proposal, course, pattern.weekdays, pattern.start, pattern.end, date(2026, 9, 1), date(2026, 9, 3), set()
+    )
     items = tuple(replace(confirm(i, course), revision=1) for i in drafts)
     store.save_meetings(proposal, items, store.items(course.id), course, previously_reviewed=previously_reviewed)
     return items
@@ -82,7 +83,9 @@ def test_remove_wrong_import_then_recover_lectures_and_sync(workspace, tmp_path)
             assert any("17:30" in line and "19:15" in line for line in script.transcript)
             live = [i for i in reopened.items(course.id) if i.kind == "meeting" and i.review_status != "removed"]
             assert [(i.day, i.start, i.end) for i in live] == [
-                ("2026-09-01", "17:30", "19:15"), ("2026-09-03", "17:30", "19:15")]
+                ("2026-09-01", "17:30", "19:15"),
+                ("2026-09-03", "17:30", "19:15"),
+            ]
             sync = preview(reopened, provider)
             assert sorted(op.kind for op in sync.operations) == ["create", "create", "delete", "delete"]
             assert all(r.status == "success" for r in execute(reopened, provider, sync))
@@ -141,8 +144,10 @@ def test_removal_failure_rolls_back_source_and_candidates(workspace, monkeypatch
     source = import_text(store, course, WRONG)
     first, second = store.candidates(course.id)
     store.decide_candidate(first, first)
+
     def fail(*_):
         raise RuntimeError("disk failure")
+
     monkeypatch.setattr(store, "_write_item", fail)
     with pytest.raises(RuntimeError, match="disk failure"):
         store.remove_source(store.preview_source_removal(source.id))
@@ -193,7 +198,9 @@ def test_restore_after_remove_brings_back_suggestions_work_and_schedule(workspac
     plan = store.preview_source_restore(source.id)
     assert [c.id for c in plan.candidates] == [final.id] and plan.reopen_schedule
     store.restore_source(plan)
-    assert [c.id for c in store.candidates(course.id)] == [final.id], "Only the suggestion dismissed by the removal returns"
+    assert [c.id for c in store.candidates(course.id)] == [final.id], (
+        "Only the suggestion dismissed by the removal returns"
+    )
     assert store.meeting_proposals(course.id) and not store.removed_sources(course.id)
     assert import_text(store, course, WRONG, "again.txt").id == source.id  # No longer suppressed.
 
@@ -245,9 +252,16 @@ def test_plain_restore_previews_and_no_keeps_it_removed_while_enter_restores(wor
     source = import_text(store, course, WRONG, "wrong-syllabus.txt")
     store.remove_source(store.preview_source_removal(source.id))
     # Courses > More course actions > Restore a removed syllabus > choose the syllabus > answer the confirmation.
-    transcript = run_plain(store, [Pick("Courses"), Pick("More course actions"), Pick("Restore a removed syllabus"), "1", "no", Pick("Quit")])
+    transcript = run_plain(
+        store,
+        [Pick("Courses"), Pick("More course actions"), Pick("Restore a removed syllabus"), "1", "no", Pick("Quit")],
+    )
     assert "wrong-syllabus.txt" in transcript and "Return 2 suggestions" in transcript
     assert "Syllabus left removed" in transcript and store.source_removed(source.id)
-    transcript = run_plain(store, [Pick("Courses"), Pick("More course actions"), Pick("Restore a removed syllabus"), "1", "", Pick("Quit")])  # Enter performs the chosen restore.
-    assert "Syllabus wrong-syllabus.txt restored: 2 suggestions returned" in transcript and not store.source_removed(source.id)
+    transcript = run_plain(
+        store, [Pick("Courses"), Pick("More course actions"), Pick("Restore a removed syllabus"), "1", "", Pick("Quit")]
+    )  # Enter performs the chosen restore.
+    assert "Syllabus wrong-syllabus.txt restored: 2 suggestions returned" in transcript and not store.source_removed(
+        source.id
+    )
     assert len(store.candidates(course.id)) == 2

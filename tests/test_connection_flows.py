@@ -109,10 +109,13 @@ def fake_connection_class(keyring: MemoryKeyring):
     class Connection(GoogleConnection):
         def __init__(self, path):
             super().__init__(path, cast(KeyringBackend, keyring))
+
     return Connection
 
 
-def test_disconnect_after_restart_without_the_json_removes_the_token_and_says_so(store, monkeypatch, tmp_path: Path) -> None:
+def test_disconnect_after_restart_without_the_json_removes_the_token_and_says_so(
+    store, monkeypatch, tmp_path: Path
+) -> None:
     keyring = MemoryKeyring()
     keyring.set_password(auth.SERVICE, "saved-account", "synthetic-refresh")
     store.set_setting("google_client", str(tmp_path / "moved-away.json"))

@@ -29,7 +29,9 @@ def test_log_lines_hold_only_class_status_reason_and_identifiers(tmp_path: Path)
     assert path == tmp_path / "app.log"
     error = ApiError(403, "accessNotConfigured")
     error.args = (CANARY,)  # the exception message must never be copied into the log
-    logs.record("google_call_failed", error, method="GET", item=CANARY + " with spaces", note=CANARY, **{"title": CANARY})
+    logs.record(
+        "google_call_failed", error, method="GET", item=CANARY + " with spaces", note=CANARY, **{"title": CANARY}
+    )
     text = log_text(path)
     assert "google_call_failed error=ApiError http=403 reason=accessNotConfigured method=GET item=?" in text
     assert CANARY not in text and "note=" not in text and "title=" not in text
@@ -64,7 +66,9 @@ def test_failed_sign_in_is_logged_without_response_text(tmp_path: Path, monkeypa
     client_file.write_text(
         '{"installed": {"client_id": "synthetic.apps.googleusercontent.com", "project_id": "p", '
         f'"client_secret": "{CANARY}", "auth_uri": "{auth.AUTH_URI}", "token_uri": "{auth.TOKEN_URI}", '
-        '"redirect_uris": ["http://localhost"]}}', encoding="utf-8")
+        '"redirect_uris": ["http://localhost"]}}',
+        encoding="utf-8",
+    )
 
     class Flow:
         def run_local_server(self, **kwargs):
@@ -107,6 +111,7 @@ def test_authorize_leaves_library_log_levels_alone(tmp_path: Path, monkeypatch: 
 
 # --- one data directory (#98) -------------------------------------------------------------------------
 
+
 def test_terminal_and_auth_share_one_data_directory_implementation() -> None:
     assert terminal.data_directory is paths.data_directory and auth.data_directory is paths.data_directory
 
@@ -124,7 +129,8 @@ def test_unset_localappdata_gives_one_actionable_error_everywhere(monkeypatch: p
 
 
 def test_data_dir_option_moves_workspace_log_and_default_credentials_path(
-        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     seen: dict[str, Path] = {}
 
     def fake_session(directory: Path, **kwargs) -> int:

@@ -112,6 +112,7 @@ def cosmetic_text(value: Any) -> Any:
 
 def same_payload(left: dict[str, Any] | None, right: dict[str, Any] | None) -> bool:
     """Compare controlled fields, accepting Google's equivalent UTC spellings and cosmetic text cleanup."""
+
     def normalized(payload: dict[str, Any] | None) -> Any:
         if payload is None:
             return None
@@ -140,6 +141,7 @@ def same_payload(left: dict[str, Any] | None, right: dict[str, Any] | None) -> b
         if not reminders.get("useDefault", True):
             reminders["overrides"] = sorted(reminders.get("overrides", []), key=lambda r: (r["method"], r["minutes"]))
         return result
+
     return normalized(left) == normalized(right)
 
 
@@ -175,8 +177,7 @@ def workspace_id(store: Store) -> str:
 
 def event_defaults(item: WorkItem, workspace: str) -> dict[str, Any]:
     """Fields the app chooses: class sessions and exams block time (Busy); deadlines do not. All are Private."""
-    return {"transparency": "opaque" if item.kind in ("meeting", "exam") else "transparent",
-            "workspace": workspace}
+    return {"transparency": "opaque" if item.kind in ("meeting", "exam") else "transparent", "workspace": workspace}
 
 
 def stamped_payload(item: WorkItem, store: Store, target: Target, workspace: str) -> dict[str, Any]:
@@ -203,20 +204,30 @@ def unrecorded_warning(store: Store, provider: Provider, target: Target) -> str 
         return None
     if not count:
         return None
-    return (f"{count} event(s) made by this app already exist on this calendar but are not recorded by this "
-            "workspace (another computer or Google account, or an older workspace). Syncing creates new copies; "
-            "Clear lists them separately.")
+    return (
+        f"{count} event(s) made by this app already exist on this calendar but are not recorded by this "
+        "workspace (another computer or Google account, or an older workspace). Syncing creates new copies; "
+        "Clear lists them separately."
+    )
 
 
 def stale_event_message(item: WorkItem, mapping: dict[str, Any] | None) -> str | None:
     """Describe a calendar event whose local work is no longer approved for sending."""
-    if (not mapping or mapping.get("deleted") or mapping.get("pending") or not mapping.get("version")
-            or item.review_status == "removed" or eligible(item)):
+    if (
+        not mapping
+        or mapping.get("deleted")
+        or mapping.get("pending")
+        or not mapping.get("version")
+        or item.review_status == "removed"
+        or eligible(item)
+    ):
         return None
     state = "has no date" if not item.day else "is a draft again"
     fix = "add and confirm a date" if not item.day else "confirm it"
-    return (f"{item.title} is on the calendar but now {state}; {fix} to update the event, "
-            "or remove the item to delete the event")
+    return (
+        f"{item.title} is on the calendar but now {state}; {fix} to update the event, "
+        "or remove the item to delete the event"
+    )
 
 
 def preview(store: Store, provider: Provider) -> Preview:
@@ -263,10 +274,19 @@ def owned(remote: RemoteEvent, item_id: str) -> bool:
 
 
 def _prepare(store: Store, target: Target, op: Operation) -> dict[str, Any]:
-    mapping: dict[str, Any] = deepcopy(op.before) if op.before else {
-        "remote_id": new_id(), "version": None, "last_payload": None,
-        "last_revision": 0, "deleted": False, "pending": None, "outcome": "never sent",
-    }
+    mapping: dict[str, Any] = (
+        deepcopy(op.before)
+        if op.before
+        else {
+            "remote_id": new_id(),
+            "version": None,
+            "last_payload": None,
+            "last_revision": 0,
+            "deleted": False,
+            "pending": None,
+            "outcome": "never sent",
+        }
+    )
     if op.kind != "reconcile":
         if op.kind == "create" and mapping.get("deleted") and (mapping["last_revision"] or mapping.get("recreate")):
             # A deliberately recreated event needs a fresh Google ID; deleted
@@ -274,8 +294,11 @@ def _prepare(store: Store, target: Target, op: Operation) -> dict[str, Any]:
             mapping["remote_id"] = new_id()
             mapping.pop("recreate", None)
         mapping["pending"] = {
-            "kind": op.kind, "payload": op.payload, "revision": op.revision,
-            "expected_version": mapping["version"], "operation_id": new_id(),
+            "kind": op.kind,
+            "payload": op.payload,
+            "revision": op.revision,
+            "expected_version": mapping["version"],
+            "operation_id": new_id(),
             "calendar_timezone": target.timezone,
         }
     mapping["outcome"] = "pending"
@@ -299,12 +322,14 @@ def _fetch(provider: Provider, target: Target, mapping: dict[str, Any], kind: st
     except NotFound:
         if kind == "create" and mapping.get("version") is None and not mapping.get("last_payload"):
             return None, True
-        raise ProviderError("Google could not find an event this app created (HTTP 404). Nothing was changed; "
-                            "run Sync again to retry.") from None
+        raise ProviderError(
+            "Google could not find an event this app created (HTTP 404). Nothing was changed; run Sync again to retry."
+        ) from None
 
 
-def _cancel_stale(mapping: dict[str, Any], pending: dict[str, Any], remote: RemoteEvent | None,
-                  never_existed: bool) -> dict[str, Any]:
+def _cancel_stale(
+    mapping: dict[str, Any], pending: dict[str, Any], remote: RemoteEvent | None, never_existed: bool
+) -> dict[str, Any]:
     """The local revision moved on: drop the saved operation unless the remote state shows it half-landed."""
     kind = pending["kind"]
     # A changed local revision cannot authorize a previously unperformed operation.
@@ -323,8 +348,9 @@ def _cancel_stale(mapping: dict[str, Any], pending: dict[str, Any], remote: Remo
     return cancelled
 
 
-def _perform(provider: Provider, target: Target, mapping: dict[str, Any], pending: dict[str, Any],
-             remote: RemoteEvent | None) -> RemoteEvent | None:
+def _perform(
+    provider: Provider, target: Target, mapping: dict[str, Any], pending: dict[str, Any], remote: RemoteEvent | None
+) -> RemoteEvent | None:
     """Send the saved operation to Google after checking the remote event is still what it was."""
     kind, payload = pending["kind"], pending["payload"]
     if kind == "create":
@@ -341,8 +367,9 @@ def _perform(provider: Provider, target: Target, mapping: dict[str, Any], pendin
     return None
 
 
-def _run_pending(store: Store, provider: Provider, target: Target, item: WorkItem,
-                 mapping: dict[str, Any]) -> tuple[dict[str, Any], str]:
+def _run_pending(
+    store: Store, provider: Provider, target: Target, item: WorkItem, mapping: dict[str, Any]
+) -> tuple[dict[str, Any], str]:
     """Perform or reconcile the saved operation. Returns (mapping, "sent" | "confirmed" | "cancelled")."""
     pending = mapping["pending"]
     if not pending:
@@ -357,18 +384,29 @@ def _run_pending(store: Store, provider: Provider, target: Target, item: WorkIte
     how = "confirmed"
     if not already_applied:
         how = "sent"
-        if (kind != "delete" and payload and "date" in payload.get("start", {})
-                and pending.get("calendar_timezone", target.timezone) != target.timezone):
-            raise Conflict("The calendar time zone changed. Review the remote state and preview the all-day reminder again.")
+        if (
+            kind != "delete"
+            and payload
+            and "date" in payload.get("start", {})
+            and pending.get("calendar_timezone", target.timezone) != target.timezone
+        ):
+            raise Conflict(
+                "The calendar time zone changed. Review the remote state and preview the all-day reminder again."
+            )
         if store.item(item.id).revision != pending["revision"]:
             return _cancel_stale(mapping, pending, remote, never_existed), "cancelled"
         remote = _perform(provider, target, mapping, pending, remote)
-    if remote and (not owned(remote, item.id) or remote.id != mapping["remote_id"] or not same_payload(remote.payload, payload)):
+    if remote and (
+        not owned(remote, item.id) or remote.id != mapping["remote_id"] or not same_payload(remote.payload, payload)
+    ):
         raise Conflict("Provider returned an unexpected event; inspect before retrying")
     result = deepcopy(mapping)
     result.update(
-        version=remote.version if remote else None, last_payload=payload if kind != "delete" else None,
-        last_revision=pending["revision"], deleted=kind == "delete", pending=None,
+        version=remote.version if remote else None,
+        last_payload=payload if kind != "delete" else None,
+        last_revision=pending["revision"],
+        deleted=kind == "delete",
+        pending=None,
         outcome=VERBS[kind][0] if how == "sent" else f"{VERBS[kind][0]} (confirmed after an interrupted attempt)",
         link=remote.link if remote else "",
     )
@@ -380,14 +418,25 @@ def _outcome(store: Store, op: Operation, before: dict[str, Any], completed: dic
     pending = before["pending"]
     kind = pending["kind"]
     if how == "cancelled":
-        return Outcome(op.item_id, op.title, "cancelled",
-                       "Nothing was sent: this saved operation was out of date. Run Sync again to review the latest version.")
+        return Outcome(
+            op.item_id,
+            op.title,
+            "cancelled",
+            "Nothing was sent: this saved operation was out of date. Run Sync again to review the latest version.",
+        )
     if how == "confirmed" and store.item(op.item_id).revision != pending["revision"]:
-        return Outcome(op.item_id, op.title, "reconciled",
-                       f"The earlier change ({VERBS[kind][0]}) was already in Google and is now recorded. Newer local "
-                       "changes were not sent; run Sync again.", completed.get("link", ""))
+        return Outcome(
+            op.item_id,
+            op.title,
+            "reconciled",
+            f"The earlier change ({VERBS[kind][0]}) was already in Google and is now recorded. Newer local "
+            "changes were not sent; run Sync again.",
+            completed.get("link", ""),
+        )
     note = "" if how == "sent" else " (it was already in Google after an interrupted attempt)"
-    return Outcome(op.item_id, op.title, "success", VERBS[kind][1] + " in Google" + note + ".", completed.get("link", ""))
+    return Outcome(
+        op.item_id, op.title, "success", VERBS[kind][1] + " in Google" + note + ".", completed.get("link", "")
+    )
 
 
 def execute(store: Store, provider: Provider, plan: Preview) -> list[Outcome]:
@@ -398,8 +447,14 @@ def execute(store: Store, provider: Provider, plan: Preview) -> list[Outcome]:
     throttled = 0
     for op in plan.operations:
         if throttled >= MAX_CONSECUTIVE_THROTTLES:
-            outcomes.append(Outcome(op.item_id, op.title, "retry", "Not attempted: Google is limiting requests. "
-                                    "Wait a few minutes, then run Sync again."))
+            outcomes.append(
+                Outcome(
+                    op.item_id,
+                    op.title,
+                    "retry",
+                    "Not attempted: Google is limiting requests. Wait a few minutes, then run Sync again.",
+                )
+            )
             continue
         mapping = None
         try:
@@ -450,10 +505,14 @@ def accept_remote_version(store: Store, provider: Provider, item_id: str, expect
         raise Conflict("This app no longer owns that event; overwrite is forbidden")
     result = deepcopy(mapping)
     result.pop("cleared_revision", None)
-    result.update(version=remote.version if remote else None, pending=None,
-                  last_payload=remote.payload if remote else None, deleted=remote is None,
-                  recreate=remote is None,
-                  outcome="remote version reviewed; preview local changes again")
+    result.update(
+        version=remote.version if remote else None,
+        pending=None,
+        last_payload=remote.payload if remote else None,
+        deleted=remote is None,
+        recreate=remote is None,
+        outcome="remote version reviewed; preview local changes again",
+    )
     store.save_mapping(item_id, target.key, result, mapping)
 
 
@@ -477,8 +536,11 @@ def _differences(remote: RemoteEvent, mapping: dict[str, Any], item_id: str) -> 
     if not owned(remote, item_id):
         return "this app no longer owns the event in Google (guests, recurrence, locking or markers changed)"
     last = mapping["last_payload"]
-    fields = [name for name in ("summary", "description", "start", "end", "colorId", "reminders")
-              if not same_payload({name: remote.payload.get(name)}, {name: last.get(name)})]
+    fields = [
+        name
+        for name in ("summary", "description", "start", "end", "colorId", "reminders")
+        if not same_payload({name: remote.payload.get(name)}, {name: last.get(name)})
+    ]
     if fields:
         return "edited in Google (" + ", ".join(fields) + ")"
     if remote.version != mapping.get("version"):

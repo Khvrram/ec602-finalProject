@@ -38,27 +38,43 @@ def toggled_done(store: Store, item: WorkItem, course: Course) -> WorkItem:
     return keep_state(store, item, course, done=not item.done)
 
 
-def duplicate_of(items: list[WorkItem], title: str, day: str | None, start: str | None,
-                 *, ignore: str | None = None) -> WorkItem | None:
+def duplicate_of(
+    items: list[WorkItem], title: str, day: str | None, start: str | None, *, ignore: str | None = None
+) -> WorkItem | None:
     """Saved work with the same title, date and start time (never undated work)."""
     if not day:
         return None
     wanted = title.casefold().strip()
-    return next((i for i in items if i.id != ignore and i.review_status != "removed" and i.day == day
-                 and (i.start or None) == (start or None) and i.title.casefold().strip() == wanted), None)
+    return next(
+        (
+            i
+            for i in items
+            if i.id != ignore
+            and i.review_status != "removed"
+            and i.day == day
+            and (i.start or None) == (start or None)
+            and i.title.casefold().strip() == wanted
+        ),
+        None,
+    )
 
 
 def synced_anywhere(store: Store, item: WorkItem) -> bool:
     """True when a Google event may exist for this work (sent, or an uncertain write is pending)."""
-    return any(item_id == item.id and not mapping.get("deleted") and (mapping.get("last_revision") or mapping.get("pending"))
-               for item_id, _, mapping in store.mappings())
+    return any(
+        item_id == item.id and not mapping.get("deleted") and (mapping.get("last_revision") or mapping.get("pending"))
+        for item_id, _, mapping in store.mappings()
+    )
 
 
 def saved_note(store: Store, item: WorkItem) -> str:
     """One accurate sentence about what Sync will do with work that was just saved."""
     if item.review_status == "removed":
-        return ("Sync changes will propose deleting its Google event." if synced_anywhere(store, item)
-                else "It was never sent to Google, so Sync has nothing to delete.")
+        return (
+            "Sync changes will propose deleting its Google event."
+            if synced_anywhere(store, item)
+            else "It was never sent to Google, so Sync has nothing to delete."
+        )
     if not item.day:
         return "It needs a date and confirmation before Sync can send it."
     if not eligible(item):

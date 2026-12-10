@@ -8,7 +8,16 @@ import sqlite3
 
 import pytest
 
-from syllabus_app.application import add_manual, correct_proposal, import_file, import_text, merge_candidate, save_correction, suggested_matches, weekly_view
+from syllabus_app.application import (
+    add_manual,
+    correct_proposal,
+    import_file,
+    import_text,
+    merge_candidate,
+    save_correction,
+    suggested_matches,
+    weekly_view,
+)
 from syllabus_app.domain import Course, confirm, eligible, event_payload, local_instant, revise
 from syllabus_app.store import StaleState, Store
 
@@ -24,7 +33,10 @@ def test_older_records_keep_colors_sources_and_sync_mappings(tmp_path: Path) -> 
     store.save_mapping(item.id, "original-target", mapping, None)
     # Records written before cleanup included these otherwise unused fields.
     with store.db:
-        for table, identity, field, value in [("courses", course.id, "color_override", True), ("sources", source.id, "result", "readable")]:
+        for table, identity, field, value in [
+            ("courses", course.id, "color_override", True),
+            ("sources", source.id, "result", "readable"),
+        ]:
             data = json.loads(store.db.execute(f"SELECT data FROM {table} WHERE id=?", (identity,)).fetchone()[0])
             data[field] = value
             store.db.execute(f"UPDATE {table} SET data=? WHERE id=?", (json.dumps(data), identity))
@@ -144,10 +156,13 @@ def test_unknown_dates_and_edits_need_new_confirmation(local) -> None:
         replace(unknown, review_status="confirmed")
 
 
-@pytest.mark.parametrize("day,clock,reason", [
-    ("2026-03-08", "02:30", "does not exist"),
-    ("2026-11-01", "01:30", "ambiguous"),
-])
+@pytest.mark.parametrize(
+    "day,clock,reason",
+    [
+        ("2026-03-08", "02:30", "does not exist"),
+        ("2026-11-01", "01:30", "ambiguous"),
+    ],
+)
 def test_dst_gaps_and_folds_are_rejected(day: str, clock: str, reason: str, local) -> None:
     store, course = local
     item = add_manual(store, course, "Exam", day, clock)
@@ -239,11 +254,14 @@ def test_newer_database_schema_is_not_overwritten(tmp_path: Path) -> None:
 
 def test_ocr_failure_is_recoverable_and_never_an_empty_success(local, tmp_path: Path, monkeypatch) -> None:
     from rapidocr.inference_engine.onnxruntime.main import ONNXRuntimeError
+
     store, course = local
     source = tmp_path / "scan.pdf"
     source.write_bytes(b"synthetic input replaced at the reader boundary")
+
     def failed_reader(path, progress=None):
         raise ONNXRuntimeError("Simulated inference failure")
+
     monkeypatch.setattr("syllabus_app.application.read_file", failed_reader)
     with pytest.raises(ValueError, match="run OCR"):
         import_file(store, course, source)

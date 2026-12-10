@@ -20,6 +20,7 @@ def run(tmp_path, size, journey):
             await wait_prompt(app, pilot, home=True)
             await journey(app, pilot)
             await quit_app(app, pilot)
+
     asyncio.run(main())
 
 
@@ -30,6 +31,7 @@ def test_home_options_are_all_reachable_without_scrolling(tmp_path, size, visibl
         assert choices.size.height >= min(visible, choices.option_count)  # 80x24: every Home option at once.
         assert choices.region.bottom <= app.size.height
         assert not app.has_class("toosmall")
+
     run(tmp_path, size, journey)
 
 
@@ -45,6 +47,7 @@ def test_add_exam_form_buttons_stay_on_screen(tmp_path, size):
         assert app.query_one("#title", Input).region.y >= 4
         await pilot.press("escape")
         await wait_prompt(app, pilot, home=True)
+
     run(tmp_path, size, journey)
 
 
@@ -60,6 +63,7 @@ def test_too_small_window_asks_to_enlarge_instead_of_clipping(tmp_path):
         await pilot.resize_terminal(80, 24)
         await wait_for(pilot, lambda: not app.has_class("toosmall"), "the notice to go away")
         assert not app.has_class("toosmall")
+
     run(tmp_path, (80, 24), journey)
 
 
@@ -70,8 +74,11 @@ def test_resize_keeps_the_scroll_offset_of_the_log(tmp_path):
             app.query_one("#activity", RichLog).write(f"line {number}")
         log = app.query_one("#activity", RichLog)
         # Each write queues a scroll to the end; let the last one land before scrolling up by hand.
-        await wait_for(pilot, lambda: len(log.lines) >= 80 and log.max_scroll_y > 30 and log.scroll_y == log.max_scroll_y,
-                       "the log lines to be laid out and scrolled to the end")
+        await wait_for(
+            pilot,
+            lambda: len(log.lines) >= 80 and log.max_scroll_y > 30 and log.scroll_y == log.max_scroll_y,
+            "the log lines to be laid out and scrolled to the end",
+        )
         await settle(pilot)
         log.scroll_to(y=3, animate=False)
         await settle(pilot)
@@ -80,6 +87,7 @@ def test_resize_keeps_the_scroll_offset_of_the_log(tmp_path):
         await wait_for(pilot, lambda: app.size.width == 85, "the resized terminal")
         await settle(pilot)
         assert log.scroll_y <= 10  # It did not jump to the bottom (67+).
+
     run(tmp_path, (80, 24), journey)
 
 
@@ -94,6 +102,7 @@ def test_search_box_is_hidden_when_short_and_escape_clears_it_first(tmp_path):
         await pilot.pause()
         assert app.query_one("#filter", Input).value == "" and app.query_one(OptionList).option_count > 5
         assert app.active_request and app.active_request.prompt.home
+
     run(tmp_path, (80, 24), journey)
 
 
@@ -112,6 +121,7 @@ def test_enter_on_last_field_and_ctrl_s_submit_the_form(tmp_path):
         await pilot.press("ctrl+s")
         await wait_prompt(app, pilot, home=True)
         assert any("Exam by Ctrl+S" in line for line in app.output_lines)
+
     run(tmp_path, (100, 38), journey)
 
 
@@ -127,6 +137,7 @@ def test_checkboxes_show_a_text_marker(tmp_path):
         await pilot.press("escape")
         await pilot.press("escape")
         await wait_prompt(app, pilot, home=True)
+
     run(tmp_path, (100, 38), journey)
 
 
@@ -145,6 +156,7 @@ def test_file_picker_starts_in_a_sensible_folder_and_filters_candidates(tmp_path
         class Host(App):
             def on_mount(self):
                 self.push_screen(FilePicker(""))
+
         app = Host()
         async with app.run_test(size=(100, 36)) as pilot:
             await wait_for(pilot, lambda: isinstance(app.screen, FilePicker), "the file picker")
@@ -154,4 +166,5 @@ def test_file_picker_starts_in_a_sensible_folder_and_filters_candidates(tmp_path
             await wait_for(pilot, lambda: bool(tree.root.children), "the folder to load")
             names = sorted(p.name for p in tree.filter_paths([*(home / "Downloads").iterdir(), home / ".cache"]))
             assert names == ["syl.pdf"]
+
     asyncio.run(main())

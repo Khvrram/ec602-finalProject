@@ -84,7 +84,10 @@ def test_inclusive_cutoff_uses_calendar_zone_and_preserves_other_events(workspac
     assert "2026-12-09T19:00-05:00" in "\n".join(output)
     assert all(r.status == "deleted" for r in execute_clear(store, provider, plan))
     assert {e.id for e in provider.app_events(target)} == {
-        "unrelated", "orphaned-workspace-event", store.mapping(future.id, target.key)["remote_id"]}
+        "unrelated",
+        "orphaned-workspace-event",
+        store.mapping(future.id, target.key)["remote_id"],
+    }
     assert provider.app_events(other) == other_events
     assert len(store.items()) == 4 and store.item(all_day.id) == all_day
     assert not preview(store, provider).operations
@@ -114,7 +117,9 @@ def test_confirmation_deletes_and_an_explicit_edit_can_restore(workspace):
     store, provider, course, target = workspace
     item = add_sent(store, provider, course)
     old_id = store.mapping(item.id, target.key)["remote_id"]
-    ui = Terminal(store, provider, read=lambda _: f"DELETE {target.calendar_id} THROUGH 2026-12-09", write=lambda _: None)
+    ui = Terminal(
+        store, provider, read=lambda _: f"DELETE {target.calendar_id} THROUGH 2026-12-09", write=lambda _: None
+    )
     assert ui.clear_calendar(date(2026, 12, 9)) == 0
     assert not preview(store, provider).operations
     draft = revise(item, day="2026-12-20")
@@ -233,12 +238,14 @@ def test_second_process_cannot_cancel_a_delete_in_flight(workspace, tmp_path, mo
     other = Store(tmp_path / "work.sqlite3")
     other.db.execute("PRAGMA busy_timeout=0")
     original = provider.delete
+
     def concurrent_cancel(target, event_id, version):
         assert not store.db.in_transaction  # no write lock is held during provider I/O
         plan = preview_clear(other, provider, date(2026, 12, 9))
         assert any("Another run is deleting" in warning for warning in plan.warnings)
         assert execute_clear(other, provider, plan, cancel=True) == []  # the in-flight deletion is not touched
         original(target, event_id, version)
+
     monkeypatch.setattr(provider, "delete", concurrent_cancel)
     try:
         assert execute_clear(store, provider, preview_clear(store, provider, date(2026, 12, 9)))[0].status == "deleted"
@@ -248,6 +255,7 @@ def test_second_process_cannot_cancel_a_delete_in_flight(workspace, tmp_path, mo
 
 
 # --- ownership groups (#93) -------------------------------------------------------------------------------
+
 
 def test_clear_selects_mapped_events_and_lists_copies_and_other_workspaces_separately(workspace) -> None:
     store, provider, course, target = workspace
@@ -272,7 +280,10 @@ def test_clear_selects_mapped_events_and_lists_copies_and_other_workspaces_separ
     provider.insert_foreign(target, "forgedid00", {**forged, "summary": "Forged"})
     plan = preview_clear(store, provider, date(2026, 12, 9))
     mapped_ids = {e["remote"]["id"] for e in plan.job["events"]}
-    assert mapped_ids == {store.mapping(real.id, target.key)["remote_id"], store.mapping(boundary.id, target.key)["remote_id"]}
+    assert mapped_ids == {
+        store.mapping(real.id, target.key)["remote_id"],
+        store.mapping(boundary.id, target.key)["remote_id"],
+    }
     assert all(e["group"] == "mapped" for e in plan.job["events"])
     reasons = {o["id"]: o["reason"] for o in plan.orphans}
     assert set(reasons) == {"usercopy0", "orphanvalid", "otherworkspace"}
@@ -324,6 +335,7 @@ def test_terminal_asks_before_selecting_orphans_and_enter_keeps_them(workspace) 
 
 
 # --- resume, locking and blockers (#120) --------------------------------------------------------------------
+
 
 class RenamedCalendar(Calendar):
     name: str | None = None
@@ -390,7 +402,9 @@ def test_no_database_write_transaction_is_open_during_any_provider_call(workspac
             return _original(*args)
 
         setattr(provider, name, guarded)
-    assert [r.status for r in execute_clear(store, provider, preview_clear(store, provider, date(2026, 12, 9)))] == ["deleted"] * 2
+    assert [r.status for r in execute_clear(store, provider, preview_clear(store, provider, date(2026, 12, 9)))] == [
+        "deleted"
+    ] * 2
     assert seen.count("delete") == 2 and seen.count("get") == 4  # read, delete, verify for each event
 
 
@@ -438,6 +452,7 @@ def test_pending_sync_blocker_is_shown_before_the_confirmation_phrase_is_request
 
 def test_throttled_deletes_stop_the_batch_and_leave_the_rest_pending(workspace) -> None:
     from syllabus_app.sync import Throttled
+
     store, provider, course, target = workspace
     for n in range(6):
         add_sent(store, provider, course, f"Event {n}", f"2026-12-0{n + 1}")
@@ -457,9 +472,11 @@ def test_throttled_deletes_stop_the_batch_and_leave_the_rest_pending(workspace) 
 
 # --- unattended confirmation policy (#120) ------------------------------------------------------------------
 
+
 def test_there_is_no_flag_that_skips_the_typed_confirmation(monkeypatch, capsys) -> None:
     import sys
     from syllabus_app import terminal
+
     for flag in ("--yes", "--force", "--confirm"):
         monkeypatch.setattr(sys, "argv", ["syllabus-calendar", "--clear-through", "2026-12-09", flag])
         with pytest.raises(SystemExit) as caught:
@@ -471,6 +488,7 @@ def test_there_is_no_flag_that_skips_the_typed_confirmation(monkeypatch, capsys)
 def test_piped_input_is_the_typed_confirmation_and_only_the_exact_phrase_counts(tmp_path: Path, monkeypatch) -> None:
     """Policy: no flag bypasses the prompt, but the exact phrase may be piped like any typed line."""
     from syllabus_app import terminal
+
     store = Store(tmp_path / "work.sqlite3")
     provider = Calendar(tmp_path / "simulation.sqlite3")
     course = Course.create("CLEAR TEST", "Fall", 2026, "America/New_York")
@@ -480,11 +498,13 @@ def test_piped_input_is_the_typed_confirmation_and_only_the_exact_phrase_counts(
     store.close()
     provider.close()
     for line, remaining in (("yes please", 1), (f"DELETE {target.calendar_id} THROUGH 2026-12-09", 0)):
+
         def factory(store, provider, *, line=line, **kwargs):
             return Terminal(store, provider, read=lambda _prompt: line, **kwargs)
 
-        terminal.run_session(tmp_path, simulate=True, clear_through=date(2026, 12, 9), terminal_factory=factory,
-                             write=lambda _: None)
+        terminal.run_session(
+            tmp_path, simulate=True, clear_through=date(2026, 12, 9), terminal_factory=factory, write=lambda _: None
+        )
         check = SimulatedProvider(tmp_path / "simulation.sqlite3")
         try:
             assert len(check.app_events(target)) == remaining

@@ -24,14 +24,18 @@ def write_pdf(path: Path, pages: list[str | None]) -> None:
     for text in pages:
         page = writer.add_blank_page(width=612, height=792)
         if text is not None:
-            font = DictionaryObject({
-                NameObject("/Type"): NameObject("/Font"),
-                NameObject("/Subtype"): NameObject("/Type1"),
-                NameObject("/BaseFont"): NameObject("/Helvetica"),
-            })
-            page[NameObject("/Resources")] = DictionaryObject({
-                NameObject("/Font"): DictionaryObject({NameObject("/F1"): font}),
-            })
+            font = DictionaryObject(
+                {
+                    NameObject("/Type"): NameObject("/Font"),
+                    NameObject("/Subtype"): NameObject("/Type1"),
+                    NameObject("/BaseFont"): NameObject("/Helvetica"),
+                }
+            )
+            page[NameObject("/Resources")] = DictionaryObject(
+                {
+                    NameObject("/Font"): DictionaryObject({NameObject("/F1"): font}),
+                }
+            )
             stream = DecodedStreamObject()
             escaped = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
             stream.set_data(f"BT /F1 12 Tf 72 720 Td ({escaped}) Tj ET".encode("ascii"))
@@ -118,6 +122,7 @@ def test_pdf_text_layer_does_not_invoke_ocr(tmp_path: Path, monkeypatch: pytest.
 def test_importing_the_application_does_not_load_the_ocr_stack() -> None:
     import subprocess
     import sys
+
     code = "import sys, syllabus_app.application; sys.exit('rapidocr' in sys.modules or 'onnxruntime' in sys.modules)"
     assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0
 
@@ -173,7 +178,9 @@ def test_short_text_page_without_a_big_image_is_not_ocred(tmp_path: Path, monkey
     assert sources.read_file(source) == [Page("Page 3 of 9")]
 
 
-def test_sideways_scan_is_retried_at_ninety_degrees_and_says_so(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_sideways_scan_is_retried_at_ninety_degrees_and_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     source = tmp_path / "sideways.pdf"
     inked_page(source)
     sideways = ocr_result("Quiz 1 due October 5, 2026", "Final exam December 15, 2026", tall=True)
@@ -184,7 +191,9 @@ def test_sideways_scan_is_retried_at_ninety_degrees_and_says_so(tmp_path: Path, 
     assert engine.calls[0] is True and engine.calls[1] is False  # the retry skips the 180-degree classifier
 
 
-def test_page_that_stays_unreadable_asks_the_user_to_rotate_the_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_page_that_stays_unreadable_asks_the_user_to_rotate_the_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     source = tmp_path / "hopeless.pdf"
     inked_page(source)
     use_engine(monkeypatch, ocr_result())
@@ -195,8 +204,9 @@ def test_page_that_stays_unreadable_asks_the_user_to_rotate_the_file(tmp_path: P
 def test_low_confidence_boxes_are_recorded_and_announced(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     source = tmp_path / "blurred.pdf"
     inked_page(source)
-    result = ocr_result("Homework due November 19, 2026", "Quiz due Oct 5", "Exam on Dec 15, 2026",
-                        scores=(0.99, 0.72, 0.97))
+    result = ocr_result(
+        "Homework due November 19, 2026", "Quiz due Oct 5", "Exam on Dec 15, 2026", scores=(0.99, 0.72, 0.97)
+    )
     use_engine(monkeypatch, result)
     [page] = sources.read_file(source)
     assert page.uncertain == ("Quiz due Oct 5",)
@@ -214,7 +224,9 @@ def test_many_garbled_boxes_trigger_a_warning(tmp_path: Path, monkeypatch: pytes
 
 def test_low_yield_page_is_retried_and_the_better_read_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     source = tmp_path / "blur.pdf"
-    write_scan(source, text_image(["Quiz 1 due October 5, 2026", "Midterm exam Oct 20, 2026", "Final exam Dec 15, 2026"]))
+    write_scan(
+        source, text_image(["Quiz 1 due October 5, 2026", "Midterm exam Oct 20, 2026", "Final exam Dec 15, 2026"])
+    )
     one_line = ocr_result("Quiz 1 due October 5, 2026")
     three = ocr_result("Quiz 1 due October 5, 2026", "Midterm exam Oct 20, 2026", "Final exam Dec 15, 2026")
     engine = use_engine(monkeypatch, one_line, three)
@@ -222,15 +234,18 @@ def test_low_yield_page_is_retried_and_the_better_read_kept(tmp_path: Path, monk
     assert len(engine.calls) == 2 and len(page.text.splitlines()) == 3
 
 
-def test_ocr_layout_keeps_indent_and_separates_cells_without_wide_gutters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_ocr_layout_keeps_indent_and_separates_cells_without_wide_gutters(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     source = tmp_path / "table.pdf"
     inked_page(source)
     boxes = [
-        [(10, 50), (60, 50), (60, 70), (10, 70)], [(100, 50), (300, 50), (300, 70), (100, 70)],
-        [(400, 50), (520, 50), (520, 70), (400, 70)], [(100, 110), (260, 110), (260, 130), (100, 130)],
+        [(10, 50), (60, 50), (60, 70), (10, 70)],
+        [(100, 50), (300, 50), (300, 70), (100, 70)],
+        [(400, 50), (520, 50), (520, 70), (400, 70)],
+        [(100, 110), (260, 110), (260, 130), (100, 130)],
     ]
-    result = SimpleNamespace(txts=("1", "2026-09-03", "First class", "and the shell"), boxes=boxes,
-                             scores=(0.99,) * 4)
+    result = SimpleNamespace(txts=("1", "2026-09-03", "First class", "and the shell"), boxes=boxes, scores=(0.99,) * 4)
     use_engine(monkeypatch, result)
     [page] = sources.read_file(source)
     first, second = page.text.splitlines()
@@ -284,6 +299,7 @@ def test_too_many_scanned_pages_are_refused_up_front(tmp_path: Path, monkeypatch
 
 # ---- real OCR (RapidOCR models ship with the package; images are small to keep this quick) ----------
 
+
 @pytest.fixture(scope="module")
 def real_engine():
     return sources.make_engine()
@@ -296,8 +312,11 @@ def real_ocr(real_engine, monkeypatch: pytest.MonkeyPatch):
 
 def test_real_ocr_reads_a_scan_and_its_hybrid_footer(tmp_path: Path, real_ocr) -> None:
     source = tmp_path / "hybrid.pdf"
-    write_scan(source, text_image(["Quiz 1 due October 5, 2026", "Lecture: TR 2:00-3:15 pm"]),
-               footer="Scanned with CamScanner - page 1 of 1")
+    write_scan(
+        source,
+        text_image(["Quiz 1 due October 5, 2026", "Lecture: TR 2:00-3:15 pm"]),
+        footer="Scanned with CamScanner - page 1 of 1",
+    )
     [page] = sources.read_file(source)
     assert page.ocr and "Quiz 1 due October 5, 2026" in page.text
     assert "2:00-3:15" in page.text and "CamScanner" in page.text
@@ -322,6 +341,7 @@ def test_real_ocr_reads_all_three_lines_of_a_blurred_scan(tmp_path: Path, real_o
 
 
 # ---- text files -----------------------------------------------------------------------------------------
+
 
 def test_text_bom_and_page_boundaries(tmp_path: Path) -> None:
     source = tmp_path / "announcement.txt"
@@ -355,7 +375,9 @@ def test_utf16_and_utf32_text_is_decoded(tmp_path: Path, encoding: str) -> None:
     assert sources.read_file(source) == [Page(text)]
 
 
-@pytest.mark.parametrize("encoding,text", [("latin-1", "Caf\xe9 quiz due Oct 5, 2026"), ("cp1252", "Quiz “due” Oct 5, 2026")])
+@pytest.mark.parametrize(
+    "encoding,text", [("latin-1", "Caf\xe9 quiz due Oct 5, 2026"), ("cp1252", "Quiz “due” Oct 5, 2026")]
+)
 def test_non_utf8_text_asks_for_a_utf8_copy(tmp_path: Path, encoding: str, text: str) -> None:
     source = tmp_path / "old.txt"
     source.write_bytes(text.encode(encoding))
@@ -404,6 +426,7 @@ def test_unsupported_file_type_is_rejected(tmp_path: Path, name: str) -> None:
 
 # ---- damaged, protected and hostile PDFs ----------------------------------------------------------------
 
+
 def test_zero_byte_and_fake_and_truncated_pdfs_have_distinct_messages(tmp_path: Path) -> None:
     zero = tmp_path / "zero.pdf"
     zero.write_bytes(b"")
@@ -443,9 +466,20 @@ def test_owner_password_only_pdf_still_reads(tmp_path: Path) -> None:
     assert "Quiz due Oct 5, 2026" in sources.read_file(locked)[0].text
 
 
-@pytest.mark.parametrize("error", [TypeError("NoneType is not iterable"), LimitReachedError("loop"),
-                                   KeyError("/Pages"), RecursionError(), AttributeError("x"), IndexError("y")])
-def test_any_pypdf_failure_becomes_a_value_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception) -> None:
+@pytest.mark.parametrize(
+    "error",
+    [
+        TypeError("NoneType is not iterable"),
+        LimitReachedError("loop"),
+        KeyError("/Pages"),
+        RecursionError(),
+        AttributeError("x"),
+        IndexError("y"),
+    ],
+)
+def test_any_pypdf_failure_becomes_a_value_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
     source = tmp_path / "broken.pdf"
     write_pdf(source, ["Quiz due Oct 5, 2026 " * 6])
 
@@ -457,10 +491,13 @@ def test_any_pypdf_failure_becomes_a_value_error(tmp_path: Path, monkeypatch: py
         sources.read_file(source)
 
 
-def test_a_page_whose_text_cannot_be_extracted_falls_back_to_ocr_then_skips(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_page_whose_text_cannot_be_extracted_falls_back_to_ocr_then_skips(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     source = tmp_path / "three.pdf"
     write_pdf(source, ["Page one " * 12, "Page two " * 12, "Page three " * 12])
     from pypdf import PageObject
+
     original = PageObject.extract_text
 
     def flaky(self: PageObject, *args: Any, **kwargs: Any) -> str:
@@ -475,10 +512,13 @@ def test_a_page_whose_text_cannot_be_extracted_falls_back_to_ocr_then_skips(tmp_
     assert "Page 2" in pages[1].notes[0]
 
 
-def test_unrenderable_page_is_skipped_and_named_while_other_pages_import(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_unrenderable_page_is_skipped_and_named_while_other_pages_import(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     source = tmp_path / "scans.pdf"
     write_pdf(source, ["Final exam December 15, 2026 " * 4, None])
     import pypdfium2 as pdfium
+
     real_document = pdfium.PdfDocument
 
     class Doc:
@@ -498,13 +538,16 @@ def test_unrenderable_page_is_skipped_and_named_while_other_pages_import(tmp_pat
     assert "Page 2" in pages[1].notes[0] and "skipped" in pages[1].notes[0]
 
 
-def test_import_file_survives_reader_exceptions_and_changes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_import_file_survives_reader_exceptions_and_changes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     store = Store(tmp_path / "w.sqlite3")
     course = Course.create("DEMO", "Fall", 2026, "America/New_York")
     store.add_course(course)
     source = tmp_path / "x.pdf"
     write_pdf(source, ["Quiz due Oct 5, 2026 " * 6])
     for error in (TypeError("boom"), LimitReachedError("loop"), ZeroDivisionError("odd"), MemoryError()):
+
         def reader(path: Path, error: Exception = error) -> list[Page]:
             raise error
 
@@ -515,7 +558,9 @@ def test_import_file_survives_reader_exceptions_and_changes_nothing(tmp_path: Pa
     store.close()
 
 
-def test_import_file_keeps_the_specific_reader_message_and_page_notes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_import_file_keeps_the_specific_reader_message_and_page_notes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     store = Store(tmp_path / "w.sqlite3")
     course = Course.create("DEMO", "Fall", 2026, "America/New_York")
     store.add_course(course)
@@ -543,20 +588,20 @@ def test_mutated_pdfs_never_escape_as_exceptions(tmp_path: Path, monkeypatch: py
         data = bytearray(raw)
         mode = n % 5
         if mode == 0:
-            data = data[:rnd.randrange(100, len(data))]
+            data = data[: rnd.randrange(100, len(data))]
         elif mode == 1:
             for _ in range(rnd.randrange(1, 30)):
                 data[rnd.randrange(len(data))] = rnd.randrange(256)
         elif mode == 2:
             start = rnd.randrange(len(data))
-            del data[start:start + rnd.randrange(1, 400)]
+            del data[start : start + rnd.randrange(1, 400)]
         elif mode == 3:
             start = rnd.randrange(len(data))
             data[start:start] = bytes(rnd.randrange(256) for _ in range(rnd.randrange(1, 200)))
         else:
             for _ in range(3):
                 start = rnd.randrange(len(data))
-                data[start:start + 8] = b"\x00" * 8
+                data[start : start + 8] = b"\x00" * 8
         victim.write_bytes(bytes(data))
         try:
             sources.read_file(victim)
@@ -575,6 +620,7 @@ def test_source_verifier_detects_content_and_reader_changes(tmp_path: Path) -> N
 
 def test_a_date_read_from_a_low_confidence_ocr_box_is_not_auto_resolved() -> None:
     from syllabus_app.extraction import extract
+
     page = Page("Quiz 1 due Oct 5, 2026\nFinal exam Oct 12, 2026", True, uncertain=("Quiz 1 due Oct 5, 2026",))
     found = {item.title: item for item in extract([page], "1" * 32, "2" * 32, 2026).items}
     assert found["Quiz 1"].day is None and "Low-confidence OCR" in " ".join(found["Quiz 1"].warnings)
@@ -582,18 +628,22 @@ def test_a_date_read_from_a_low_confidence_ocr_box_is_not_auto_resolved() -> Non
 
 
 def test_scanned_table_cells_keep_their_dates_when_the_columns_are_far_apart(
-        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     source = tmp_path / "due.pdf"
     inked_page(source)
     rows = [("Nov 5, 2026 Sorting", 90, "Quiz 41", 456), ("Nov 10, 2026 Graphs", 90, "Homework 16 due", 471)]
     boxes, texts = [], []
     for number, (left_text, left, right_text, right) in enumerate(rows):
         top = 200 + number * 50
-        boxes += [[(left, top), (left + 240, top), (left + 240, top + 30), (left, top + 30)],
-                  [(right, top), (right + 200, top), (right + 200, top + 30), (right, top + 30)]]
+        boxes += [
+            [(left, top), (left + 240, top), (left + 240, top + 30), (left, top + 30)],
+            [(right, top), (right + 200, top), (right + 200, top + 30), (right, top + 30)],
+        ]
         texts += [left_text, right_text]
     use_engine(monkeypatch, SimpleNamespace(txts=tuple(texts), boxes=boxes, scores=(0.99,) * len(texts)))
     [page] = sources.read_file(source)
     from syllabus_app.extraction import extract
+
     found = {item.title: item.day for item in extract([page], "1" * 32, "2" * 32, 2026).items}
     assert found == {"Quiz 41": "2026-11-05", "Homework 16": "2026-11-10"}

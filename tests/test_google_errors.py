@@ -11,7 +11,14 @@ from requests import ConnectionError as RequestsConnectionError
 from syllabus_app.application import add_manual
 from syllabus_app.domain import Course, confirm
 from syllabus_app.google import (
-    ApiError, GoogleApi, GoogleProvider, NetworkError, NotFoundError, REASON_ADVICE, ReconnectRequired, ThrottledError,
+    ApiError,
+    GoogleApi,
+    GoogleProvider,
+    NetworkError,
+    NotFoundError,
+    REASON_ADVICE,
+    ReconnectRequired,
+    ThrottledError,
 )
 from syllabus_app.store import Store
 from syllabus_app.sync import NotFound, ProviderError, Throttled, execute, preview, select_target
@@ -57,11 +64,15 @@ class Session:
 
 
 def api(server_or_session, sleeps=None):
-    return GoogleApi(cast(AuthorizedSession, server_or_session), sleep=(sleeps if sleeps is not None else []).append,
-                     jitter=lambda: 0.0)
+    return GoogleApi(
+        cast(AuthorizedSession, server_or_session),
+        sleep=(sleeps if sleeps is not None else []).append,
+        jitter=lambda: 0.0,
+    )
 
 
 # --- 404 vs 410 vs cancelled ----------------------------------------------------------------------
+
 
 def test_get_distinguishes_deleted_cancelled_and_never_existed(connected) -> None:
     store, course, server, provider, target = connected
@@ -97,12 +108,14 @@ def test_stale_etag_is_a_conflict_that_leaves_the_event(connected) -> None:
     send(store, provider)
     event_id = store.mapping(item.id, target.key)["remote_id"]
     from syllabus_app.sync import Conflict
+
     with pytest.raises(Conflict):
         provider.delete(target, event_id, "bogus")
     assert event_id in server.events
 
 
 # --- network vs revoked login ---------------------------------------------------------------------
+
 
 def test_offline_says_retry_and_keeps_the_pending_operation(connected) -> None:
     store, course, server, provider, target = connected
@@ -114,12 +127,15 @@ def test_offline_says_retry_and_keeps_the_pending_operation(connected) -> None:
     assert send(store, provider)[0].status == "success" and len(server.events) == 1
 
 
-@pytest.mark.parametrize("failure,expected", [
-    (TransportError("offline"), NetworkError),
-    (RequestsConnectionError("offline"), NetworkError),
-    (RefreshError("invalid_grant: Bad Request", {"error": "invalid_grant"}), ReconnectRequired),
-    (RefreshError("other"), ReconnectRequired),
-])
+@pytest.mark.parametrize(
+    "failure,expected",
+    [
+        (TransportError("offline"), NetworkError),
+        (RequestsConnectionError("offline"), NetworkError),
+        (RefreshError("invalid_grant: Bad Request", {"error": "invalid_grant"}), ReconnectRequired),
+        (RefreshError("other"), ReconnectRequired),
+    ],
+)
 def test_refresh_failures_are_told_apart(failure, expected) -> None:
     with pytest.raises(ProviderError) as caught:
         api(Session(failure)).call("GET", "/users/me/calendarList")
@@ -133,6 +149,7 @@ def test_refresh_failures_are_told_apart(failure, expected) -> None:
 
 
 # --- throttling and backoff -----------------------------------------------------------------------
+
 
 def test_retry_after_is_honoured_and_a_throttled_get_succeeds_later() -> None:
     server = CalendarServer()
@@ -149,15 +166,20 @@ def test_exponential_backoff_with_jitter_is_bounded_and_stops() -> None:
     with pytest.raises(ThrottledError) as caught:
         api(server, waits).call("POST", "/calendars/c/events", body={"id": "abcde"})
     assert isinstance(caught.value, Throttled) and caught.value.status == 429
-    assert waits == [0.5, 1.0, 2.0] and len([c for c in server.calls if c[0] == "POST"]) == 4  # base 1,2,4 halved by jitter 0
+    assert (
+        waits == [0.5, 1.0, 2.0] and len([c for c in server.calls if c[0] == "POST"]) == 4
+    )  # base 1,2,4 halved by jitter 0
 
 
 def test_rate_limit_403_is_throttling_but_other_403s_are_not_retried() -> None:
     server = CalendarServer()
     server.faults.append(Fault("POST", status=403, reason="userRateLimitExceeded", times=1))
     waits: list[float] = []
-    api(server, waits).call("POST", "/calendars/c/events", body={"id": "abcde", "start": {"date": "2026-12-09"},
-                                                                 "end": {"date": "2026-12-10"}, "reminders": {}})
+    api(server, waits).call(
+        "POST",
+        "/calendars/c/events",
+        body={"id": "abcde", "start": {"date": "2026-12-09"}, "end": {"date": "2026-12-10"}, "reminders": {}},
+    )
     assert len(waits) == 1
     server.faults.append(Fault("POST", status=403, reason="accessNotConfigured", times=9))
     waits.clear()
@@ -212,8 +234,13 @@ def test_throttled_batch_in_the_real_adapter_stops_and_converges_without_duplica
 
 # --- one unusable calendar entry (#91) --------------------------------------------------------------
 
-PRIMARY = {"id": "me@example.invalid", "primary": True, "summary": "Primary", "accessRole": "owner",
-           "timeZone": "America/New_York"}
+PRIMARY = {
+    "id": "me@example.invalid",
+    "primary": True,
+    "summary": "Primary",
+    "accessRole": "owner",
+    "timeZone": "America/New_York",
+}
 
 
 def entries(*extra):
@@ -222,14 +249,18 @@ def entries(*extra):
     return server, GoogleProvider(server)
 
 
-@pytest.mark.parametrize("bad", [
-    {"id": "odd@example.invalid", "summary": "Odd", "accessRole": "writer", "timeZone": "Not/AZone"},
-    {"id": "nozone@example.invalid", "summary": "No zone", "accessRole": "reader"},
-    {"id": "weird@example.invalid", "summary": "Weird", "accessRole": "owner", "timeZone": 5},
-])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"id": "odd@example.invalid", "summary": "Odd", "accessRole": "writer", "timeZone": "Not/AZone"},
+        {"id": "nozone@example.invalid", "summary": "No zone", "accessRole": "reader"},
+        {"id": "weird@example.invalid", "summary": "Weird", "accessRole": "owner", "timeZone": 5},
+    ],
+)
 def test_one_malformed_entry_does_not_block_the_others(bad, tmp_path) -> None:
-    server, provider = entries(bad, {"id": "ok@example.invalid", "summary": "Good", "accessRole": "writer",
-                                     "timeZone": "UTC"})
+    server, provider = entries(
+        bad, {"id": "ok@example.invalid", "summary": "Good", "accessRole": "writer", "timeZone": "UTC"}
+    )
     assert [t.calendar_id for t in provider.calendars()] == ["me@example.invalid", "ok@example.invalid"]
     assert provider.resolve("ok@example.invalid").timezone == "UTC"
     assert provider.resolve("primary").calendar_id == "me@example.invalid"
@@ -255,8 +286,17 @@ def test_a_malformed_primary_or_selected_calendar_is_still_a_clear_error() -> No
 
 # --- Private and Busy/Free (#121) ---------------------------------------------------------------------
 
-@pytest.mark.parametrize("kind,busy", [("meeting", "opaque"), ("exam", "opaque"), ("assignment", "transparent"),
-                                       ("group", "transparent"), ("other", "transparent")])
+
+@pytest.mark.parametrize(
+    "kind,busy",
+    [
+        ("meeting", "opaque"),
+        ("exam", "opaque"),
+        ("assignment", "transparent"),
+        ("group", "transparent"),
+        ("other", "transparent"),
+    ],
+)
 def test_requests_state_private_and_busy_for_classes_and_exams_free_for_deadlines(connected, kind, busy) -> None:
     store, course, server, provider, target = connected
     item = approved(store, course, title=f"A {kind}", kind=kind, end="19:00")
@@ -272,6 +312,7 @@ def test_preview_discloses_visibility_and_availability(connected) -> None:
     approved(store, course, title="Midterm", kind="exam")
     approved(store, course, title="Essay due", kind="assignment")
     from syllabus_app.terminal import Terminal
+
     output: list[str] = []
     Terminal(store, provider, read=lambda _: "", write=output.append).sync()
     text = "\n".join(output)
@@ -280,13 +321,16 @@ def test_preview_discloses_visibility_and_availability(connected) -> None:
 
 # --- Clear against the Google adapter: 404 is not "verified absent" (#90) -------------------------------------
 
+
 def cutoff():
     from datetime import date
+
     return date(2026, 12, 9)
 
 
 def test_clear_never_reports_verified_absent_after_a_single_404(connected) -> None:
     from syllabus_app.calendar_clear import execute_clear, preview_clear
+
     store, course, server, provider, target = connected
     item = approved(store, course)
     send(store, provider)
@@ -301,6 +345,7 @@ def test_clear_never_reports_verified_absent_after_a_single_404(connected) -> No
 
 def test_clear_requires_a_cancelled_or_410_answer_after_its_own_delete(connected) -> None:
     from syllabus_app.calendar_clear import execute_clear, preview_clear
+
     store, course, server, provider, target = connected
     item = approved(store, course)
     send(store, provider)
@@ -316,6 +361,7 @@ def test_clear_requires_a_cancelled_or_410_answer_after_its_own_delete(connected
 
 def test_clear_treats_a_delete_that_raced_with_the_student_as_done(connected) -> None:
     from syllabus_app.calendar_clear import execute_clear, preview_clear
+
     store, course, server, provider, target = connected
     item = approved(store, course)
     send(store, provider)
@@ -335,6 +381,7 @@ def test_clear_treats_a_delete_that_raced_with_the_student_as_done(connected) ->
 
 def test_sync_delete_in_google_adapter_recovers_from_a_404_blip(connected) -> None:
     from syllabus_app.domain import revise
+
     store, course, server, provider, target = connected
     item = approved(store, course)
     send(store, provider)

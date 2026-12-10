@@ -25,9 +25,11 @@ def workspace(path: Path) -> Course:
 
 async def until(app, ready, what, timeout=15):
     """Wait for `ready()`; the app announces every prompt it mounts, so there is no polling interval to tune."""
+
     async def wait():
         async with app.activity:
             await app.activity.wait_for(lambda: bool(app.failure) or ready())
+
     try:
         await asyncio.wait_for(wait(), timeout)
     except TimeoutError:
@@ -45,8 +47,13 @@ def mounted_prompt(app):
 async def wait_prompt(app, pilot, title=None, *, home=False, error=False):
     def ready():
         request = mounted_prompt(app)
-        return bool(request and (not home or request.prompt.home) and (title is None or title in request.prompt.title)
-                    and (not error or request.prompt.error))
+        return bool(
+            request
+            and (not home or request.prompt.home)
+            and (title is None or title in request.prompt.title)
+            and (not error or request.prompt.error)
+        )
+
     await until(app, ready, title or "the home menu")
     await settle(pilot)  # the prompt is mounted; let its layout and queued messages finish before assertions
     return app.active_request
@@ -59,9 +66,11 @@ async def settle(pilot):
 
 async def wait_for(pilot, condition, what, timeout=15):
     """Poll a layout/state condition after `settle`, with a generous deadline instead of a fixed sleep."""
+
     async def poll():
         while not condition():
             await pilot.pause(0.02)
+
     try:
         await asyncio.wait_for(poll(), timeout)
     except TimeoutError:
@@ -104,6 +113,7 @@ async def quit_app(app, pilot):
 
 def test_direct_exam_form_validation_and_cancel(tmp_path):
     workspace(tmp_path)
+
     async def journey():
         app = CalendarApp(tmp_path, simulate=True)
         async with app.run_test(size=(100, 38)) as pilot:
@@ -123,7 +133,12 @@ def test_direct_exam_form_validation_and_cancel(tmp_path):
             await wait_prompt(app, pilot, home=True)
             with closing(Store(tmp_path / "work.sqlite3")) as store:
                 item = store.items()[0]
-                assert (item.title, item.day, item.kind, item.review_status) == ("Midterm 1", "2026-12-18", "exam", "confirmed")
+                assert (item.title, item.day, item.kind, item.review_status) == (
+                    "Midterm 1",
+                    "2026-12-18",
+                    "exam",
+                    "confirmed",
+                )
                 assert item.start == "15:00" and item.end == "17:00" and item.revision == 1
             await pilot.press("enter")
             await wait_prompt(app, pilot, "Add exam")
@@ -136,6 +151,7 @@ def test_direct_exam_form_validation_and_cancel(tmp_path):
             await quit_app(app, pilot)
         with closing(Store(tmp_path / "work.sqlite3")) as store:
             assert len(store.items()) == 1
+
     asyncio.run(journey())
 
 
@@ -163,6 +179,7 @@ def test_first_setup_can_skip_google_and_save_undated_work(tmp_path):
             await fill(app, pilot, title="Exam date TBA")
             await wait_prompt(app, pilot, home=True)
             await quit_app(app, pilot)
+
     asyncio.run(journey())
     with closing(Store(tmp_path / "work.sqlite3")) as store:
         assert store.course(store.setting("course")).name == "NEW 101"
@@ -176,6 +193,7 @@ def test_suggested_exam_merge_is_enter_and_custom_is_second(tmp_path):
     with closing(Store(tmp_path / "work.sqlite3")) as store:
         old = add_manual(store, course, "Exam 1", "2026-12-15", "17:00", kind="exam", reviewed=True)
         import_text(store, course, "Midterm 1 on December 16, 2026 at 18:00.")
+
     async def journey():
         app = CalendarApp(tmp_path, simulate=True)
         async with app.run_test(size=(110, 40)) as pilot:
@@ -190,6 +208,7 @@ def test_suggested_exam_merge_is_enter_and_custom_is_second(tmp_path):
             await pilot.press("enter")
             await wait_prompt(app, pilot, home=True)
             await quit_app(app, pilot)
+
     asyncio.run(journey())
     with closing(Store(tmp_path / "work.sqlite3")) as store:
         merged = store.items()[0]
@@ -203,6 +222,7 @@ def test_custom_merge_then_edit_saved_item_and_restart(tmp_path):
     with closing(Store(tmp_path / "work.sqlite3")) as store:
         old = add_manual(store, course, "Exam 1", "2026-12-15", "17:00", kind="exam", reviewed=True)
         import_text(store, course, "Midterm 1 on December 16, 2026 at 18:00.")
+
     async def journey():
         app = CalendarApp(tmp_path, simulate=True)
         async with app.run_test(size=(110, 40)) as pilot:
@@ -246,6 +266,7 @@ def test_custom_merge_then_edit_saved_item_and_restart(tmp_path):
             request = await wait_prompt(reopened, pilot, "Choose work to view")
             assert len(request.prompt.options) == 1 and "Final presentation" in request.prompt.options[0]
             await quit_app(reopened, pilot)
+
     asyncio.run(journey())
     with closing(Store(tmp_path / "work.sqlite3")) as store:
         item = store.item(old.id)
@@ -261,6 +282,7 @@ def test_ambiguous_default_preserves_proposal_and_custom_new_is_one_form(tmp_pat
         add_manual(store, course, "Exam 1", "2026-12-15", kind="exam", reviewed=True)
         add_manual(store, course, "Exam 1", "2026-12-16", kind="exam", reviewed=True)
         import_text(store, course, "Midterm 1 on December 20, 2026.")
+
     async def journey():
         app = CalendarApp(tmp_path, simulate=True)
         async with app.run_test(size=(110, 40)) as pilot:
@@ -287,6 +309,7 @@ def test_ambiguous_default_preserves_proposal_and_custom_new_is_one_form(tmp_pat
             await pilot.press("enter")  # Default is Not now: nothing is sent.
             await wait_prompt(app, pilot, home=True)
             await quit_app(app, pilot)
+
     asyncio.run(journey())
     with closing(Store(tmp_path / "work.sqlite3")) as store:
         item = next(item for item in store.items() if item.title == "Exam 2")
@@ -298,6 +321,7 @@ def test_removed_work_has_an_explicit_restore_without_losing_identity(tmp_path):
     course = workspace(tmp_path)
     with closing(Store(tmp_path / "work.sqlite3")) as store:
         old = add_manual(store, course, "Exam", "2026-12-18", kind="exam", reviewed=True)
+
     async def journey():
         app = CalendarApp(tmp_path, simulate=True)
         async with app.run_test(size=(100, 38)) as pilot:
@@ -310,7 +334,9 @@ def test_removed_work_has_an_explicit_restore_without_losing_identity(tmp_path):
             await wait_prompt(app, pilot, "locally?")
             await pilot.press("enter")  # Enter removes: the student chose Remove.
             await wait_prompt(app, pilot, home=True)
-            assert any("Marked Exam for removal" in line and "never sent to Google" in line for line in app.output_lines)
+            assert any(
+                "Marked Exam for removal" in line and "never sent to Google" in line for line in app.output_lines
+            )
             await choose(app, pilot, "My work")
             request = await wait_prompt(app, pilot, "Choose work to view")
             assert request.prompt.options == ("Removed work (1) — view or restore",)
@@ -332,6 +358,7 @@ def test_removed_work_has_an_explicit_restore_without_losing_identity(tmp_path):
             await pilot.press("enter")  # Enter restores.
             await wait_prompt(app, pilot, home=True)
             await quit_app(app, pilot)
+
     asyncio.run(journey())
     with closing(Store(tmp_path / "work.sqlite3")) as store:
         assert len(store.items()) == 1 and store.item(old.id).review_status == "draft"
@@ -345,6 +372,7 @@ def test_remove_syllabus_cancel_approve_and_recover_class_schedule(tmp_path):
         import_text(store, course, "Lectures: Tue + Thu, 5:30-7:15 pm\nOffice hours: Wed 16:30-17:30", "correct.txt")
         schedule = store.meeting_proposals(course.id)[0]
         store.save_meetings(schedule, (), [], course)
+
     async def journey():
         app = CalendarApp(tmp_path, simulate=True)
         async with app.run_test(size=(100, 38)) as pilot:
@@ -362,8 +390,10 @@ def test_remove_syllabus_cancel_approve_and_recover_class_schedule(tmp_path):
                     await pilot.press("down")
                 await pilot.press("enter")
                 await wait_prompt(app, pilot, home=True)
-                assert any(("Syllabus wrong.txt removed: 1 suggestions dismissed" if approve else "Syllabus kept") in line
-                           for line in app.output_lines)
+                assert any(
+                    ("Syllabus wrong.txt removed: 1 suggestions dismissed" if approve else "Syllabus kept") in line
+                    for line in app.output_lines
+                )
                 with closing(Store(tmp_path / "work.sqlite3")) as store:
                     assert store.source_removed(wrong.id) == approve
                     assert bool(store.candidates(course.id)) != approve
@@ -395,10 +425,13 @@ def test_remove_syllabus_cancel_approve_and_recover_class_schedule(tmp_path):
             await choose(app, pilot, "Save the shown sessions")
             await wait_prompt(app, pilot, home=True)
             await quit_app(app, pilot)
+
     asyncio.run(journey())
     with closing(Store(tmp_path / "work.sqlite3")) as store:
         assert [(i.day, i.start, i.end) for i in store.items()] == [
-            ("2026-09-01", "17:30", "19:15"), ("2026-09-03", "17:30", "19:15")]
+            ("2026-09-01", "17:30", "19:15"),
+            ("2026-09-03", "17:30", "19:15"),
+        ]
         assert all(i.review_status == "confirmed" for i in store.items())
         assert not store.candidates(course.id)
 
@@ -407,6 +440,7 @@ def test_calendar_selection_safe_sync_repeat_and_typed_clear(tmp_path):
     course = workspace(tmp_path)
     with closing(Store(tmp_path / "work.sqlite3")) as store:
         add_manual(store, course, "Exam", "2026-12-18", "15:00", kind="exam", reviewed=True)
+
     async def journey():
         app = CalendarApp(tmp_path, simulate=True)
         async with app.run_test(size=(110, 40)) as pilot:
@@ -457,6 +491,7 @@ def test_calendar_selection_safe_sync_repeat_and_typed_clear(tmp_path):
             await fill(app, pilot, answer=request.prompt.phrase)
             await wait_prompt(app, pilot, home=True)
             await quit_app(app, pilot)
+
     asyncio.run(journey())
     with closing(SimulatedProvider(tmp_path / "simulation.sqlite3")) as provider:
         assert not provider.app_events(provider.calendars()[0])
@@ -464,6 +499,7 @@ def test_calendar_selection_safe_sync_repeat_and_typed_clear(tmp_path):
 
 def test_multiline_paste_and_search_with_small_terminal(tmp_path):
     workspace(tmp_path)
+
     async def journey():
         app = CalendarApp(tmp_path, simulate=True)
         async with app.run_test(size=(80, 24)) as pilot:
@@ -484,6 +520,7 @@ def test_multiline_paste_and_search_with_small_terminal(tmp_path):
             await pilot.press(*"2026-12-20", "ctrl+enter")
             await wait_prompt(app, pilot, home=True)
             await quit_app(app, pilot)
+
     asyncio.run(journey())
     with closing(Store(tmp_path / "work.sqlite3")) as store:
         assert len(store.candidates(store.setting("course"))) == 2
@@ -496,6 +533,7 @@ def test_file_browser_uses_filename_and_missing_path_keeps_form(tmp_path):
     inputs.mkdir()
     source = inputs / "syllabus.txt"
     source.write_text("Exam 1 December 18, 2026.", encoding="utf-8")
+
     async def journey():
         app = CalendarApp(tmp_path, simulate=True)
         async with app.run_test(size=(100, 36)) as pilot:
@@ -513,8 +551,11 @@ def test_file_browser_uses_filename_and_missing_path_keeps_form(tmp_path):
             assert not isinstance(app.screen, FilePicker)
             assert app.query_one("#answer", Input).value == str(inputs)
             assert await pilot.click("#browse")
-            await wait_for(pilot, lambda: isinstance(app.screen, FilePicker) and bool(app.screen.query_one(DirectoryTree).root.children),
-                           "the file picker to list the folder")
+            await wait_for(
+                pilot,
+                lambda: isinstance(app.screen, FilePicker) and bool(app.screen.query_one(DirectoryTree).root.children),
+                "the file picker to list the folder",
+            )
             await pilot.press("down", "enter")
             await pilot.pause()
             assert app.screen.query_one("#use-file", Button).disabled is False
@@ -524,21 +565,26 @@ def test_file_browser_uses_filename_and_missing_path_keeps_form(tmp_path):
             assert await pilot.click("#submit")
             await wait_prompt(app, pilot, home=True)
             await quit_app(app, pilot)
+
     asyncio.run(journey())
 
 
 def test_quitting_during_work_waits_for_completion_without_hanging(tmp_path, monkeypatch):
     import syllabus_app.terminal as module
     from syllabus_app.application import import_file as real_import
+
     workspace(tmp_path)
     source = tmp_path / "source.txt"
     source.write_text("Exam 1 December 18, 2026.", encoding="utf-8")
     started, release = Event(), Event()
+
     def slow_import(*args):
         started.set()
         assert release.wait(5)
         return real_import(*args)
+
     monkeypatch.setattr(module, "import_file", slow_import)
+
     async def journey():
         app = CalendarApp(tmp_path, simulate=True)
         async with app.run_test(size=(100, 36)) as pilot:
@@ -553,4 +599,5 @@ def test_quitting_during_work_waits_for_completion_without_hanging(tmp_path, mon
             finally:
                 release.set()
             assert await asyncio.to_thread(app.session_finished.wait, 15) and app.failure is None
+
     asyncio.run(journey())

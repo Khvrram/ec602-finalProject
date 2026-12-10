@@ -31,12 +31,15 @@ def approved(store, course, title, day, start=None, **changes):
     return final
 
 
-@pytest.mark.parametrize("day,calendar_zone,expected", [
-    ("2026-03-09", "America/New_York", 900),
-    ("2026-11-02", "America/New_York", 900),
-    ("2026-12-10", "America/Los_Angeles", 1080),
-    ("2026-12-10", "UTC", 600),
-])
+@pytest.mark.parametrize(
+    "day,calendar_zone,expected",
+    [
+        ("2026-03-09", "America/New_York", 900),
+        ("2026-11-02", "America/New_York", 900),
+        ("2026-12-10", "America/Los_Angeles", 1080),
+        ("2026-12-10", "UTC", 600),
+    ],
+)
 def test_date_only_previous_course_day_nine_am_accounts_for_calendar_zone(state, day, calendar_zone, expected):
     store, course = state
     item = approved(store, course, "Date only", day)
@@ -101,7 +104,9 @@ def test_week_displays_failed_removed_work_from_all_targets_and_can_edit(state):
 
 def test_ics_snapshot_dates_utc_uid_sequence_escaping_folding_and_alarms(state, tmp_path):
     store, course = state
-    item = approved(store, course, "Résumé, review; " + "学" * 50, "2026-12-10", "18:00", tags=("group,one",), important=True)
+    item = approved(
+        store, course, "Résumé, review; " + "学" * 50, "2026-12-10", "18:00", tags=("group,one",), important=True
+    )
     all_day = approved(store, course, "All-day", "2026-12-11")
     add_manual(store, course, "No date")
     add_manual(store, course, "Unconfirmed", "2026-12-10")
@@ -109,7 +114,10 @@ def test_ics_snapshot_dates_utc_uid_sequence_escaping_folding_and_alarms(state, 
     unfolded = content.replace("\r\n ", "")
     assert count == 2 and "Unconfirmed" not in content and "No date" not in content
     assert f"UID:{item.id}@syllabus-calendar.local" in unfolded and f"SEQUENCE:{item.revision}" in unfolded
-    assert "DTSTART;TZID=America/New_York:20261210T180000" in unfolded and "DTEND;TZID=America/New_York:20261210T181500" in unfolded
+    assert (
+        "DTSTART;TZID=America/New_York:20261210T180000" in unfolded
+        and "DTEND;TZID=America/New_York:20261210T181500" in unfolded
+    )
     assert "TZID:America/New_York" in unfolded and "BEGIN:VTIMEZONE" in unfolded
     assert "DTSTART;VALUE=DATE:20261211" in unfolded and "DTEND;VALUE=DATE:20261212" in unfolded
     assert "TRIGGER:-PT1440M" in unfolded  # Timed work: 24 hours before its start.

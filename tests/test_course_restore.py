@@ -18,7 +18,9 @@ def seed(store: Store):
     kept = add_manual(store, course, "Exam", "2026-12-15", "17:00", "18:00", "exam", reviewed=True)
     draft = add_manual(store, course, "Essay", "2026-12-17")
     earlier = add_manual(store, course, "Old task", "2026-12-18", "10:00", reviewed=True)
-    store.save_item(revise(earlier, review_status="removed"), earlier.revision)  # removed on purpose, before the deletion
+    store.save_item(
+        revise(earlier, review_status="removed"), earlier.revision
+    )  # removed on purpose, before the deletion
     import_text(store, course, SYLLABUS, "ec602_syl.pdf")
     return course, kept, draft, earlier
 
@@ -69,7 +71,11 @@ def test_restore_survives_reopening_the_store(tmp_path):
         store.restore_course(plan)
     with closing(Store(path)) as store:
         assert [c.name for c in store.courses()] == ["DEMO"]
-        assert {i.title: i.review_status for i in store.items(course.id)} == {"Exam": "draft", "Essay": "draft", "Old task": "removed"}
+        assert {i.title: i.review_status for i in store.items(course.id)} == {
+            "Exam": "draft",
+            "Essay": "draft",
+            "Old task": "removed",
+        }
         assert len(store.candidates(course.id)) == 2
 
 

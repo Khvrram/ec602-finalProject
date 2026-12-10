@@ -23,6 +23,7 @@ def test_output_context_resize_and_reply_after_shutdown_do_not_raise(tmp_path):
         app.reply(request, None)
         assert app.output_lines[-1] == "late line"
         await app.question(Question(request))
+
     asyncio.run(journey())
 
 
@@ -42,4 +43,5 @@ def test_late_events_with_screen_removed_while_running(tmp_path):
             app.reply(app.active_request, None)
             await pilot.press("ctrl+q")
             assert await asyncio.to_thread(app.session_finished.wait, 15)
+
     asyncio.run(journey())

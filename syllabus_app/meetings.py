@@ -9,52 +9,90 @@ import re
 from syllabus_app import textclean
 from syllabus_app.dates import DATE_PATTERN, MONTH_NAMES, parse_date
 from syllabus_app.domain import (
-    MAX_SEMESTER_DAYS, Course, DatedSession, Evidence, MeetingPattern, MeetingProposal, Page, WorkItem, confirm, new_id,
+    MAX_SEMESTER_DAYS,
+    Course,
+    DatedSession,
+    Evidence,
+    MeetingPattern,
+    MeetingProposal,
+    Page,
+    WorkItem,
+    confirm,
+    new_id,
 )
 from syllabus_app.extraction import foreign_zone_note, times
 from syllabus_app.meeting_patterns import (
-    DAY_NAMES, OFFICE, TIME_RANGE, TIME_SINGLE, TRAILING_KIND, WORD_DAYS, DAY_LIST, Slot, parse_weekdays, slots_in,
+    DAY_NAMES,
+    OFFICE,
+    TIME_RANGE,
+    TIME_SINGLE,
+    TRAILING_KIND,
+    WORD_DAYS,
+    DAY_LIST,
+    Slot,
+    parse_weekdays,
+    slots_in,
     split_lead,
 )
 
 __all__ = ["DAY_NAMES", "parse_weekdays", "extract_meetings", "expand_meetings"]
 
 HEADING = re.compile(
-    r"^\s*(?:\d{1,2}[.)]\s*)?(?P<head>(?:[A-Za-z][^:;|]*?\b)?(?:schedule|calendar|outline|timeline)\b[^:;|]*?)\s*:?\s*(?P<rest>.*)$", re.I)
+    r"^\s*(?:\d{1,2}[.)]\s*)?(?P<head>(?:[A-Za-z][^:;|]*?\b)?(?:schedule|calendar|outline|timeline)\b[^:;|]*?)\s*:?\s*(?P<rest>.*)$",
+    re.I,
+)
 NOT_CLASS_HEADING = re.compile(
-    r"office|exam|final|test|academic|registrar|holiday|grading|due date|deadline|important|add/drop|withdraw", re.I)
+    r"office|exam|final|test|academic|registrar|holiday|grading|due date|deadline|important|add/drop|withdraw", re.I
+)
 HEADER_ROW = re.compile(r"\b(?:date|day)\b.*\b(?:topic|topics|lecture|subject|title|content|description)\b", re.I)
 STOP = re.compile(
     r"^(?:instructor|professor|teaching assistant|contact|email|grading|assignments?|exams?|textbooks?|references|policies"
-    r"|prerequisites|course description|learning outcomes)\b", re.I)
+    r"|prerequisites|course description|learning outcomes)\b",
+    re.I,
+)
 NOISE = re.compile(r"https?://|^www\.", re.I)
 CANCEL = re.compile(
     r"\b(?:no (?:class|classes|lecture|meeting|school)|class(?:es)? (?:is |are )?(?:cancel[el]*ed|does not meet|will not meet)"
     r"|cancel[el]*ed|holiday|recess|closed|closure|instructor ill|reading (?:day|period)"
     r"|(?:spring|winter|fall|autumn|thanksgiving|mid-?term) break|labor day|thanksgiving|martin luther king|\bmlk\b"
-    r"|presidents'? day|memorial day|juneteenth|independence day|veterans'? day|columbus day|indigenous peoples)\b", re.I)
+    r"|presidents'? day|memorial day|juneteenth|independence day|veterans'? day|columbus day|indigenous peoples)\b",
+    re.I,
+)
 EXAM = re.compile(r"\b(?:midterm|final exam|exam|test)\b", re.I)
 NOT_EXAM = re.compile(
-    r"(?:review|prep(?:aration)?|study|practice|preparing|before|after)\s+(?:for\s+|of\s+)?(?:the\s+|your\s+)?(?:\w+\s+){0,2}$", re.I)
-NOT_EXAM_AFTER = re.compile(r"^\s*(?:#?\d+\s*)?(?:review|prep|session|help|study|practice|discussion|solutions?|recap|overview)", re.I)
+    r"(?:review|prep(?:aration)?|study|practice|preparing|before|after)\s+(?:for\s+|of\s+)?(?:the\s+|your\s+)?(?:\w+\s+){0,2}$",
+    re.I,
+)
+NOT_EXAM_AFTER = re.compile(
+    r"^\s*(?:#?\d+\s*)?(?:review|prep|session|help|study|practice|discussion|solutions?|recap|overview)", re.I
+)
 DEADLINE = re.compile(r"\b(?:due|deadline|submit|hand[- ]?in|turn in)\b", re.I)
-WORK_NOUN = (r"(?:homework|hw|assignment|problem sets?|pset|papers?|essay|report|project|quiz|lab|reading|response|"
-             r"proposal|draft|worksheet|presentation|exam|midterm|final)\w*")
+WORK_NOUN = (
+    r"(?:homework|hw|assignment|problem sets?|pset|papers?|essay|report|project|quiz|lab|reading|response|"
+    r"proposal|draft|worksheet|presentation|exam|midterm|final)\w*"
+)
 DUE_CLAUSE = re.compile(
     rf"(?:{WORK_NOUN}\s*#?\d*[a-z]?\s*(?:[:,-]\s*)?)?(?:(?:is|are)\s+)?(?:due|deadline|submit(?:ted)?|hand[- ]?in|turn in)\b[^;]*",
-    re.I)
+    re.I,
+)
 DUE_PAREN = re.compile(
-    rf"(?:[;,]\s*)?(?:{WORK_NOUN}\s*#?\d*[a-z]?\s*)?[(\[][^)\]]*\b(?:due|deadline|submit)\b[^)\]]*[)\]]", re.I)
+    rf"(?:[;,]\s*)?(?:{WORK_NOUN}\s*#?\d*[a-z]?\s*)?[(\[][^)\]]*\b(?:due|deadline|submit)\b[^)\]]*[)\]]", re.I
+)
 ALTERNATING = re.compile(r"\bevery other\b|\balternat\w*|\bbi-?weekly\b|\b(?:odd|even) weeks\b", re.I)
 CLOCK = re.compile(
-    r"\s*\b\d{1,2}:\d{2}\s*(?:[ap]\.?m\.?)?(?:\s*(?:[-–—]|to)\s*\d{1,2}:\d{2}\s*(?:[ap]\.?m\.?)?)?", re.I)
+    r"\s*\b\d{1,2}:\d{2}\s*(?:[ap]\.?m\.?)?(?:\s*(?:[-–—]|to)\s*\d{1,2}:\d{2}\s*(?:[ap]\.?m\.?)?)?", re.I
+)
 PREFIX = re.compile(
     rf"^\s*(?:(?P<weekof>(?:week|wk)\.?\s+of)|(?:(?:week|wk|w|lecture|lec|session|class|day|meeting|unit|module)\.?\s*)?#?\s*\d{{1,3}}[a-z]?[.):]?)?"
-    rf"\s*[|:,\-–—]?\s*(?:(?P<dow>(?i:{WORD_DAYS}))[,.]?\s*)?[|:,\-–—]?\s*", re.I)
+    rf"\s*[|:,\-–—]?\s*(?:(?P<dow>(?i:{WORD_DAYS}))[,.]?\s*)?[|:,\-–—]?\s*",
+    re.I,
+)
 DOW_AFTER = re.compile(rf"^\s*[(\[]?(?P<dow>(?i:{WORD_DAYS}))[)\]]?[,.]?(?=\s|$|[|:\-–—])")
 DATE_LIST_NEXT = re.compile(r"\s*(?:,|&|\band\b|/)\s*")
 RANGE_AFTER = re.compile(
-    rf"^\s*(?:-|–|—|\bto\b|\bthrough\b|\bthru\b)\s*(?:\d{{1,2}}(?!\d|:\d|\s*[ap]\.?m\b|\s*/)|(?:{MONTH_NAMES})\b|\d{{4}}-\d)", re.I)
+    rf"^\s*(?:-|–|—|\bto\b|\bthrough\b|\bthru\b)\s*(?:\d{{1,2}}(?!\d|:\d|\s*[ap]\.?m\b|\s*/)|(?:{MONTH_NAMES})\b|\d{{4}}-\d)",
+    re.I,
+)
 SLASH = re.compile(r"(\d{1,2})/(\d{1,2})(?:/(\d{4}))?")
 CELLS = re.compile(r"\s{2,}|\s*\|\s*")
 DAY_INDEX = {name[:3].lower(): i for i, name in enumerate(DAY_NAMES)}
@@ -128,9 +166,13 @@ class Scanner:
         if self.is_row_candidate(body):
             parts = [(body, indent)]
         else:
-            parts = [(part, indent) for part in re.split(
-                r";|(?i:(?=\b(?:office hours|student hours|TA hours|class times|lecture times)\b)|(?=\b(?:Lectures?|Class meetings)\s*:))",
-                body)]
+            parts = [
+                (part, indent)
+                for part in re.split(
+                    r";|(?i:(?=\b(?:office hours|student hours|TA hours|class times|lecture times)\b)|(?=\b(?:Lectures?|Class meetings)\s*:))",
+                    body,
+                )
+            ]
         for part, column in parts:
             text = " ".join(part.split()).strip(" |")
             if not text or NOISE.search(text) or textclean.is_print_metadata(text):
@@ -214,7 +256,9 @@ class Scanner:
             return True
         self.loose.append(row)
         self.row = row
-        if len([r for r in self.loose if self.is_topic_row(r)]) >= 4 and not NOT_CLASS_HEADING.search(self.last_heading):
+        if len([r for r in self.loose if self.is_topic_row(r)]) >= 4 and not NOT_CLASS_HEADING.search(
+            self.last_heading
+        ):
             earlier_rows = self.loose
             self.start_area()
             for earlier in earlier_rows:
@@ -249,7 +293,7 @@ class Scanner:
         after = DOW_AFTER.match(rest)
         if after:
             dow = dow or after["dow"]
-            rest = rest[after.end():]
+            rest = rest[after.end() :]
             end += after.end()
         if dow:
             row.weekday = DAY_INDEX.get(dow[:3].lower())
@@ -353,14 +397,17 @@ class Scanner:
         trailing = TRAILING_KIND.search(text)
         if trailing and DAY_LIST.match(text) and slots_in(text)[0] and not DATE_PATTERN.search(text):
             kind = trailing["kind"].capitalize()
-            self.weekly_slots(text[:trailing.start()], "Lecture" if kind == "Lecture" else kind, text)
+            self.weekly_slots(text[: trailing.start()], "Lecture" if kind == "Lecture" else kind, text)
             return True
         return False
 
     def continues_block(self, text: str) -> bool:
         if re.search(r"\b(?:due|submit|quiz|homework|exam)\b", text, re.I) or len(text) > 90:
             return False
-        starts_with_item = bool(DAY_LIST.match(text) or re.match(r"(?:every|each)\b|\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\s*[-–—]", text, re.I))
+        starts_with_item = bool(
+            DAY_LIST.match(text)
+            or re.match(r"(?:every|each)\b|\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\s*[-–—]", text, re.I)
+        )
         if self.pending_text:
             return bool(slots_in(self.pending_text + " " + text)[0] or slots_in(text)[1] or starts_with_item)
         if not self.after_complete:
@@ -375,7 +422,7 @@ class Scanner:
             self.add_pattern(label, slot, context)
         if leftover:
             found = DAY_LIST.search(joined)
-            self.pending_text = joined[found.start():] if found else ""
+            self.pending_text = joined[found.start() :] if found else ""
             self.pending_label, self.pending_context = label, context
         self.after_complete = bool(slots) and not leftover
 
@@ -395,16 +442,23 @@ class Scanner:
         self.block_open = False
 
     def add_pattern(self, label: str, slot: Slot, context: str) -> None:
-        evidence = Evidence(self.source_id, self.page_number, context[:1200], self.page.ocr,
-                            "Weekday notation: " + (slot.note or "as written"))
+        evidence = Evidence(
+            self.source_id,
+            self.page_number,
+            context[:1200],
+            self.page.ocr,
+            "Weekday notation: " + (slot.note or "as written"),
+        )
         self.patterns.append(MeetingPattern(label, slot.weekdays, slot.start, slot.end, evidence))
         for found in (*TIME_RANGE.finditer(context), *TIME_SINGLE.finditer(context)):
             if note := foreign_zone_note(context, found.end(), self.tz, self.year):
                 self.warnings.append(f"{note} ({context[:60]})")
                 break
         if ALTERNATING.search(context):
-            self.warnings.append("Alternating weeks (every other week) cannot be scheduled automatically; "
-                                 "review every proposed date: " + context[:100])
+            self.warnings.append(
+                "Alternating weeks (every other week) cannot be scheduled automatically; "
+                "review every proposed date: " + context[:100]
+            )
         if not slot.start and not slot.end:
             self.warnings.append(slot.note or "Missing class times; supply them during review")
         elif not (slot.start and slot.end):
@@ -418,8 +472,15 @@ class Scanner:
         sessions, excluded, warnings, dated = self.resolve_rows(patterns)
         if not patterns and not dated:
             return None
-        return MeetingProposal(self.source_id, self.course_id, tuple(patterns), tuple(dict.fromkeys(sessions)),
-                               tuple(sorted(excluded)), dated, tuple(dict.fromkeys([*self.warnings, *warnings])))
+        return MeetingProposal(
+            self.source_id,
+            self.course_id,
+            tuple(patterns),
+            tuple(dict.fromkeys(sessions)),
+            tuple(sorted(excluded)),
+            dated,
+            tuple(dict.fromkeys([*self.warnings, *warnings])),
+        )
 
     def resolve_rows(self, patterns: list[MeetingPattern]) -> tuple[list[DatedSession], set[str], list[str], bool]:
         orders = infer_orders(self.rows)
@@ -431,8 +492,13 @@ class Scanner:
         for row in self.rows:
             title, deadline_only = clean_title(row.topic, row.boxes if row.ocr else None)
             exam = is_exam(row.topic)
-            noisy = row.ocr and not deadline_only and not exam and bool(clean_title(row.topic)[0]) and (
-                not title or textclean.is_noise_title(title))
+            noisy = (
+                row.ocr
+                and not deadline_only
+                and not exam
+                and bool(clean_title(row.topic)[0])
+                and (not title or textclean.is_noise_title(title))
+            )
             if noisy and DEADLINE.search(row.rest):
                 continue  # a torn fragment of a due line, not a class topic
             if row.cancel:
@@ -453,15 +519,21 @@ class Scanner:
             evidence = Evidence(self.source_id, row.page, row.line[:1200], row.ocr, note)
             for day in days:
                 weekday = DAY_NAMES[date.fromisoformat(day).weekday()][:3]
-                sessions.append(DatedSession(day, f"{FALLBACK_TITLE} ({weekday})" if noisy else title[:180],
-                                             start, end, evidence))
+                sessions.append(
+                    DatedSession(day, f"{FALLBACK_TITLE} ({weekday})" if noisy else title[:180], start, end, evidence)
+                )
             if time_note:
                 warnings.append(time_note + ": " + row.line[:160])
         return self.conclude(patterns, sessions, excluded, warnings, total)
 
     @staticmethod
-    def conclude(patterns: list[MeetingPattern], sessions: list[DatedSession], excluded: set[str],
-                 warnings: list[str], total: int) -> tuple[list[DatedSession], set[str], list[str], bool]:
+    def conclude(
+        patterns: list[MeetingPattern],
+        sessions: list[DatedSession],
+        excluded: set[str],
+        warnings: list[str],
+        total: int,
+    ) -> tuple[list[DatedSession], set[str], list[str], bool]:
         """Trust the dated schedule only when most of its rows could be read; otherwise fall back to the pattern."""
         resolved = len(sessions) + len(excluded)
         rows_resolved = len({(s.evidence.page, s.evidence.context) for s in sessions}) + len(excluded)
@@ -471,8 +543,10 @@ class Scanner:
                 warnings.append(f"Only {rows_resolved} of {total} schedule rows could be read; check every date")
             return sessions, excluded, warnings, True
         if total and patterns and resolved < 0.5 * total:
-            warnings.append(f"Only {rows_resolved} of {total} schedule rows could be read, so the weekly pattern is "
-                            "proposed; correct the dates or add the missing classes manually")
+            warnings.append(
+                f"Only {rows_resolved} of {total} schedule rows could be read, so the weekly pattern is "
+                "proposed; correct the dates or add the missing classes manually"
+            )
         return [], excluded, warnings, False
 
     def row_days(self, row: Row, order: str | None, class_days: set[int], warnings: list[str]) -> list[str]:
@@ -487,14 +561,20 @@ class Scanner:
                 return []
             matches = row.weekday is None or date.fromisoformat(day).weekday() == row.weekday
             if row.uncertain and not (row.weekday is not None and matches):
-                warnings.append(f"Low-confidence OCR on schedule date {raw}, so it is left unresolved; add it "
-                                f"manually or check the source: {row.line[:120]}")
+                warnings.append(
+                    f"Low-confidence OCR on schedule date {raw}, so it is left unresolved; add it "
+                    f"manually or check the source: {row.line[:120]}"
+                )
                 return []
             if not matches and row.weekday is not None:
-                warnings.append(f"{DAY_NAMES[row.weekday]} does not match {day} "
-                                f"({DAY_NAMES[date.fromisoformat(day).weekday()]}); check the year: {row.line[:120]}")
+                warnings.append(
+                    f"{DAY_NAMES[row.weekday]} does not match {day} "
+                    f"({DAY_NAMES[date.fromisoformat(day).weekday()]}); check the year: {row.line[:120]}"
+                )
             if row.uncertain:
-                warnings.append(f"Low-confidence OCR on schedule date {raw}; the weekday agrees, but check it: {row.line[:100]}")
+                warnings.append(
+                    f"Low-confidence OCR on schedule date {raw}; the weekday agrees, but check it: {row.line[:100]}"
+                )
             days.append(day)
         return days
 
@@ -526,7 +606,7 @@ def split_cells(text: str, base: int) -> list[tuple[int, str]]:
     cells: list[tuple[int, str]] = []
     start = 0
     for match in [*CELLS.finditer(text), None]:
-        piece = text[start:match.start() if match else len(text)]
+        piece = text[start : match.start() if match else len(text)]
         stripped = piece.strip(" :-–—|")
         if stripped:
             cells.append((base + start + len(piece) - len(piece.lstrip()), stripped))
@@ -560,8 +640,11 @@ def header_columns(text: str, indent: int) -> tuple[int, int] | None:
 
 def flush_continuation(topic: str, text: str) -> bool:
     """A flush-left line that clearly finishes the topic above it (unbalanced bracket, lowercase start)."""
-    return (topic.count("(") > topic.count(")") or text[:1].islower()
-            or bool(re.search(r"(?:\b(?:and|or|of|the|to|for|with|in)|[,:])$", topic)))
+    return (
+        topic.count("(") > topic.count(")")
+        or text[:1].islower()
+        or bool(re.search(r"(?:\b(?:and|or|of|the|to|for|with|in)|[,:])$", topic))
+    )
 
 
 def looks_like_heading(text: str) -> bool:
@@ -576,7 +659,7 @@ def cut_exam(text: str) -> str:
 
 def is_exam(text: str) -> bool:
     for match in EXAM.finditer(text):
-        before, after = text[:match.start()], text[match.end():]
+        before, after = text[: match.start()], text[match.end() :]
         if not NOT_EXAM.search(before) and not NOT_EXAM_AFTER.match(after):
             return True
     return False
@@ -641,8 +724,9 @@ def merge_patterns(patterns: list[MeetingPattern]) -> list[MeetingPattern]:
     return [p for p in result if p.label != "Class" or (p.weekdays, p.start, p.end) not in specific]
 
 
-def extract_meetings(pages: list[Page], course_id: str, source_id: str, year: int,
-                     tz: str | None = None) -> MeetingProposal | None:
+def extract_meetings(
+    pages: list[Page], course_id: str, source_id: str, year: int, tz: str | None = None
+) -> MeetingProposal | None:
     """Require class context. Office-hour context cannot supply days or times.
 
     A time zone written after a class time (`09:00-10:15 Pacific`) is not converted; it adds a warning
@@ -669,8 +753,9 @@ def dropped_sessions(proposal: MeetingProposal, first: date, last: date, exclusi
     return outside, excluded
 
 
-def _check_expansion(proposal: MeetingProposal, course: Course, weekdays: tuple[int, ...], first: date, last: date,
-                     exclusions: set[str]) -> None:
+def _check_expansion(
+    proposal: MeetingProposal, course: Course, weekdays: tuple[int, ...], first: date, last: date, exclusions: set[str]
+) -> None:
     if proposal.course_id != course.id:
         raise ValueError("Meeting proposal belongs to another course")
     if not 1 <= first.year <= last.year <= 9998 or last < first or (last - first).days >= MAX_SEMESTER_DAYS:
@@ -684,24 +769,43 @@ def _check_expansion(proposal: MeetingProposal, course: Course, weekdays: tuple[
             raise ValueError("Each extra exclusion must be within the confirmed semester")
 
 
-def _weekly_sessions(proposal: MeetingProposal, pattern: MeetingPattern | None, generic: str,
-                     weekdays: tuple[int, ...], first: date, last: date) -> tuple[DatedSession, ...]:
+def _weekly_sessions(
+    proposal: MeetingProposal,
+    pattern: MeetingPattern | None,
+    generic: str,
+    weekdays: tuple[int, ...],
+    first: date,
+    last: date,
+) -> tuple[DatedSession, ...]:
     """Every date in the range on a confirmed weekday, for a proposal that has a pattern but no dated rows."""
     context = (pattern or proposal.patterns[0]).evidence
-    return tuple(DatedSession((first + timedelta(days=n)).isoformat(), generic, None, None, context)
-                 for n in range((last - first).days + 1) if (first + timedelta(days=n)).weekday() in weekdays)
+    return tuple(
+        DatedSession((first + timedelta(days=n)).isoformat(), generic, None, None, context)
+        for n in range((last - first).days + 1)
+        if (first + timedelta(days=n)).weekday() in weekdays
+    )
 
 
-def expand_meetings(proposal: MeetingProposal, course: Course, weekdays: tuple[int, ...],
-                    start: str, end: str, first: date, last: date, exclusions: set[str],
-                    reminder: int = 15, pattern: MeetingPattern | None = None) -> tuple[WorkItem, ...]:
+def expand_meetings(
+    proposal: MeetingProposal,
+    course: Course,
+    weekdays: tuple[int, ...],
+    start: str,
+    end: str,
+    first: date,
+    last: date,
+    exclusions: set[str],
+    reminder: int = 15,
+    pattern: MeetingPattern | None = None,
+) -> tuple[WorkItem, ...]:
     """Generate a finite reviewed proposal; confirmation also validates DST/reminders."""
     _check_expansion(proposal, course, weekdays, first, last, exclusions)
     omitted = set(proposal.excluded) | exclusions
     items: list[WorkItem] = []
     generic = (pattern.label if pattern else "") or "Class"
-    sessions = proposal.sessions if proposal.dated else _weekly_sessions(proposal, pattern, generic, weekdays,
-                                                                         first, last)
+    sessions = (
+        proposal.sessions if proposal.dated else _weekly_sessions(proposal, pattern, generic, weekdays, first, last)
+    )
     seen: set[tuple[str, str, str]] = set()
     for session in sessions:
         if not first.isoformat() <= session.day <= last.isoformat() or session.day in omitted:
@@ -711,13 +815,32 @@ def expand_meetings(proposal: MeetingProposal, course: Course, weekdays: tuple[i
         if key in seen:
             continue
         seen.add(key)
-        evidence = Evidence(proposal.source_id, session.evidence.page, session.evidence.context, session.evidence.ocr,
-                            f"{session.evidence.inference}; user reviewed semester {first} through {last}, weekdays {weekdays}, times {start}-{end}, exclusions {', '.join(sorted(omitted)) or 'none'}")
+        evidence = Evidence(
+            proposal.source_id,
+            session.evidence.page,
+            session.evidence.context,
+            session.evidence.ocr,
+            f"{session.evidence.inference}; user reviewed semester {first} through {last}, weekdays {weekdays}, times {start}-{end}, exclusions {', '.join(sorted(omitted)) or 'none'}",
+        )
         fallback = FALLBACK_TITLE_RE.fullmatch(session.title)
-        title = session.title if fallback or (session.title == generic and not proposal.dated) else "Class: " + session.title
-        item = WorkItem(new_id(), course.id, title, kind="meeting", day=session.day,
-                        start=begin, end=finish, all_day=False, date_status="needs_review",
-                        reminder_minutes=reminder, evidence=(evidence,))
+        title = (
+            session.title
+            if fallback or (session.title == generic and not proposal.dated)
+            else "Class: " + session.title
+        )
+        item = WorkItem(
+            new_id(),
+            course.id,
+            title,
+            kind="meeting",
+            day=session.day,
+            start=begin,
+            end=finish,
+            all_day=False,
+            date_status="needs_review",
+            reminder_minutes=reminder,
+            evidence=(evidence,),
+        )
         try:
             confirm(item, course)  # Validate the exact eventual representation; return drafts for preview.
         except ValueError as error:

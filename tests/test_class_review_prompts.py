@@ -57,8 +57,9 @@ def test_discard_class_schedule_enter_discards_and_no_keeps(ws):
 
 def test_semester_range_is_validated_inside_the_end_date_prompt(ws):
     store, _ = ws
-    out = run_plain(store, open_review("2026-05-01", "2026-01-12", "2026-09-01", "2026-09-10", "2026-09-03",
-                                       "", "", "", "15", "n"))
+    out = run_plain(
+        store, open_review("2026-05-01", "2026-01-12", "2026-09-01", "2026-09-10", "2026-09-03", "", "", "", "15", "n")
+    )
     assert "Semester end 2026-01-12 is before the start 2026-05-01" in out
     out = run_plain(store, open_review("2026-05-01", "2027-09-01", "2026-09-10", "2026-09-03", "", "", "", "15", "n"))
     assert "more than 371 days after the start 2026-05-01" in out and "Could not complete that step" not in out
@@ -68,9 +69,18 @@ def test_reminder_is_asked_after_the_weekdays_and_times(ws):
     store, _ = ws
     out = run_plain(store, weekly("2026-09-01", "2026-09-10", "n"))
     prompts = [line for line in out.splitlines() if line.startswith(("Confirm", "Class reminder"))]
-    order = [next(i for i, p in enumerate(prompts) if p.startswith(label))
-             for label in ("Confirm semester start", "Confirm semester end", "Confirm extra holidays",
-                           "Confirm weekdays", "Confirm class start", "Confirm class end", "Class reminder")]
+    order = [
+        next(i for i, p in enumerate(prompts) if p.startswith(label))
+        for label in (
+            "Confirm semester start",
+            "Confirm semester end",
+            "Confirm extra holidays",
+            "Confirm weekdays",
+            "Confirm class start",
+            "Confirm class end",
+            "Class reminder",
+        )
+    ]
     assert order == sorted(order)
 
 
@@ -81,8 +91,9 @@ def test_back_steps_to_the_previous_prompt_and_keeps_its_answer(ws):
     assert out.count("Confirm semester end (inclusive YYYY-MM-DD) [2026-09-10]: ") == 1
     assert "Class sessions not saved" in out and not store.items()
     # /back at the very first prompt leaves the review for the Review menu; /back there reaches the main menu.
-    out = run_plain(store, [Pick("Review"), Pick("Class meetings"), Pick("Pasted announcement"), "/back", "/back",
-                            Pick("Quit")])
+    out = run_plain(
+        store, [Pick("Review"), Pick("Class meetings"), Pick("Pasted announcement"), "/back", "/back", Pick("Quit")]
+    )
     assert "Back at the Review menu." in out
     assert "Cancelled. Previously saved work is preserved." in out and not store.items()
 

@@ -14,10 +14,18 @@ PACKAGE = Path(__file__).parent.parent / "syllabus_app"
 CORE = ["domain.py", "store.py", "application.py", "ics.py", "simulation.py", "terminal.py", "meeting_review.py"]
 
 
-@pytest.mark.parametrize("value", [
-    "{12345678-1234-5678-1234-567812345678}", "12345678-1234-5678-1234-567812345678",
-    "urn:uuid:12345678-1234-5678-1234-567812345678", new_id().upper(), "", "xyz", " " + new_id(),
-])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "{12345678-1234-5678-1234-567812345678}",
+        "12345678-1234-5678-1234-567812345678",
+        "urn:uuid:12345678-1234-5678-1234-567812345678",
+        new_id().upper(),
+        "",
+        "xyz",
+        " " + new_id(),
+    ],
+)
 def test_only_canonical_lowercase_hex_ids_are_accepted(value):
     with pytest.raises(ValueError, match="Invalid local identity"):
         check_id(value)
@@ -59,13 +67,15 @@ def test_limits_are_defined_once_and_imported_elsewhere(name):
     tree = _tree(name)
     home = HOMES.get(name, ())
     definitions = {id(top.value) for top in tree.body if isinstance(top, ast.Assign)}
-    literals = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and n.value in LIMITS
-                and not (n.value in home and id(n) in definitions)]
+    literals = [
+        n.value
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Constant) and n.value in LIMITS and not (n.value in home and id(n) in definitions)
+    ]
     assert not literals, f"{name} repeats a limit {literals}; use the named constants"
 
 
 def test_importing_the_application_module_does_not_load_the_ocr_error_classes_eagerly():
     tree = ast.parse((PACKAGE / "application.py").read_text(encoding="utf-8"))
-    eager = [n for n in tree.body if isinstance(n, (ast.Import, ast.ImportFrom))
-             and "rapidocr" in ast.unparse(n)]
+    eager = [n for n in tree.body if isinstance(n, (ast.Import, ast.ImportFrom)) and "rapidocr" in ast.unparse(n)]
     assert not eager

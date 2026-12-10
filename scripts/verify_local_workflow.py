@@ -22,6 +22,7 @@ from syllabus_app.sync import RemoteEvent, Target, execute, preview, select_targ
 
 class LostResponseSimulation(SimulatedProvider):
     """Deliver one write but lose its reply, just like a network timeout."""
+
     lost_response = False
 
     def create(self, target: Target, event_id: str, payload: dict[str, Any]) -> RemoteEvent:
@@ -52,7 +53,10 @@ def check_sources(store: Store, files: list[Path]) -> None:
         source = import_file(store, course, path)
         candidates = store.candidates(course.id)
         actual = {i.title: (i.kind, i.day, i.start, i.end, i.evidence[0].page) for i in candidates}
-        expected = {r["title"]: (r["kind"], r["date"], r.get("start_time"), r.get("end_time"), r["page"]) for r in record["dated_candidates"] + record["undated_candidates"]}
+        expected = {
+            r["title"]: (r["kind"], r["date"], r.get("start_time"), r.get("end_time"), r["page"])
+            for r in record["dated_candidates"] + record["undated_candidates"]
+        }
         if actual != expected or len(candidates) != len(expected):
             raise ValueError(f"Extraction mismatch for {path.name}: {actual}")
         if tuple("ocr" if value else "text" for value in source.page_ocr) != tuple(record["page_routes"]):
@@ -67,7 +71,13 @@ def check_sources(store: Store, files: list[Path]) -> None:
                     raise ValueError("Re-import lost identity, corrections or organization")
             else:
                 store.decide_candidate(candidate, candidate)
-                draft = revise(candidate, important=True, tags=("acceptance",), done=candidate.title == "Midterm exam", reminder_minutes=5)
+                draft = revise(
+                    candidate,
+                    important=True,
+                    tags=("acceptance",),
+                    done=candidate.title == "Midterm exam",
+                    reminder_minutes=5,
+                )
                 store.save_item(draft, candidate.revision)
         if import_file(store, course, path).id != source.id or store.candidates(course.id):
             raise ValueError("Repeat import was not idempotent")
@@ -78,7 +88,9 @@ def check_sources(store: Store, files: list[Path]) -> None:
             before = store.items(course.id)
             if import_file(store, course, renamed).id != source.id or store.items(course.id) != before:
                 raise ValueError("Renamed source duplicated work or lost saved edits")
-        print(f"PASS {path.name}: {len(record['dated_candidates'])} dated, {len(record['undated_candidates'])} undated; page routes/evidence match; repeat import preserved identity")
+        print(
+            f"PASS {path.name}: {len(record['dated_candidates'])} dated, {len(record['undated_candidates'])} undated; page routes/evidence match; repeat import preserved identity"
+        )
     if len(store.items()) != 5:
         raise ValueError("The two snapshots duplicated work or a source item was lost")
 
@@ -126,7 +138,9 @@ def check_reviewed_sources(directory: Path) -> None:
             alarms = [] if item.done else [{"method": "popup", "minutes": 5}]
             if event.payload["reminders"]["overrides"] != alarms:
                 raise ValueError("Done/reminder state was not delivered")
-        print("PASS real-source review: organization/confirm/restart, course color, done/reminder, week, two simulated events; three EC719 items stay undated; repeat sync empty")
+        print(
+            "PASS real-source review: organization/confirm/restart, course color, done/reminder, week, two simulated events; three EC719 items stay undated; repeat sync empty"
+        )
     finally:
         provider.close()
         store.close()
@@ -166,9 +180,14 @@ def check_no_syllabus(directory: Path) -> None:
         mapping = store.mapping(original.id, target.key)
         if outcome[0].status != "success" or preview(store, provider).operations or not mapping:
             raise ValueError("Repeat simulation sync did not settle")
-        if mapping["remote_id"] != pending["remote_id"] or provider.db.execute("SELECT count(*) FROM events").fetchone()[0] != 1:
+        if (
+            mapping["remote_id"] != pending["remote_id"]
+            or provider.db.execute("SELECT count(*) FROM events").fetchone()[0] != 1
+        ):
             raise ValueError("Retry changed identity or duplicated the event")
-        print("PASS lost-response retry: pending write survived reopen; same remote identity, one event, then no changes")
+        print(
+            "PASS lost-response retry: pending write survived reopen; same remote identity, one event, then no changes"
+        )
         event = provider.get(target, mapping["remote_id"])
         if not event or event.payload["colorId"] != "11" or "[Done]" not in event.payload["summary"]:
             raise ValueError("Organization was lost in the simulated event")
@@ -183,7 +202,9 @@ def check_no_syllabus(directory: Path) -> None:
                 print(f"PASS {name}: readable failure; no import or calendar side effect")
             else:
                 raise ValueError(f"{name} was incorrectly accepted")
-        print("PASS no-syllabus journey: restart, later date on same task, organization/evidence preserved, confirmed primary-target preview, simulated send and duplicate-free repeat")
+        print(
+            "PASS no-syllabus journey: restart, later date on same task, organization/evidence preserved, confirmed primary-target preview, simulated send and duplicate-free repeat"
+        )
     finally:
         provider.close()
         store.close()

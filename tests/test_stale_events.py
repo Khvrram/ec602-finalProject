@@ -41,8 +41,7 @@ def assert_warned(store, provider, item):
 
 def test_clearing_the_date_of_a_synced_item_is_reported(synced):
     store, provider, course, target, item = synced
-    save_correction(store, item, revise(item, day=None, start=None, end=None, all_day=True,
-                                         date_status="needs_date"))
+    save_correction(store, item, revise(item, day=None, start=None, end=None, all_day=True, date_status="needs_date"))
     assert_warned(store, provider, item)
     assert len(provider.app_events(target)) == 1
 
@@ -50,8 +49,13 @@ def test_clearing_the_date_of_a_synced_item_is_reported(synced):
 def test_a_suggested_merge_on_a_synced_item_is_reported(synced):
     store, provider, course, target, item = synced
     source = Source(new_id(), course.id, "a" * 64, "announcement.txt", 1, (False,))
-    proposal = WorkItem(new_id(), course.id, "Exam A", kind="exam",
-                        evidence=(Evidence(source.id, 1, "Exam A date will be announced later"),))
+    proposal = WorkItem(
+        new_id(),
+        course.id,
+        "Exam A",
+        kind="exam",
+        evidence=(Evidence(source.id, 1, "Exam A date will be announced later"),),
+    )
     store.import_candidates(source, (proposal,))
     merge_candidate(store, store.candidates(course.id)[0], item, False)
     assert_warned(store, provider, item)

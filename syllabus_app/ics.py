@@ -69,21 +69,31 @@ def vtimezone(name: str, first: date, last: date) -> list[str]:
         return moment.astimezone(tz).utcoffset() or timedelta()
 
     def observance(kind: str, onset: datetime, before: timedelta, after: timedelta, label: str) -> list[str]:
-        return [f"BEGIN:{kind}", "DTSTART:" + onset.strftime("%Y%m%dT%H%M%S"),
-                f"TZOFFSETFROM:{offset_text(before)}", f"TZOFFSETTO:{offset_text(after)}",
-                "TZNAME:" + escape(label), f"END:{kind}"]
+        return [
+            f"BEGIN:{kind}",
+            "DTSTART:" + onset.strftime("%Y%m%dT%H%M%S"),
+            f"TZOFFSETFROM:{offset_text(before)}",
+            f"TZOFFSETTO:{offset_text(after)}",
+            "TZNAME:" + escape(label),
+            f"END:{kind}",
+        ]
 
     current = offset_at(cursor)
     start_label = cursor.astimezone(tz).tzname() or name
-    lines = ["BEGIN:VTIMEZONE", f"TZID:{name}",
-             *observance("STANDARD", datetime(1970, 1, 1), current, current, start_label)]
+    lines = [
+        "BEGIN:VTIMEZONE",
+        f"TZID:{name}",
+        *observance("STANDARD", datetime(1970, 1, 1), current, current, start_label),
+    ]
     while cursor < end:
         following = cursor + timedelta(days=1)
         if offset_at(following) != current:
             low, high = 0, 1440  # The offset changes within this day; narrow it to the minute.
             while high - low > 1:
                 middle = (low + high) // 2
-                low, high = (middle, high) if offset_at(cursor + timedelta(minutes=middle)) == current else (low, middle)
+                low, high = (
+                    (middle, high) if offset_at(cursor + timedelta(minutes=middle)) == current else (low, middle)
+                )
             changed = cursor + timedelta(minutes=high)
             after = offset_at(changed)
             moved = changed.astimezone(tz)
@@ -96,12 +106,18 @@ def vtimezone(name: str, first: date, last: date) -> list[str]:
 
 def event_lines(item: WorkItem, course: Course, stamp: str, names: Mapping[str, str]) -> list[str]:
     event = event_payload(item, course, source_names=names)
-    lines = ["BEGIN:VEVENT", f"UID:{item.id}@syllabus-calendar.local", f"DTSTAMP:{stamp}",
-             f"SEQUENCE:{item.revision}", "SUMMARY:" + escape(event["summary"]),
-             "DESCRIPTION:" + escape(html.unescape(event["description"])), "CLASS:PRIVATE",
-             "TRANSP:" + event_defaults(item, "")["transparency"].upper(),  # Same Busy/Free rule as Google.
-             "PRIORITY:" + ("1" if item.important else "9"),
-             "CATEGORIES:" + ",".join(escape(t) for t in (course.name, *item.tags))]
+    lines = [
+        "BEGIN:VEVENT",
+        f"UID:{item.id}@syllabus-calendar.local",
+        f"DTSTAMP:{stamp}",
+        f"SEQUENCE:{item.revision}",
+        "SUMMARY:" + escape(event["summary"]),
+        "DESCRIPTION:" + escape(html.unescape(event["description"])),
+        "CLASS:PRIVATE",
+        "TRANSP:" + event_defaults(item, "")["transparency"].upper(),  # Same Busy/Free rule as Google.
+        "PRIORITY:" + ("1" if item.important else "9"),
+        "CATEGORIES:" + ",".join(escape(t) for t in (course.name, *item.tags)),
+    ]
     for name, key in (("DTSTART", "start"), ("DTEND", "end")):
         part = event[key]
         if item.all_day:
@@ -111,8 +127,13 @@ def event_lines(item: WorkItem, course: Course, stamp: str, names: Mapping[str, 
             lines.append(f"{name};TZID={course.timezone}:{local}")
     for reminder in event["reminders"]["overrides"]:
         # Relative to the start, so importers that ignore absolute alarms still honor it.
-        lines += ["BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + escape(event["summary"]),
-                  f"TRIGGER:{'-' if reminder['minutes'] else ''}PT{reminder['minutes']}M", "END:VALARM"]
+        lines += [
+            "BEGIN:VALARM",
+            "ACTION:DISPLAY",
+            "DESCRIPTION:" + escape(event["summary"]),
+            f"TRIGGER:{'-' if reminder['minutes'] else ''}PT{reminder['minutes']}M",
+            "END:VALARM",
+        ]
     lines.append("END:VEVENT")
     return lines
 
@@ -146,8 +167,13 @@ def build_calendar(store: Store, now: datetime, course_ids: set[str] | None = No
             skipped.append(f"{item.title} ({item.day}): {error}")
     names = {c.name for c, _ in events}
     title = next(iter(names)) if len(names) == 1 else "Syllabus Calendar"
-    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Syllabus Calendar//EN", "CALSCALE:GREGORIAN",
-             "X-WR-CALNAME:" + escape(title)]
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Syllabus Calendar//EN",
+        "CALSCALE:GREGORIAN",
+        "X-WR-CALNAME:" + escape(title),
+    ]
     for zone_name in dict.fromkeys(z for z, _ in days):
         spans = [d for z, d in days if z == zone_name]
         lines += vtimezone(zone_name, min(spans), max(spans))
@@ -160,7 +186,9 @@ def build_calendar(store: Store, now: datetime, course_ids: set[str] | None = No
 def save_calendar(path: Path, content: str) -> None:
     temporary: Path | None = None
     try:
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="", dir=path.parent, delete=False) as stream:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", newline="", dir=path.parent, delete=False
+        ) as stream:
             temporary = Path(stream.name)
             stream.write(content)
             stream.flush()

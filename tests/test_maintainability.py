@@ -23,14 +23,16 @@ ALLOWED_LONG: dict[tuple[str, str], str] = {}
 
 def function_sizes(name: str) -> dict[str, int]:
     tree = ast.parse((PACKAGE / name).read_text(encoding="utf-8"))
-    return {node.name: sum(isinstance(child, ast.stmt) for child in ast.walk(node)) - 1 for node in ast.walk(tree)
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    return {
+        node.name: sum(isinstance(child, ast.stmt) for child in ast.walk(node)) - 1
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
 
 
 @pytest.mark.parametrize("name", MODULES)
 def test_no_function_exceeds_the_length_budget(name):
-    long = [(fn, size) for fn, size in function_sizes(name).items()
-            if size > BUDGET and (name, fn) not in ALLOWED_LONG]
+    long = [(fn, size) for fn, size in function_sizes(name).items() if size > BUDGET and (name, fn) not in ALLOWED_LONG]
     assert not long, f"{name}: split these by stage (budget {BUDGET} statements): {long}"
 
 

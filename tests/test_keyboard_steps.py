@@ -37,6 +37,7 @@ def test_esc_steps_back_through_a_chained_course_form_one_prompt_at_a_time(tmp_p
         assert said(app, "Back at the Courses menu.")
         await pilot.press("escape")
         await wait_prompt(app, pilot, home=True)
+
     drive(tmp_path, journey)
     with open_store(tmp_path) as store:
         assert [c.name for c in store.courses()] == ["DEMO"]
@@ -64,6 +65,7 @@ def test_an_answer_changed_after_stepping_back_is_the_one_used(tmp_path):
         await wait_prompt(app, pilot, "Save this course")
         await pilot.press("enter")
         await wait_prompt(app, pilot, home=True)
+
     drive(tmp_path, journey)
     with open_store(tmp_path) as store:
         course = store.course(store.setting("course"))
@@ -97,6 +99,7 @@ def test_an_emptied_field_means_blank_not_the_default_when_the_prompt_allows_it(
         assert request.prompt.options[0] == "Save the shown sessions"
         await pilot.press("enter")
         await wait_prompt(app, pilot, home=True)
+
     drive(tmp_path, journey)
     with open_store(tmp_path) as store:
         assert [i.day for i in store.items()] == ["2026-09-01", "2026-09-03", "2026-09-08", "2026-09-10"]
@@ -126,6 +129,7 @@ def test_the_first_esc_on_an_open_dropdown_closes_only_the_dropdown(tmp_path):
         assert "Press Esc again" in str(app.query_one("#validation").render())
         await pilot.press("escape")
         await wait_prompt(app, pilot, home=True)
+
     drive(tmp_path, journey)
 
 
@@ -141,8 +145,25 @@ def local(tmp_path):
 def test_plain_back_steps_through_course_editing_and_keeps_earlier_answers(local):
     store, course = local
     # /back at the time-zone prompt returns to the year (its answer kept as the default), then the edit continues.
-    out = run_plain(store, [Pick("Courses"), Pick("Edit selected course"), "RENAMED", "", "2027", "/back", "2028",
-                            "", "", "", "", "", "yes", Pick("Quit")])
+    out = run_plain(
+        store,
+        [
+            Pick("Courses"),
+            Pick("Edit selected course"),
+            "RENAMED",
+            "",
+            "2027",
+            "/back",
+            "2028",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "yes",
+            Pick("Quit"),
+        ],
+    )
     saved = store.course(course.id)
     assert (saved.name, saved.year) == ("RENAMED", 2028)
     assert "Year [2027]: " in out and "Course saved." in out
@@ -150,18 +171,44 @@ def test_plain_back_steps_through_course_editing_and_keeps_earlier_answers(local
 
 def test_plain_dates_back_up_from_the_end_time_to_the_start_time(local):
     store, _ = local
-    out = run_plain(store, [Pick("Import / Add work"), Pick("Add manually"), "Report", "assignment", "2026-12-09",
-                            "09:00", "/back", "10:00", "11:00", "yes", Pick("Quit")])
+    out = run_plain(
+        store,
+        [
+            Pick("Import / Add work"),
+            Pick("Add manually"),
+            "Report",
+            "assignment",
+            "2026-12-09",
+            "09:00",
+            "/back",
+            "10:00",
+            "11:00",
+            "yes",
+            Pick("Quit"),
+        ],
+    )
     item = store.items()[0]
     assert (item.start, item.end) == ("10:00", "11:00") and "Start HH:MM (use - for all-day) [09:00]" in out
-    run_plain(store, [Pick("Import / Add work"), Pick("Add manually"), "Undated", "assignment", "-", "yes", Pick("Quit")])
+    run_plain(
+        store, [Pick("Import / Add work"), Pick("Add manually"), "Undated", "assignment", "-", "yes", Pick("Quit")]
+    )
     assert [i.day for i in store.items() if i.title == "Undated"] == [None]
 
 
 def test_plain_back_at_the_first_question_returns_to_the_menu_that_opened_the_form(local):
     store, _ = local
-    out = run_plain(store, [Pick("Import / Add work"), Pick("Add manually"), "/back", Pick("Paste"), "Quiz due Oct 5, 2026",
-                            ".", Pick("Quit")])
+    out = run_plain(
+        store,
+        [
+            Pick("Import / Add work"),
+            Pick("Add manually"),
+            "/back",
+            Pick("Paste"),
+            "Quiz due Oct 5, 2026",
+            ".",
+            Pick("Quit"),
+        ],
+    )
     assert "Back at the Import / Add work menu." in out and "Read 1 page." in out
     assert not [i for i in store.items() if i.title == "Quiz"]
 
@@ -176,4 +223,5 @@ def test_the_interface_escape_chain_is_documented_in_the_hints(tmp_path):
         request = await wait_prompt(app, pilot, "Name/code")
         assert request.prompt.value == "DEMO" and "Enter keeps the suggested value" in request.prompt.hint
         await escape_to_home(app, pilot)
+
     drive(tmp_path, journey)

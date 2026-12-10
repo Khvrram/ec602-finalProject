@@ -36,6 +36,7 @@ def respond(status: int, body: Any = None, *, unreadable: bool = False) -> Simpl
         if unreadable:
             raise ValueError("not JSON")
         return body
+
     return SimpleNamespace(status_code=status, json=read)
 
 
@@ -47,8 +48,9 @@ def api(*outcomes: Any) -> tuple[GoogleApi, FakeSession]:
 
 def test_request_shape_for_a_conditional_write() -> None:
     client, session = api(respond(200, {"id": "e1"}))
-    result = client.call("PATCH", "/calendars/c/events/e1", params={"sendUpdates": "none"},
-                         body={"summary": "x"}, etag='"v1"')
+    result = client.call(
+        "PATCH", "/calendars/c/events/e1", params={"sendUpdates": "none"}, body={"summary": "x"}, etag='"v1"'
+    )
     assert result == {"id": "e1"}
     sent = session.requests[0]
     assert sent["method"] == "PATCH" and sent["url"] == BASE_URL + "/calendars/c/events/e1"
@@ -117,15 +119,22 @@ def test_unparseable_json_is_an_unreadable_response() -> None:
         client.call("GET", "/users/me/calendarList")
 
 
-@pytest.mark.parametrize("failure", [
-    requests.ConnectionError("down"), requests.Timeout("slow"), requests.exceptions.ChunkedEncodingError("cut"),
-])
+@pytest.mark.parametrize(
+    "failure",
+    [
+        requests.ConnectionError("down"),
+        requests.Timeout("slow"),
+        requests.exceptions.ChunkedEncodingError("cut"),
+    ],
+)
 def test_network_failures_become_provider_errors_that_do_not_claim_success(failure: Exception) -> None:
     client, _ = api(failure)
     with pytest.raises(ProviderError) as caught:
         client.call("POST", "/calendars/c/events", body={})
     assert not isinstance(caught.value, (ApiError, Conflict))
-    assert "unknown" in str(caught.value) or "retry" in str(caught.value).lower()  # A lost reply must not read as a clean failure.
+    assert (
+        "unknown" in str(caught.value) or "retry" in str(caught.value).lower()
+    )  # A lost reply must not read as a clean failure.
 
 
 def test_token_refresh_failure_asks_the_student_to_reconnect() -> None:
@@ -137,8 +146,14 @@ def test_token_refresh_failure_asks_the_student_to_reconnect() -> None:
 
 def test_calendar_list_follows_pagination_tokens() -> None:
     def entry(identifier: str, primary: bool = False) -> dict[str, Any]:
-        return {"id": identifier, "summary": identifier, "primary": primary,
-                "accessRole": "owner", "timeZone": "America/New_York"}
+        return {
+            "id": identifier,
+            "summary": identifier,
+            "primary": primary,
+            "accessRole": "owner",
+            "timeZone": "America/New_York",
+        }
+
     client, session = api(
         respond(200, {"items": [entry("other@example.invalid")], "nextPageToken": "next"}),
         respond(200, {"items": [entry("me@example.invalid", primary=True)]}),

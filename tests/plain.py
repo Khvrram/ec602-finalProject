@@ -36,8 +36,9 @@ class Script:
         try:
             answer = next(self.entries)
         except StopIteration:
-            raise AssertionError(f"The scripted answers ended at {prompt!r}; the flow asks more than the test expects"
-                                 ) from None
+            raise AssertionError(
+                f"The scripted answers ended at {prompt!r}; the flow asks more than the test expects"
+            ) from None
         if isinstance(answer, Pick):
             answer = answer.resolve(prompt, self.transcript)
         self.transcript.append(prompt + answer)

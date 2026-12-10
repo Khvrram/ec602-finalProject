@@ -37,8 +37,11 @@ FIRST_ITEM = Pick("[DEMO/")  # the only saved item
 
 def state(path: Path, item_id: str | None = None) -> list[tuple]:
     with closing(Store(path / "work.sqlite3")) as store:
-        return sorted((i.title, i.day, i.start, i.review_status, i.date_status, i.done, i.revision)
-                      for i in store.items() if item_id is None or i.id == item_id)
+        return sorted(
+            (i.title, i.day, i.start, i.review_status, i.date_status, i.done, i.revision)
+            for i in store.items()
+            if item_id is None or i.id == item_id
+        )
 
 
 def interactive(path: Path, journey) -> None:
@@ -48,6 +51,7 @@ def interactive(path: Path, journey) -> None:
             await wait_prompt(app, pilot, home=True)
             await journey(app, pilot)
             await quit_app(app, pilot)
+
     asyncio.run(main())
 
 
@@ -71,6 +75,7 @@ def test_mark_done_ends_in_the_same_state(tmp_path, confirmed):
         await wait_prompt(app, pilot, "Mark done:")
         await pilot.press("enter")
         await wait_prompt(app, pilot, home=True)
+
     interactive(b, journey)
     expected = "confirmed" if confirmed else "draft"
     assert state(a)[0][3] == expected and state(a)[0][5] is True
@@ -90,6 +95,7 @@ def test_title_edit_of_dated_work_ends_in_the_same_state(tmp_path, confirmed):
         await wait_prompt(app, pilot, "Edit work")
         await fill(app, pilot, title="Renamed")
         await wait_prompt(app, pilot, home=True)
+
     interactive(b, journey)
     assert state(a) == state(b) and state(a)[0][:4] == ("Renamed", "2026-12-20", "10:00", "confirmed")
 
@@ -105,6 +111,7 @@ def test_dated_manual_add_ends_in_the_same_state(tmp_path):
         await wait_prompt(app, pilot, "Add exam")
         await fill(app, pilot, title="Exam 2", day="2026-12-21", start="09:00")
         await wait_prompt(app, pilot, home=True)
+
     interactive(b, journey)
     assert state(a) == state(b)
     assert [s[:4] for s in state(a)][0] == ("Exam 2", "2026-12-21", "09:00", "confirmed")
@@ -122,6 +129,7 @@ def test_undated_edit_stays_a_draft_in_both(tmp_path):
         await wait_prompt(app, pilot, "Edit work")
         await fill(app, pilot, title="Renamed")
         await wait_prompt(app, pilot, home=True)
+
     interactive(b, journey)
     assert state(a) == state(b) and state(a)[0][3] == "draft"
 

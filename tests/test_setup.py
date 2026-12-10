@@ -25,6 +25,7 @@ def fake_environment_builder(monkeypatch: pytest.MonkeyPatch, created: list[Path
         python.parent.mkdir(parents=True)
         python.touch()
         created.append(path)
+
     monkeypatch.setattr(setup_app.venv.EnvBuilder, "create", create)
 
 
@@ -99,28 +100,36 @@ def test_failed_install_does_not_start_application(tmp_path: Path, monkeypatch, 
     make_project(tmp_path)
     monkeypatch.setattr(sys, "argv", ["setup_app.py"])
     monkeypatch.setattr(setup_app, "build_environment", lambda **kwargs: {})
+
     def fail(environment):
         raise subprocess.TimeoutExpired(["uv", "sync"], 1200)
+
     monkeypatch.setattr(setup_app, "install", fail)
     assert setup_app.main() == 1
     assert "rerun" in capsys.readouterr().err
     assert not (tmp_path / "work.sqlite3").exists()
 
 
-@pytest.mark.parametrize("error,expected", [
-    (subprocess.CalledProcessError(1, ["python", "-m", "pip", "install", "uv==0.12.10"]), "exit code 1"),
-    (subprocess.TimeoutExpired(["uv", "sync"], 1200), "within 20 minutes"),
-])
+@pytest.mark.parametrize(
+    "error,expected",
+    [
+        (subprocess.CalledProcessError(1, ["python", "-m", "pip", "install", "uv==0.12.10"]), "exit code 1"),
+        (subprocess.TimeoutExpired(["uv", "sync"], 1200), "within 20 minutes"),
+    ],
+)
 def test_failed_step_names_the_step_and_likely_causes_not_the_command(
-        tmp_path: Path, monkeypatch, capsys, error, expected) -> None:
+    tmp_path: Path, monkeypatch, capsys, error, expected
+) -> None:
     monkeypatch.setattr(setup_app, "ROOT", tmp_path)
     make_project(tmp_path)
     monkeypatch.setattr(sys, "argv", ["setup_app.py", "--install-only"])
     monkeypatch.setattr(setup_app, "build_environment", lambda **kwargs: {})
     monkeypatch.setattr(setup_app, "working_pip", lambda python, environment: True)
     fake_environment_builder(monkeypatch, [])
+
     def failing(command, **kwargs):
         raise error
+
     monkeypatch.setattr(subprocess, "run", failing)
     assert setup_app.main() == 1
     message = capsys.readouterr().err
@@ -148,18 +157,47 @@ def test_launch_forwards_calendar_clear_without_installing(tmp_path: Path, monke
     python = setup_app.python_path(tmp_path / ".venv")
     python.parent.mkdir(parents=True)
     python.touch()
-    monkeypatch.setattr(sys, "argv", ["setup_app.py", "--launch", "--plain", "--simulate", "--data-dir", str(tmp_path / "work space"), "--clear-through", "2026-12-09"])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "setup_app.py",
+            "--launch",
+            "--plain",
+            "--simulate",
+            "--data-dir",
+            str(tmp_path / "work space"),
+            "--clear-through",
+            "2026-12-09",
+        ],
+    )
     monkeypatch.setattr(setup_app, "build_environment", lambda **kwargs: {})
+
     def unexpected_install(environment):
         pytest.fail("A clear launch must not reinstall or run setup")
+
     monkeypatch.setattr(setup_app, "install", unexpected_install)
     calls = []
+
     def launch(command, **kwargs):
         calls.append(command)
         return subprocess.CompletedProcess(command, 2)
+
     monkeypatch.setattr(subprocess, "run", launch)
     assert setup_app.main() == 2  # Preserve the application's cancellation status.
-    assert calls == [[str(python), "-m", "syllabus_app.terminal", "--simulate", "--plain", "--data-dir", str(tmp_path / "work space"), "--clear-through", "2026-12-09"]]
+    assert calls == [
+        [
+            str(python),
+            "-m",
+            "syllabus_app.terminal",
+            "--simulate",
+            "--plain",
+            "--data-dir",
+            str(tmp_path / "work space"),
+            "--clear-through",
+            "2026-12-09",
+        ]
+    ]
 
 
 def test_clear_through_requires_launch(monkeypatch, capsys) -> None:
@@ -207,7 +245,9 @@ def test_build_environment_does_not_follow_an_unrelated_venv(monkeypatch) -> Non
     for key in ("VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT", "UV_PYTHON", "PYTHONPATH", "PYTHONHOME"):
         monkeypatch.setenv(key, "unrelated folder")
     result = setup_app.build_environment()
-    assert not any(key in result for key in ("VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT", "UV_PYTHON", "PYTHONPATH", "PYTHONHOME"))
+    assert not any(
+        key in result for key in ("VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT", "UV_PYTHON", "PYTHONPATH", "PYTHONHOME")
+    )
     assert result["PYTHONUTF8"] == "1"
 
 
@@ -236,8 +276,11 @@ def fake_homebrew(monkeypatch, tmp_path: Path, tools: set[str], *, headers: bool
         (prefix / "include/openssl").mkdir(parents=True)
         (prefix / "include/openssl/ssl.h").touch()
     monkeypatch.setattr(setup_app.shutil, "which", lambda name, path=None: name if name in tools else None)
-    monkeypatch.setattr(setup_app.subprocess, "run", lambda command, **kwargs: subprocess.CompletedProcess(
-        command, 0, stdout=str(prefix) + "\n"))
+    monkeypatch.setattr(
+        setup_app.subprocess,
+        "run",
+        lambda command, **kwargs: subprocess.CompletedProcess(command, 0, stdout=str(prefix) + "\n"),
+    )
     return prefix
 
 
@@ -284,8 +327,10 @@ def test_guided_setup_without_google_and_rerun_preserves_course(tmp_path: Path) 
 
 def test_failed_google_setup_still_allows_local_course(tmp_path: Path, monkeypatch) -> None:
     from syllabus_app.sync import ProviderError
+
     def unavailable(self):
         raise ProviderError("No Desktop credentials yet")
+
     monkeypatch.setattr(Terminal, "connections", unavailable)
     store = Store(tmp_path / "work.sqlite3")
     try:

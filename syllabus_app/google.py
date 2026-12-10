@@ -24,13 +24,14 @@ FIELDS = ("summary", "description", "start", "end", "colorId", "reminders", "ext
 MARKERS = ("app", "item", "workspace")
 
 # Only these Google `reason` codes are ever read from an error body, and never any message text.
-THROTTLE_REASONS = frozenset({"rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded",
-                              "calendarUsageLimitsExceeded"})
+THROTTLE_REASONS = frozenset(
+    {"rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded", "calendarUsageLimitsExceeded"}
+)
 REASON_ADVICE = {
     "accessNotConfigured": "The Google Calendar API is not enabled for this app's Google Cloud project. Enable it in "
-                           "the Cloud console, wait a minute, then retry.",
+    "the Cloud console, wait a minute, then retry.",
     "insufficientPermissions": "Both Calendar permissions were not approved. Use Connections to sign in again and "
-                               "approve both.",
+    "approve both.",
     "forbiddenForNonOrganizer": "Google does not let you change this event because you are not its organizer.",
     "rateLimitExceeded": "Google is limiting requests. Wait a few minutes, then run Sync again.",
     "userRateLimitExceeded": "Google is limiting requests. Wait a few minutes, then run Sync again.",
@@ -44,7 +45,7 @@ STATUS_ADVICE = {
     400: "Check the reviewed dates and reminder settings.",
     401: "Reconnect through Connections; authorization expired or was revoked.",
     403: "Google refused the request. Check that the Calendar API is enabled, both permissions were approved and "
-         "the calendar is writable.",
+    "the calendar is writable.",
     404: "The calendar or event is unavailable. Check the selected account and calendar.",
     429: "Google rate-limited this request. Wait, then preview and retry Sync.",
 }
@@ -56,7 +57,8 @@ class ApiError(ProviderError):
     def __init__(self, status: int, reason: str | None = None) -> None:
         self.status, self.reason = status, reason
         advice = REASON_ADVICE.get(reason or "") or STATUS_ADVICE.get(
-            status, "Check the service, then preview and retry the saved operation.")
+            status, "Check the service, then preview and retry the saved operation."
+        )
         super().__init__(f"Google Calendar HTTP {status}. {advice}")
 
 
@@ -81,8 +83,15 @@ class ReconnectRequired(ProviderError):
 
 
 class CalendarApi(Protocol):
-    def call(self, method: str, path: str, *, params: dict[str, str] | None = None,
-             body: dict[str, Any] | None = None, etag: str | None = None) -> dict[str, Any]: ...
+    def call(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, str] | None = None,
+        body: dict[str, Any] | None = None,
+        etag: str | None = None,
+    ) -> dict[str, Any]: ...
 
 
 def error_reason(response: Any) -> str | None:
@@ -110,37 +119,63 @@ def retry_after_seconds(response: Any) -> float | None:
 
 
 class GoogleApi:
-    def __init__(self, session: AuthorizedSession, *, sleep: Callable[[float], None] = time.sleep,
-                 jitter: Callable[[], float] = random.random, attempts: int = 4) -> None:
+    def __init__(
+        self,
+        session: AuthorizedSession,
+        *,
+        sleep: Callable[[float], None] = time.sleep,
+        jitter: Callable[[], float] = random.random,
+        attempts: int = 4,
+    ) -> None:
         self.session, self.sleep, self.jitter, self.attempts = session, sleep, jitter, attempts
 
-    def _send(self, method: str, path: str, params: dict[str, str] | None, body: dict[str, Any] | None,
-              etag: str | None) -> Any:
+    def _send(
+        self, method: str, path: str, params: dict[str, str] | None, body: dict[str, Any] | None, etag: str | None
+    ) -> Any:
         try:
-            return self.session.request(method, BASE_URL + path, params=params, json=body,
-                                        headers={"If-Match": etag} if etag else {},
-                                        timeout=(10, 30), allow_redirects=False)
+            return self.session.request(
+                method,
+                BASE_URL + path,
+                params=params,
+                json=body,
+                headers={"If-Match": etag} if etag else {},
+                timeout=(10, 30),
+                allow_redirects=False,
+            )
         except RefreshError as error:
             reason = auth.oauth_reason(error)
             if reason == "invalid_grant":
                 failure = ReconnectRequired(
                     "Google no longer accepts the saved login. It was revoked, or an app in Google's Testing mode "
-                    "expired it (about 7 days). Use Connections to sign in again.", reason)
+                    "expired it (about 7 days). Use Connections to sign in again.",
+                    reason,
+                )
             else:
-                failure = ReconnectRequired("Saved Google access could not be refreshed. Use Connections to "
-                                            "reconnect.", reason)
+                failure = ReconnectRequired(
+                    "Saved Google access could not be refreshed. Use Connections to reconnect.", reason
+                )
             raise self._logged(failure, method) from None
         except TransportError:
-            raise self._logged(NetworkError(
-                "Network problem reaching Google. Check your connection and run Sync again; saved operations are "
-                "kept and reconciled safely."), method) from None
+            raise self._logged(
+                NetworkError(
+                    "Network problem reaching Google. Check your connection and run Sync again; saved operations are "
+                    "kept and reconciled safely."
+                ),
+                method,
+            ) from None
         except GoogleAuthError:
-            raise self._logged(ReconnectRequired(
-                "Saved Google access could not be refreshed. Use Connections to reconnect.", "auth"), method) from None
+            raise self._logged(
+                ReconnectRequired("Saved Google access could not be refreshed. Use Connections to reconnect.", "auth"),
+                method,
+            ) from None
         except RequestException:
-            raise self._logged(NetworkError(
-                "Network request failed; the result may be unknown. Run Sync again to reconcile the saved "
-                "operation safely."), method) from None
+            raise self._logged(
+                NetworkError(
+                    "Network request failed; the result may be unknown. Run Sync again to reconcile the saved "
+                    "operation safely."
+                ),
+                method,
+            ) from None
 
     @staticmethod
     def _logged(error: ProviderError, method: str) -> ProviderError:
@@ -157,10 +192,17 @@ class GoogleApi:
         waited = retry_after_seconds(response)
         if waited is not None:
             return waited + self.jitter()
-        return min(32.0, 2.0 ** attempt) * (0.5 + self.jitter() / 2)
+        return min(32.0, 2.0**attempt) * (0.5 + self.jitter() / 2)
 
-    def call(self, method: str, path: str, *, params: dict[str, str] | None = None,
-             body: dict[str, Any] | None = None, etag: str | None = None) -> dict[str, Any]:
+    def call(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, str] | None = None,
+        body: dict[str, Any] | None = None,
+        etag: str | None = None,
+    ) -> dict[str, Any]:
         for attempt in range(self.attempts):
             response = self._send(method, path, params, body, etag)
             status = response.status_code
@@ -168,8 +210,13 @@ class GoogleApi:
                 break
             reason = error_reason(response)
             if status in (409, 412):
-                raise self._logged(Conflict("The remote event identity/version changed. Preview a retry or inspect "
-                                            "the remote conflict before overwriting."), method)
+                raise self._logged(
+                    Conflict(
+                        "The remote event identity/version changed. Preview a retry or inspect "
+                        "the remote conflict before overwriting."
+                    ),
+                    method,
+                )
             retryable = self._retryable(method, status, reason)
             if retryable and attempt + 1 < self.attempts:
                 logs.record("google_call_retry", http=status, reason=reason or "none", count=attempt + 1, method=method)
@@ -188,8 +235,9 @@ class GoogleApi:
                 raise ValueError
             return result
         except ValueError:
-            raise self._logged(ProviderError("Google returned an unreadable response. Preview and retry the saved "
-                                             "operation."), method) from None
+            raise self._logged(
+                ProviderError("Google returned an unreadable response. Preview and retry the saved operation."), method
+            ) from None
 
 
 def event_path(target: Target, event_id: str | None = None) -> str:
@@ -213,10 +261,18 @@ def remote_event(raw: dict[str, Any]) -> RemoteEvent:
             reminders.setdefault("overrides", [])
         link = raw.get("htmlLink", "")
         parsed = urlparse(link)
-        if (parsed.scheme != "https" or parsed.hostname not in {"calendar.google.com", "www.google.com"}
-                or parsed.path != "/calendar/event" or parsed.username or parsed.password):
+        if (
+            parsed.scheme != "https"
+            or parsed.hostname not in {"calendar.google.com", "www.google.com"}
+            or parsed.path != "/calendar/event"
+            or parsed.username
+            or parsed.password
+        ):
             link = ""
-        modifiable = not any(raw.get(k) for k in ("attendees", "attendeesOmitted", "recurrence", "recurringEventId", "locked")) and raw.get("eventType", "default") == "default"
+        modifiable = (
+            not any(raw.get(k) for k in ("attendees", "attendeesOmitted", "recurrence", "recurringEventId", "locked"))
+            and raw.get("eventType", "default") == "default"
+        )
         return RemoteEvent(event_id, version, payload, link, modifiable)
     except (KeyError, TypeError, AttributeError, ValueError):
         raise ProviderError("Google returned an incomplete event. Retry or review its remote state.") from None
@@ -224,8 +280,14 @@ def remote_event(raw: dict[str, Any]) -> RemoteEvent:
 
 def calendar_target(account: str, entry: dict[str, Any]) -> Target:
     """One calendarList entry as a Target; raises KeyError/TypeError/ValueError if it is unusable."""
-    return Target("google", account, entry["id"], entry.get("summaryOverride", entry.get("summary", entry["id"])),
-                  entry.get("accessRole") in ("owner", "writer"), zone(entry["timeZone"]).key)
+    return Target(
+        "google",
+        account,
+        entry["id"],
+        entry.get("summaryOverride", entry.get("summary", entry["id"])),
+        entry.get("accessRole") in ("owner", "writer"),
+        zone(entry["timeZone"]).key,
+    )
 
 
 class GoogleProvider:
@@ -260,8 +322,9 @@ class GoogleProvider:
         try:
             calendar_target(primary["id"], primary)
         except (KeyError, TypeError, ValueError):
-            raise ProviderError("Google returned incomplete details for the primary calendar. Refresh "
-                                "Connections.") from None
+            raise ProviderError(
+                "Google returned incomplete details for the primary calendar. Refresh Connections."
+            ) from None
         return primary
 
     def calendars(self) -> list[Target]:
@@ -286,8 +349,10 @@ class GoogleProvider:
         try:
             return calendar_target(account, entry)
         except (KeyError, TypeError, ValueError):
-            raise ProviderError("Google returned incomplete details for the selected calendar. Refresh "
-                                "Connections or choose another calendar.") from None
+            raise ProviderError(
+                "Google returned incomplete details for the selected calendar. Refresh "
+                "Connections or choose another calendar."
+            ) from None
 
     def get(self, target: Target, event_id: str) -> RemoteEvent | None:
         """None for a deleted event (HTTP 410 or a cancelled stub); NotFound for HTTP 404, an ID Google never had."""
@@ -304,8 +369,13 @@ class GoogleProvider:
         events: dict[str, RemoteEvent] = {}
         token, seen = "", set()
         while True:
-            params = {"privateExtendedProperty": "app=syllabus-calendar", "showDeleted": "false",
-                      "singleEvents": "false", "maxResults": str(EVENTS_PAGE_SIZE), "eventLabelVersion": "0"}
+            params = {
+                "privateExtendedProperty": "app=syllabus-calendar",
+                "showDeleted": "false",
+                "singleEvents": "false",
+                "maxResults": str(EVENTS_PAGE_SIZE),
+                "eventLabelVersion": "0",
+            }
             if token:
                 params["pageToken"] = token
             result = self.api.call("GET", event_path(target), params=params)
@@ -327,10 +397,17 @@ class GoogleProvider:
 
     def create(self, target: Target, event_id: str, payload: dict[str, Any]) -> RemoteEvent:
         # Always Private. Busy/Free comes from the reviewed payload (class sessions and exams: Busy).
-        body = {**deepcopy(payload), "id": event_id, "visibility": "private",
-                "transparency": payload.get("transparency", "transparent")}
-        return remote_event(self.api.call("POST", event_path(target), body=body,
-                                         params={"eventLabelVersion": "0", "sendUpdates": "none"}))
+        body = {
+            **deepcopy(payload),
+            "id": event_id,
+            "visibility": "private",
+            "transparency": payload.get("transparency", "transparent"),
+        }
+        return remote_event(
+            self.api.call(
+                "POST", event_path(target), body=body, params={"eventLabelVersion": "0", "sendUpdates": "none"}
+            )
+        )
 
     def update(self, target: Target, event_id: str, payload: dict[str, Any], version: str) -> RemoteEvent:
         # PATCH only controlled fields. Clear the old date shape explicitly when
@@ -342,8 +419,15 @@ class GoogleProvider:
                 value.update(dateTime=None, timeZone=None)
             else:
                 value["date"] = None
-        return remote_event(self.api.call("PATCH", event_path(target, event_id), body=body, etag=version,
-                                         params={"eventLabelVersion": "0", "sendUpdates": "none"}))
+        return remote_event(
+            self.api.call(
+                "PATCH",
+                event_path(target, event_id),
+                body=body,
+                etag=version,
+                params={"eventLabelVersion": "0", "sendUpdates": "none"},
+            )
+        )
 
     def delete(self, target: Target, event_id: str, version: str) -> None:
         try:
@@ -361,6 +445,7 @@ class DisconnectResult:
 
 class GoogleConnection:
     """One desktop client/account at a time; no I/O until explicitly opened."""
+
     def __init__(self, client_path: Path, backend: KeyringBackend | None = None) -> None:
         self.client_path, self.backend = client_path, backend
         self.session: AuthorizedSession | None = None
@@ -387,16 +472,26 @@ class GoogleConnection:
             account = saved_account
         self.close()
         if account is None:
-            return DisconnectResult(False, (
-                "Nothing was removed: the credentials file is missing and this workspace has no record of which "
-                "Google login to remove. If you signed in before, a login named SyllabusCalendar.GoogleProof may "
-                "still be in your system credential store. Put the credentials JSON back and disconnect again, "
-                "or delete that entry yourself."))
+            return DisconnectResult(
+                False,
+                (
+                    "Nothing was removed: the credentials file is missing and this workspace has no record of which "
+                    "Google login to remove. If you signed in before, a login named SyllabusCalendar.GoogleProof may "
+                    "still be in your system credential store. Put the credentials JSON back and disconnect again, "
+                    "or delete that entry yourself."
+                ),
+            )
         if auth.forget_account(account, backend):
-            return DisconnectResult(True, "Disconnected. The saved Google login was removed from this computer. "
-                                          "Previously sent events and reminders remain in Google. Reconnect to change them.")
-        return DisconnectResult(False, "No saved Google login was found for this client, so nothing was removed. "
-                                       "Previously sent events and reminders remain in Google.")
+            return DisconnectResult(
+                True,
+                "Disconnected. The saved Google login was removed from this computer. "
+                "Previously sent events and reminders remain in Google. Reconnect to change them.",
+            )
+        return DisconnectResult(
+            False,
+            "No saved Google login was found for this client, so nothing was removed. "
+            "Previously sent events and reminders remain in Google.",
+        )
 
     def close(self) -> None:
         if self.session:
