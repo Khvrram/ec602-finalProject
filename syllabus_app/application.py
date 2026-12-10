@@ -51,11 +51,6 @@ def import_text(store: Store, course: Course, text: str, name: str = "Pasted ann
 
 
 def import_file(store: Store, course: Course, path: Path) -> Source:
-    # The OCR stack is slow to import and its error classes are private; load them only when reading a file.
-    from rapidocr.ch_ppocr_det.utils import ResizeImgError as DetectionResizeError
-    from rapidocr.inference_engine.onnxruntime.main import ONNXRuntimeError
-    from rapidocr.utils.load_image import LoadImageError
-    from rapidocr.utils.process_img import ResizeImgError
     try:
         content = path.read_bytes()
         existing = store.find_source(course.id, hashlib.sha256(content).hexdigest())
