@@ -65,6 +65,15 @@ def extract_meetings(pages: list[Page], course_id: str, source_id: str, year: in
     area = ""
     buffer: list[str] = []
     cancel_next = False
+
+    def finish_incomplete_class(page_number: int, page: Page) -> None:
+        if area == "class" and buffer:
+            text = " ".join(buffer)
+            if match := DAY_SEQUENCE.search(text):
+                patterns.append(MeetingPattern("Class", parse_weekdays(match[0]), None, None,
+                                               Evidence(source_id, page_number, text[:1200], page.ocr)))
+                warnings.append("Missing class times; supply them during review")
+
     for page_number, page in enumerate(pages, 1):
         for raw in unicodedata.normalize("NFKC", page.text).splitlines():
             # Semicolons and explicit office/class labels delimit mixed lines.
@@ -82,6 +91,7 @@ def extract_meetings(pages: list[Page], course_id: str, source_id: str, year: in
                 if schedule_heading:
                     area, buffer = "schedule", []
                 elif STOP.search(line):
+                    finish_incomplete_class(page_number, page)
                     area, buffer = "", []
                 class_match = CLASS.search(line) or re.fullmatch(r"(?:Lectures?|Class(?: times| meetings)?|Meeting times)\s*:?", line, re.I)
                 dates = list(DATE_PATTERN.finditer(line))
@@ -147,12 +157,8 @@ def extract_meetings(pages: list[Page], course_id: str, source_id: str, year: in
                             buffer = []
                             area = "schedule" if previous_area == "schedule" else ""
         # Finish a short, explicitly labeled day-only block without borrowing another page's times.
+        finish_incomplete_class(page_number, page)
         if area == "class" and buffer:
-            text = " ".join(buffer)
-            if match := DAY_SEQUENCE.search(text):
-                patterns.append(MeetingPattern("Class", parse_weekdays(match[0]), None, None,
-                                               Evidence(source_id, page_number, text[:1200], page.ocr)))
-                warnings.append("Missing class times; supply them during review")
             area, buffer = "", []
     if not patterns and not dated:
         return None
