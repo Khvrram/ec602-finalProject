@@ -6,6 +6,8 @@ build-backend = "setuptools.build_meta"
 name = "syllabus-calendar"
 version = "0.1.0"
 description = "Review syllabus work in a Python terminal and sync approved deadlines to Google Calendar."
+readme = "README.md"
+keywords = ["syllabus", "google-calendar", "terminal", "textual"]
 requires-python = ">=3.13"
 dependencies = [
     "pypdf",
@@ -14,12 +16,21 @@ dependencies = [
     "onnxruntime==1.23.2; sys_platform == 'darwin' and platform_machine == 'x86_64'",
     "onnxruntime>=1.32.0; sys_platform != 'darwin' or platform_machine != 'x86_64'",
     "Pillow",
+    "google-auth>=2.40.0",
     "google-auth-oauthlib>=1.5.0",
+    "oauthlib",
+    # pypdf needs it to open AES-encrypted PDFs that use an empty password.
+    "cryptography",
     "keyring>=25.7.0",
     "requests>=2.34.2",
+    "rich",
     "tzdata>=2026.6",
     "textual>=8.2.8",
 ]
+
+[project.urls]
+Repository = "https://github.com/Khvrram/ec602-finalProject"
+Issues = "https://github.com/Khvrram/ec602-finalProject/issues"
 
 [tool.setuptools]
 packages = ["syllabus_app"]
@@ -28,13 +39,28 @@ packages = ["syllabus_app"]
 syllabus-calendar = "syllabus_app.terminal:main"
 
 [dependency-groups]
-dev = ["pytest", "ty"]
+dev = ["pytest", "pytest-timeout", "ruff", "ty"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "--strict-markers"
+timeout = 300
 
 [tool.ty.src]
 include = ["**/*.py"]
 exclude = ["output/**", "tmp/**", "local-inputs/**", "build/**", "dist/**"]
+
+[tool.ruff]
+extend-exclude = ["output", "tmp", "local-inputs"]
+
+[tool.ruff.lint]
+# A baseline the code already meets. It catches real defects (unused or missing
+# names, syntax problems, bug-prone patterns) without a mass reformat. Widen it
+# and adopt `ruff format` once concurrent pull requests have merged.
+select = ["E4", "E7", "E9", "F", "B"]
+ignore = ["B905"]  # zip(strict=...) is a style choice here.
+
+[tool.ruff.lint.per-file-ignores]
+"syllabus_app/application.py" = ["E731"]  # Known; revisit with the next edit of that file.
+"syllabus_app/tui.py" = ["B023"]  # Known; revisit with the next edit of that file.
