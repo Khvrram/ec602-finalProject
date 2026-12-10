@@ -2,8 +2,11 @@
 
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import sys
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -38,3 +41,11 @@ def test_acceptance_scripts_start_from_their_own_directory() -> None:
         result = subprocess.run([sys.executable, str(ROOT / "scripts" / name), "--help"], text=True, encoding="utf-8",
                                 capture_output=True, timeout=60, cwd=ROOT / "scripts")
         assert result.returncode == 0 and "files" in result.stdout, (name, result.stderr)
+
+
+def test_dash_m_entry_point_runs_in_process_so_coverage_measures_it(monkeypatch, capsys) -> None:
+    """`python -m syllabus_app` calls `main()`; run it here (not in a child process) to measure it."""
+    monkeypatch.setattr(sys, "argv", ["syllabus_app", "--help"])
+    with pytest.raises(SystemExit) as stopped:
+        runpy.run_module("syllabus_app", run_name="__main__")
+    assert stopped.value.code == 0 and "--data-dir" in capsys.readouterr().out

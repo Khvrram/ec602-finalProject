@@ -39,13 +39,31 @@ packages = ["syllabus_app"]
 syllabus-calendar = "syllabus_app.terminal:main"
 
 [dependency-groups]
-dev = ["pytest", "pytest-timeout", "ruff", "ty"]
+dev = [
+    "pytest",
+    "pytest-cov>=7.1.0",
+    "pytest-timeout",
+    "ruff",
+    "ty",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "--strict-markers"
-timeout = 300
+# Per-test limit: a hung test fails with a stack dump instead of stalling the whole run.
+# The slowest test takes well under 30 s even on a loaded machine.
+timeout = 120
+
+[tool.coverage.run]
+source = ["syllabus_app", "setup_app"]
+branch = true
+
+[tool.coverage.report]
+# Measured 91 % (line + branch) on Windows; the floor leaves room for platform differences
+# (macOS skips Windows-only code, Windows skips macOS-only code) but fails a real drop.
+fail_under = 87
+skip_covered = true
 
 [tool.ty.src]
 include = ["**/*.py"]
