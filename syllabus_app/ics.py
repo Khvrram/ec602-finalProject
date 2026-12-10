@@ -1,11 +1,12 @@
 """Small RFC 5545 snapshot exporter; it never changes remote sync mappings."""
 
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 import os
 from pathlib import Path
 import tempfile
 
-from syllabus_app.domain import eligible, event_payload, local_instant
+from syllabus_app.domain import Course, WorkItem, day_start, eligible, event_payload
 from syllabus_app.store import Store
 
 
@@ -33,32 +34,51 @@ def utc(value: datetime) -> str:
 
 
 def export_calendar(store: Store, now: datetime) -> tuple[str, int]:
+    result = build_calendar(store, now)
+    return result.content, result.count
+
+
+@dataclass(frozen=True)
+class CalendarExport:
+    content: str
+    count: int
+    skipped: tuple[str, ...] = ()
+
+
+def event_lines(item: WorkItem, course: Course, stamp: str) -> list[str]:
+    event = event_payload(item, course)
+    lines = ["BEGIN:VEVENT", f"UID:{item.id}@syllabus-calendar.local", f"DTSTAMP:{stamp}",
+             f"SEQUENCE:{item.revision}", "SUMMARY:" + escape(event["summary"]),
+             "DESCRIPTION:" + escape(event["description"]), "CLASS:PRIVATE", "TRANSP:TRANSPARENT",
+             "PRIORITY:" + ("1" if item.important else "9"),
+             "CATEGORIES:" + ",".join(escape(t) for t in (course.name, *item.tags))]
+    for name, key in (("DTSTART", "start"), ("DTEND", "end")):
+        part = event[key]
+        lines.append(f"{name};VALUE=DATE:{part['date'].replace('-', '')}" if item.all_day else f"{name}:{utc(datetime.fromisoformat(part['dateTime']))}")
+    for reminder in event["reminders"]["overrides"]:
+        start = day_start(item.day or "", course.timezone) if item.all_day else datetime.fromisoformat(event["start"]["dateTime"])
+        alarm = start.astimezone(UTC) - timedelta(minutes=reminder["minutes"])
+        lines += ["BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + escape(event["summary"]),
+                  "TRIGGER;VALUE=DATE-TIME:" + utc(alarm), "END:VALARM"]
+    lines.append("END:VEVENT")
+    return lines
+
+
+def build_calendar(store: Store, now: datetime) -> CalendarExport:
+    """One unbuildable item is skipped and reported; it never aborts the export."""
     stamp = utc(now)
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Syllabus Calendar//EN", "CALSCALE:GREGORIAN"]
-    count = 0
+    count, skipped = 0, []
     for item in store.items():
         if not eligible(item):
             continue
-        course = store.course(item.course_id)
-        event = event_payload(item, course)
-        lines += ["BEGIN:VEVENT", f"UID:{item.id}@syllabus-calendar.local", f"DTSTAMP:{stamp}",
-                  f"SEQUENCE:{item.revision}", "SUMMARY:" + escape(event["summary"]),
-                  "DESCRIPTION:" + escape(event["description"]), "CLASS:PRIVATE", "TRANSP:TRANSPARENT",
-                  "PRIORITY:" + ("1" if item.important else "9"),
-                  "CATEGORIES:" + ",".join(escape(t) for t in (course.name, *item.tags))]
-        for name, key in (("DTSTART", "start"), ("DTEND", "end")):
-            part = event[key]
-            lines.append(f"{name};VALUE=DATE:{part['date'].replace('-', '')}" if item.all_day else f"{name}:{utc(datetime.fromisoformat(part['dateTime']))}")
-        for reminder in event["reminders"]["overrides"]:
-            assert item.day is not None
-            start = local_instant(item.day, "00:00", course.timezone) if item.all_day else datetime.fromisoformat(event["start"]["dateTime"])
-            alarm = start.astimezone(UTC) - timedelta(minutes=reminder["minutes"])
-            lines += ["BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + escape(event["summary"]),
-                      "TRIGGER;VALUE=DATE-TIME:" + utc(alarm), "END:VALARM"]
-        lines.append("END:VEVENT")
-        count += 1
+        try:
+            lines += event_lines(item, store.course(item.course_id), stamp)
+            count += 1
+        except ValueError as error:
+            skipped.append(f"{item.title} ({item.day}): {error}")
     lines.append("END:VCALENDAR")
-    return "\r\n".join(fold(line) for line in lines) + "\r\n", count
+    return CalendarExport("\r\n".join(fold(line) for line in lines) + "\r\n", count, tuple(skipped))
 
 
 def save_calendar(path: Path, content: str) -> None:

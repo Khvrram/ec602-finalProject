@@ -164,9 +164,11 @@ suppresses managed alarms on the next approved Sync. Google must deliver notific
 with Python closed; saved settings alone do not prove delivery.
 
 Weekly review spans Monday 00:00 to the next Monday in the selected display zone.
-Group by course; show importance, completion and sync errors. Overdue means unfinished
-resolved work after its due instant (after the local date for all-day items). Keep
-Needs dates separate and allow edits from the view. ICS exports confirmed dated work
+Group by course; show importance, completion and sync errors, including events
+whose work is no longer approved. Overdue means unfinished confirmed assignments,
+group work and exams strictly after their end (after the local date for all-day
+items); classes and special dates are never overdue. Keep Needs review (dated
+drafts) and Needs dates separate and allow edits from the view. ICS exports confirmed dated work
 with stable UIDs; it does not establish Google mappings or guarantee importer behavior.
 
 ## Acceptance

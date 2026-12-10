@@ -219,7 +219,7 @@ receipt or a missed attempt; saved alarm settings alone do not prove delivery.
 ## Weekly planning and export
 
 **Weekly review** shows Monday–Sunday for the chosen date/time zone, with done work
-optional. Overdue is evaluated as of now. Needs dates and sync failures are separate.
+optional. Overdue lists unfinished confirmed assignments, group work and exams once their end has passed; classes, special dates and drafts are never overdue. Needs review (dated drafts), Needs dates and sync problems (including events whose work is now a draft) are separate.
 Edit from this view, then confirm and Sync changes intended for Google.
 
 **Export calendar file:** enter an output path ending in `.ics` and approve saving.

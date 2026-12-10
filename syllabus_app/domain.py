@@ -20,6 +20,9 @@ COLORS = {
 }
 
 
+CLASS_REMINDER_MINUTES = 15  # Class default; independent of the course's deadline reminder.
+
+
 def new_id() -> str:
     return uuid4().hex
 
@@ -60,6 +63,26 @@ def local_instant(day: str, clock: str, timezone: str) -> datetime:
     if first.utcoffset() != second.utcoffset():
         raise ValueError("This local time is ambiguous because of daylight saving time")
     return first
+
+
+def day_start(day: str, timezone: str) -> datetime:
+    """First instant of a civil day, as Google resolves all-day anchors.
+
+    Where local midnight is skipped (daylight saving gaps) the day begins when the clock
+    jumps forward; where it repeats the earlier midnight is used.
+    """
+    tz = zone(timezone)
+    naive = datetime.combine(date.fromisoformat(day), time())
+    try:
+        instant = naive.replace(tzinfo=tz).astimezone(UTC)
+        if instant.astimezone(tz).replace(tzinfo=None) == naive:
+            return naive.replace(tzinfo=tz)
+        # Midnight does not exist: walk back to the transition that started the day.
+        while (instant - timedelta(minutes=1)).astimezone(tz).date() == naive.date():
+            instant -= timedelta(minutes=1)
+        return instant.astimezone(tz)
+    except OverflowError as error:
+        raise ValueError("This date is outside the supported time-zone conversion range") from error
 
 
 @dataclass(frozen=True)
@@ -262,7 +285,7 @@ def revise(item: WorkItem, **changes: Any) -> WorkItem:
     return replace(item, **changes, revision=item.revision + 1)
 
 
-def confirm(item: WorkItem, course: Course) -> WorkItem:
+def confirm(item: WorkItem, course: Course, calendar_timezone: str | None = None) -> WorkItem:
     if item.review_status == "removed" or not item.day:
         raise ValueError("Supply a date and review the representation before confirming")
     if item.course_id != course.id:
@@ -275,7 +298,7 @@ def confirm(item: WorkItem, course: Course) -> WorkItem:
             local_instant(item.day, item.end, course.timezone)
     approved = revise(item, date_status="resolved", review_status="confirmed")
     # Validate the complete representation/reminder plan before saving approval.
-    event_payload(approved, course)
+    event_payload(approved, course, calendar_timezone)
     return approved
 
 
@@ -305,17 +328,17 @@ def reminders(item: WorkItem, course: Course, calendar_timezone: str | None = No
                 previous = date.fromisoformat(item.day) - timedelta(days=1)
             except OverflowError as error:
                 raise ValueError("A previous-day reminder is outside the supported date range") from error
-            midnight = local_instant(item.day, "00:00", course.timezone)
+            midnight = day_start(item.day, course.timezone)
             before = local_instant(previous.isoformat(), "09:00", course.timezone)
             minutes = int((midnight.astimezone(UTC) - before.astimezone(UTC)).total_seconds() / 60)
         else:
-            minutes = course.timed_reminder_minutes
+            minutes = CLASS_REMINDER_MINUTES if item.kind == "meeting" else course.timed_reminder_minutes
     if minutes == -1:
         return []
     if item.all_day and calendar_timezone and calendar_timezone != course.timezone:
         assert item.day is not None
-        course_midnight = local_instant(item.day, "00:00", course.timezone).astimezone(UTC)
-        calendar_midnight = local_instant(item.day, "00:00", calendar_timezone).astimezone(UTC)
+        course_midnight = day_start(item.day, course.timezone).astimezone(UTC)
+        calendar_midnight = day_start(item.day, calendar_timezone).astimezone(UTC)
         minutes += int((calendar_midnight - course_midnight).total_seconds() / 60)
         if not 0 <= minutes <= 40320:
             raise ValueError("This all-day reminder falls outside Google's 0–40320 minute range in the selected calendar's time zone. Adjust the reminder or choose a matching calendar time zone.")

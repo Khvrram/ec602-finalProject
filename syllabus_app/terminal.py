@@ -9,14 +9,14 @@ import sqlite3
 import sys
 from typing import Any, Callable
 
-from syllabus_app.application import add_manual, correct_proposal, import_file, import_text, merge_candidate, reconfirm_work, reconfirmable, save_correction, suggested_matches, weekly_view
+from syllabus_app.application import add_manual, confirm_item, correct_proposal, import_file, import_text, merge_candidate, reconfirm_work, reconfirmable, save_correction, suggested_matches, weekly_view
 from syllabus_app.calendar_clear import ClearProvider, execute_clear, preview_clear
-from syllabus_app.domain import COLORS, Course, Kind, Source, WorkItem, clean_text, confirm, revise, zone
+from syllabus_app.domain import CLASS_REMINDER_MINUTES, COLORS, Course, Kind, Source, WorkItem, clean_text, confirm, revise, zone
 from syllabus_app.google import GoogleConnection
 from syllabus_app.google_auth import SignInTimedOut, default_client_path
 from syllabus_app.logs import configure_logging
 from syllabus_app.paths import data_directory, use_data_directory
-from syllabus_app.ics import export_calendar, save_calendar
+from syllabus_app.ics import build_calendar, save_calendar
 from syllabus_app.meeting_review import review_meetings
 from syllabus_app.meetings import DAY_NAMES
 from syllabus_app.simulation import SimulatedProvider
@@ -337,7 +337,8 @@ class Terminal:
         if reminder is None and item.all_day:
             reminder_label = "09:00 on the previous local day (course default)" if course.all_day_reminders else "off (course default)"
         else:
-            minutes = course.timed_reminder_minutes if reminder is None else reminder
+            default = CLASS_REMINDER_MINUTES if item.kind == "meeting" else course.timed_reminder_minutes
+            minutes = default if reminder is None else reminder
             reminder_label = "off" if minutes == -1 else f"{minutes} minutes before"
             if reminder is None:
                 reminder_label += " (course default)"
@@ -447,7 +448,7 @@ class Terminal:
             reminder = self.value("Reminder minutes (default or -1 off)", parse_reminder, "default" if item.reminder_minutes is None else str(item.reminder_minutes))
             updated = revise(item, important=important, tags=tags, done=done, reminder_minutes=reminder)
         elif action == 2:
-            updated = confirm(item, self.store.course(item.course_id))
+            updated = confirm_item(self.store, item, self.store.course(item.course_id))
             self.say("Confirm the shown source, course year, date, time zone, all-day/point-duration choice, and reminder plan.")
         elif action == 3:
             updated = revise(item, review_status="removed")
@@ -475,14 +476,17 @@ class Terminal:
         view = weekly_view(self.store, self.now(), timezone, selected, include_done)
         self.say(f"Week: {view.start} through {view.end} (exclusive), {timezone}")
         self.say("Timed entries show their course-local time zone; week membership uses the selected display zone. All-day entries retain their date.")
-        for title, items in [("Selected week", view.week), ("Overdue unfinished dated work (as of now)", view.overdue), ("Needs dates (never overdue)", view.needs_dates)]:
+        for warning in view.warnings:
+            self.say("Check: " + warning)
+        for title, items in [("Selected week", view.week), ("Overdue unfinished deadlines (after their end)", view.overdue),
+                             ("Needs review (dated drafts, never overdue)", view.needs_review), ("Needs dates (never overdue)", view.needs_dates)]:
             self.say(title)
             for item in items:
                 self.say("  " + self.label(item))
         self.say("Sync failures / pending operations (all dates, including removed work)")
         for failure in view.sync_failures:
             self.say(f"  {self.label(failure.item)}\n    {failure.target}: {failure.message}")
-        available = list(dict.fromkeys((*view.week, *view.overdue, *view.needs_dates, *(f.item for f in view.sync_failures))))
+        available = list(dict.fromkeys((*view.week, *view.overdue, *view.needs_review, *view.needs_dates, *(f.item for f in view.sync_failures))))
         if available and self.yes("Edit or complete work from this view"):
             item = available[self.choose("Choose work", [self.label(i) for i in available])]
             self.show(item)
@@ -641,7 +645,10 @@ class Terminal:
             self.say("Note: " + warning)
 
     def export_ics(self) -> None:
-        content, count = export_calendar(self.store, self.now())
+        exported = build_calendar(self.store, self.now())
+        content, count = exported.content, exported.count
+        for message in exported.skipped:
+            self.say("Skipped, could not be built: " + message)
         self.say(f"Export {count} confirmed dated events across all courses. This is a file snapshot; importing it does not establish Google sync mappings. Calendar importers may ignore alarms/colors and may duplicate repeated imports. Prefer direct Sync for managed updates and verified reminders.")
         path = self.file_path("Output .ics path", save=True)
         if path.suffix.lower() != ".ics":

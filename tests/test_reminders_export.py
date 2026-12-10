@@ -74,9 +74,11 @@ def test_selected_week_boundaries_overdue_timezone_done_and_undated(state):
     view = weekly_view(store, now, "UTC", date(2026, 12, 10), False)
     assert (view.start, view.end) == (date(2026, 12, 7), date(2026, 12, 14))
     assert set(view.week) == {prior, last} and outside not in view.week and done not in view.week
-    assert set(view.overdue) == {prior, date_only}  # All-day ends at exactly 05:00 UTC.
+    assert set(view.overdue) == {prior}  # All-day ends at exactly 05:00 UTC; overdue is strictly after.
+    later = weekly_view(store, now.replace(second=1), "UTC", date(2026, 12, 10), False)
+    assert set(later.overdue) == {prior, date_only}
     assert view.needs_dates == (undated,)
-    future = weekly_view(store, now, "UTC", date(2027, 1, 1))
+    future = weekly_view(store, now.replace(second=1), "UTC", date(2027, 1, 1))
     assert not future.week and set(future.overdue) == {prior, date_only}
 
 
