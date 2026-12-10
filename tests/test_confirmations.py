@@ -66,7 +66,7 @@ def test_every_yes_prompt_is_a_field_question_not_an_action_confirmation():
 def test_every_proceed_prompt_names_its_refusal_and_defaults_to_the_action():
     """Static walk of every `proceed(` call: refusals carry a message and only listed prompts default to No."""
     default_no = {"Possible matches exist", "Go to Sync", "Save a second copy", "There are no confirmed dated events",
-                  "Apply exactly this preview", "Restore this class anyway", "Also delete these"}
+                  "Apply exactly this preview", "Restore this class anyway", "Also delete these", "Delete {course.name}"}
     calls = []
     for name in ("terminal.py", "tui.py", "meeting_review.py"):
         for node in ast.walk(ast.parse((ROOT / name).read_text(encoding="utf-8"))):
@@ -401,10 +401,14 @@ def test_restore_syllabus_and_delete_course_report_both_outcomes(ws):
     assert "Syllabus left removed — old.txt was not restored." in out and store.source_removed(source.id)
     out = run(store, ["1", "5", "2", "1", "", "8"])
     assert "Syllabus old.txt restored: 1 suggestions returned to review" in out and not store.source_removed(source.id)
-    out = run(store, ["1", "5", "3", "n", "8"])
-    assert "Course kept — DEMO and its work were not changed." in out and store.courses()
-    out = run(store, ["1", "5", "3", "", "8"])
+    out = run(store, ["1", "5", "3", "", "8"])  # Enter keeps the course
+    assert "Course kept — nothing was deleted." in out and store.courses()
+    out = run(store, ["1", "5", "3", "y", "8"])
     assert "Course DEMO deleted:" in out and not store.courses()
+    out = run(store, ["1", "5", "4", "1", "n", "8"])
+    assert "Course left deleted — DEMO was not restored." in out and not store.courses()
+    out = run(store, ["1", "5", "4", "1", "", "8"])  # Enter restores
+    assert "Course DEMO restored:" in out and [c.name for c in store.courses()] == ["DEMO"]
 
 
 def test_restoring_a_second_class_on_the_same_day_asks_and_enter_declines(ws):

@@ -98,7 +98,8 @@ across restarts. Course colors persist independently of importance; Google's
 | Remove | Retain local history/mappings for separately approved deletion |
 | Remove syllabus | Preview and confirm dismissal of its suggestions and derived work; preserve shared work as drafts and unrelated courses |
 | Restore syllabus | Preview and confirm; returns its dismissed suggestions, schedule and removed work as drafts; keeps work removed on purpose |
-| Delete course | Preview and confirm; hides the course and removes its work locally, keeping mappings for separately approved Sync deletion |
+| Delete course | Preview; defaults to Keep course. Hides the course and removes its work locally, recording exactly what it removed and keeping mappings for separately approved Sync deletion |
+| Restore deleted course | Preview and confirm; un-deletes the course and returns only the work, suggestions and schedules that deletion changed (drafts); earlier removals stay removed |
 | Done / not done | Preserve the task and its review state (never confirms a draft); update the alarm plan after Sync |
 
 Date states are `needs_date`, `needs_review`, `resolved`; review states are `draft`,

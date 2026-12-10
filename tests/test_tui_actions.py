@@ -432,7 +432,7 @@ def test_more_course_actions_enter_performs_and_escape_changes_nothing(tmp_path)
         await choose(app, pilot, "More course actions")
         await wait_prompt(app, pilot, "More course actions")
         await choose(app, pilot, action)
-        if action.startswith("Restore"):
+        if action == "Restore":
             await wait_prompt(app, pilot, "Removed syllabi")
             await pilot.press("enter")
         await wait_prompt(app, pilot, title)
@@ -456,9 +456,23 @@ def test_more_course_actions_enter_performs_and_escape_changes_nothing(tmp_path)
         with open_store(tmp_path) as store:
             assert [c.name for c in store.courses()] == ["DEMO"]
         await more(app, pilot, "Delete this course", "Delete DEMO")
-        await pilot.press("enter")
+        await pilot.press("enter")  # Enter keeps the course
+        await wait_prompt(app, pilot, home=True)
+        assert said(app, "Course kept — nothing was deleted.")
+        with open_store(tmp_path) as store:
+            assert [c.name for c in store.courses()] == ["DEMO"]
+        await more(app, pilot, "Delete this course", "Delete DEMO")
+        await choose(app, pilot, "Delete DEMO")
         await wait_prompt(app, pilot, home=True)
         assert said(app, "Course DEMO deleted: 1 saved items removed")
+        with open_store(tmp_path) as store:
+            assert store.courses() == []
+        await more(app, pilot, "Restore a deleted course", "Deleted courses")
+        await pilot.press("enter")
+        await wait_prompt(app, pilot, "Restore DEMO")
+        await pilot.press("enter")  # Enter restores
+        await wait_prompt(app, pilot, home=True)
+        assert said(app, "Course DEMO restored: 1 items returned as drafts")
     drive(tmp_path, journey)
     with open_store(tmp_path) as store:
-        assert store.courses() == []
+        assert [c.name for c in store.courses()] == ["DEMO"]

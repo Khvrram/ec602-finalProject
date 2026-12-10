@@ -136,9 +136,11 @@ The identical file will not repopulate dismissed suggestions when imported again
 Removed the wrong file? Open **Courses / colors > More course actions > Restore a
 removed syllabus**, check the preview (suggestions and drafts that return, schedule
 reopened), and approve. Work you removed yourself stays removed. The same menu can
-**Delete this course** (preview first; Google events are deleted only after you
-approve them in Sync changes) and **Re-confirm work** returned to review by a
-time zone or reminder change.
+**Delete this course** (preview first; Enter keeps the course, you must choose
+Delete; Google events are deleted only after you approve them in Sync changes),
+**Restore a deleted course** (Enter restores it: the work the deletion removed returns as
+drafts, its suggestions and class schedules reopen, and work you had removed earlier stays
+removed) and **Re-confirm work** returned to review by a time zone or reminder change.
 
 ## Organize and confirm
 

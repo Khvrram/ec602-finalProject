@@ -422,14 +422,14 @@ def test_deleting_a_course_previews_then_removes_only_its_work_and_keeps_mapping
         provider.close()
 
 
-def test_plain_delete_course_previews_and_no_keeps_everything_while_enter_deletes(workspace):
+def test_plain_delete_course_previews_and_enter_keeps_everything_while_yes_deletes(workspace):
     store, course = workspace
     confirmed_work(store, course)
     # Courses > More course actions > Delete this course > answer the confirmation.
-    transcript = run_plain(store, ["1", "5", "3", "no", "8"])
-    assert "DELETE DEMO" in transcript and "5 saved items" in transcript and "Course kept" in transcript
+    transcript = run_plain(store, ["1", "5", "3", "", "8"])  # Enter keeps the course: deletion has no one-key path.
+    assert "DELETE DEMO" in transcript and "5 saved items" in transcript and "Course kept — nothing was deleted." in transcript
     assert [c.id for c in store.courses()] == [course.id]
-    transcript = run_plain(store, ["1", "5", "3", "", "8"])  # Enter performs the chosen deletion.
+    transcript = run_plain(store, ["1", "5", "3", "yes", "8"])
     assert "Course DEMO deleted: 5 saved items removed" in transcript and "no course selected" in transcript
     assert store.courses() == [] and all(i.review_status == "removed" for i in store.items())
 

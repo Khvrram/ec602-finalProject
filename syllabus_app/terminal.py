@@ -228,7 +228,7 @@ class Terminal:
         self.say("Setup finished. Add work, import a syllabus, or paste an announcement from the main menu. Review class meetings and deadlines before Sync. Google sends reminders after the app closes; check notification permissions in Connections > Reminder setup help.")
 
     def courses(self) -> None:
-        action = self.choose("Courses", ["Create course (no syllabus required)", "Select course", "Edit selected course / color / defaults", "Syllabi / remove imports", "More course actions (re-confirm work, restore syllabus, delete course)"])
+        action = self.choose("Courses", ["Create course (no syllabus required)", "Select course", "Edit selected course / color / defaults", "Syllabi / remove imports", "More course actions (re-confirm work, restore syllabus, delete or restore a course)"])
         if action == 0:
             name = self.value("Course name/code", lambda s: clean_text(s, 100))
             term = self.value("Term", lambda s: clean_text(s, 100), "Fall")
@@ -293,13 +293,16 @@ class Terminal:
                 "Use Courses > More course actions > Re-confirm work to approve them again.")
 
     def course_tools(self) -> None:
-        action = self.choose("More course actions", ["Re-confirm work returned to review", "Restore a removed syllabus", "Delete this course"])
+        action = self.choose("More course actions", ["Re-confirm work returned to review", "Restore a removed syllabus",
+                                                     "Delete this course", "Restore a deleted course"])
         if action == 0:
             self.reconfirm_work()
         elif action == 1:
             self.restore_syllabus()
-        else:
+        elif action == 2:
             self.delete_course()
+        else:
+            self.restore_course()
 
     def delete_course(self) -> None:
         course = self.course()
@@ -310,12 +313,38 @@ class Terminal:
                  "deletion in Sync changes.")
         for item in plan.items:
             self.say("Remove saved work: " + self.label(item))
+        self.say("Nothing is deleted unless you choose Delete. You can bring the course back later with More course actions > Restore a deleted course.")
         if not self.proceed(f"Delete {course.name} and apply exactly this preview", f"Delete {course.name}",
-                            cancel="Keep course", declined=f"Course kept — {course.name} and its work were not changed."):
+                            cancel="Keep course", default=False, declined="Course kept — nothing was deleted."):
             return
         self.store.delete_course(plan)
         self.say(f"Course {course.name} deleted: {len(plan.items)} saved items removed, {len(plan.candidates)} suggestions dismissed, "
-                 f"{plan.syllabi} syllabi hidden. Open {self.sync_menu} to review calendar deletions; create or select another course to continue.")
+                 f"{plan.syllabi} syllabi hidden. Open {self.sync_menu} to review calendar deletions; create or select another course to continue. "
+                 "To undo this, use More course actions > Restore a deleted course.")
+
+    def restore_course(self) -> None:
+        deleted = self.store.deleted_courses()
+        if not deleted:
+            self.say("No deleted courses to restore.")
+            return
+        course = deleted[self.choose("Deleted courses", [f"{c.name} — {c.term} {c.year}" for c in deleted])]
+        plan = self.store.preview_course_restore(course.id)
+        if plan.legacy:
+            self.say(f"RESTORE {course.name} ({course.term} {course.year})\nIt was deleted before its work was recorded, so only the course returns; "
+                     "its removed work cannot be matched to this deletion. Nothing is sent to Google.")
+        else:
+            self.say(f"RESTORE {course.name} ({course.term} {course.year})\nReturn {len(plan.items)} items removed by the deletion to My work as drafts, "
+                     f"return {len(plan.candidates)} suggestions to Review suggested work and reopen {plan.schedules} class schedules. "
+                     "Work you removed on purpose before the deletion stays removed. Nothing is sent to Google.")
+            for heading, items in [("Return as draft", plan.items), ("Return suggestion", plan.candidates)]:
+                for item in items:
+                    self.say(f"{heading}: {self.label(item)}")
+        if not self.proceed(f"Restore {course.name} and apply exactly this preview", f"Restore {course.name}",
+                            cancel="Leave deleted", declined=f"Course left deleted — {course.name} was not restored."):
+            return
+        self.store.restore_course(plan)
+        self.say(f"Course {course.name} restored: {len(plan.items)} items returned as drafts, {len(plan.candidates)} suggestions returned, "
+                 f"{plan.schedules} class schedules reopened. Confirm the drafts before {self.sync_menu}; Sync then proposes any calendar changes for them.")
 
     def restore_syllabus(self) -> None:
         course = self.course()
