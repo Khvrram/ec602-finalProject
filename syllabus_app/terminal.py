@@ -2,6 +2,7 @@
 
 import argparse
 import difflib
+import json
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 import os
@@ -545,8 +546,38 @@ class Terminal:
                 ("Restore a removed syllabus", self.restore_syllabus),
                 ("Delete this course", self.delete_course),
                 ("Restore a deleted course", self.restore_course),
+                ("Repair a course whose time zone cannot be read", self.repair_zone),
             ],
         )
+
+    def repair_zone(self) -> None:
+        self.store.courses()  # reading them again refreshes which ones are unreadable
+        broken = [identity for kind, identity in self.store.unreadable if kind == "course"]
+        if not broken:
+            self.say("Every saved course can be read, so there is nothing to repair. Nothing was changed.")
+            return
+        names = []
+        for identity in broken:
+            row = self.store.db.execute("SELECT data FROM courses WHERE id=?", (identity,)).fetchone()
+            record = json.loads(row[0]) if row else {}
+            names.append(f"{record.get('name', identity)} - {record.get('term', '')} {record.get('year', '')}".strip())
+        picked = self.choose("Courses that could not be read", names)
+        self.say(
+            "Only the time zone is replaced; the course's name, work, syllabi and Google links are kept. "
+            "Choose the zone the class meets in."
+        )
+        try:
+            (zone,) = self.sequence(
+                [lambda previous, _: self.value("IANA time zone", lambda s: canonical_zone(s).key, previous)]
+            )
+        except Stop:
+            return
+        try:
+            course = self.store.repair_course_zone(broken[picked], zone)
+        except ValueError as error:
+            self.say(f"The course could not be repaired: {error}. Nothing was changed.")
+            return
+        self.say(f"{course.name} can be read again with time zone {zone}. Check its class times before the next Sync.")
 
     def delete_course(self) -> None:
         course = self.course()

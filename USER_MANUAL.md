@@ -171,7 +171,9 @@ reopened), and approve. Work you removed yourself stays removed. The same menu c
 Delete; Google events are deleted only after you approve them in Sync changes),
 **Restore a deleted course** (Enter restores it: the work the deletion removed returns as
 drafts, its suggestions and class schedules reopen, and work you had removed earlier stays
-removed) and **Re-confirm work** returned to review by a time zone or reminder change.
+removed), **Re-confirm work** returned to review by a time zone or reminder change, and
+**Repair a course whose time zone cannot be read** (the course was hidden because its saved
+time zone is not valid; choose it, enter the right zone, and only the zone is replaced).
 
 ## Organize and confirm
 
