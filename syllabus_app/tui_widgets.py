@@ -97,9 +97,7 @@ class FilePicker(ModalScreen[Path | None]):
     def compose(self) -> ComposeResult:
         with Vertical(id="file-dialog"):
             yield Static("Choose a file", classes="prompt-title")
-            yield Static(
-                f"Showing {self.described}. Select one, then Use file; then press Continue.", classes="hint"
-            )
+            yield Static(f"Showing {self.described}. Select one, then Use file; then press Continue.", classes="hint")
             with Horizontal(id="folder-bar"):
                 yield Input(str(self.folder), id="folder")
                 yield Button("Go", id="folder-go")
@@ -486,9 +484,7 @@ class PromptPane(Vertical):
                 else:
                     self.cancel()
             case "browse":
-                self.app.push_screen(
-                    FilePicker(self.query_one("#answer", Input).value, self.prompt.files), self.picked
-                )
+                self.app.push_screen(FilePicker(self.query_one("#answer", Input).value, self.prompt.files), self.picked)
 
     def picked(self, path: Path | None) -> None:
         if path is not None and not self.answered:
