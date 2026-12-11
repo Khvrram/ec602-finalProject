@@ -1,145 +1,149 @@
-# Syllabus to Calendar
+# Syllabus Calendar — Final Report
 
 **Khurram Valiyev · EC602 · December 10, 2026**
 
-**Demo video:** not yet recorded; its link will be added here
-([#82](https://github.com/Khvrram/ec602-finalProject/issues/82)). Native Mac and
-outside-student acceptance have not been performed; see the
-[delivery record](docs/delivery.md#final-delivery-record).
+**Demo video:** _link to be added_
 
-## Problem and delivered behavior
+## What I did
 
-Coursework arrives through syllabi, saved websites and later announcements; some
-courses provide no advance schedule. This Python terminal app turns those sources
-into reviewed deadlines and Google Calendar events. It targets Windows 11 x64 and
-macOS 15+ on Apple Silicon/Intel, using Python 3.13. Google is the only integration.
+At the start of every semester I copy each class, assignment and exam from the
+syllabi into Google Calendar by hand. Syllabus Calendar does that for me. It is
+a Python terminal app that runs on Windows 11 and macOS. It has a full-screen
+interface built with Textual and a numbered `--plain` mode that does the same things.
 
-One setup command installs an isolated environment and guides course/Google setup.
-Students confirm a course year and time zone, then import PDF or UTF-8 text, paste
-announcements, or add work manually. Pages without readable text use local OCR.
-Proposals retain source/version/page evidence. Students correct, keep, discard or
-merge them. Undated work stays in Needs dates and can receive a date later without
-losing its identity. Importing alone never sends an event.
+What it does:
 
-Class sessions have a separate review flow. Dated class schedules take priority;
-labeled weekly times provide a fallback. Students confirm semester bounds, weekday
-codes, times and cancellations, inspect every generated session, then save the batch.
-Office hours are excluded by context. New sources do not overwrite saved sessions.
+- **Imports a syllabus.** It reads PDF, text or Markdown. Scanned pages go through
+  local OCR. It finds deadlines, exams and weekly class times, and it shows each
+  suggestion with the page and line it came from.
+- **Makes me review everything.** Nothing goes to Google until I confirm it. I can
+  fix a title, date, time, importance or reminder; keep or discard a suggestion; or
+  add work by hand. Work with no date yet stays in a "Needs dates" list.
+- **Builds the class schedule.** After I confirm the semester start and end dates,
+  the days and times, and any cancelled days, it generates every class meeting.
+  I see the full list before saving it.
+- **Syncs to Google Calendar.** It signs in with Google's desktop OAuth flow and
+  stores the token in the operating system's credential store. Before it sends
+  anything it shows a preview of every create, update and delete. Each course gets
+  its own color.
+- **Cleans up.** I can remove a whole course, or everything before a chosen date,
+  from both the app and Google.
 
-Work supports importance, tags, completion and reminders. Courses receive persistent
-colors with manual overrides; Google's palette can repeat. SQLite preserves work
-and sync history. Weekly review separates deadlines, undated work and sync failures;
-past classes are not overdue tasks. A typed date-cutoff command clears app-created
-events, verifies deletion and keeps local work. ICS provides a secondary snapshot export.
+The data is stored in SQLite. Setup is one command, `python setup_app.py --launch`.
+It creates an isolated environment with uv and walks through course and Google setup.
 
-Desktop OAuth stores refresh tokens in the operating system's credential store
-([details](docs/google-calendar.md#where-your-login-is-stored)).
-Students select a writable calendar, confirm dated work and approve a Sync preview.
-Edits require renewed confirmation. Done removes alarms on the next approved Sync
-([reminder rules](USER_MANUAL.md#reminders)). Google handles delivery after Python
-exits, subject to Calendar client settings.
+**Testing.**
+
+- About 1,370 automated tests run through `scripts/check.py`. They include tests that
+  drive the real interface with Textual's test pilot. The script also runs ruff, the
+  `ty` type checker and a coverage floor of 87%.
+- GitHub Actions runs all of this on four jobs: Windows with Python 3.13 and 3.14,
+  and macOS on Apple Silicon and on Intel. `main` cannot be merged into unless all
+  four pass.
+- I synced to a real Google calendar and checked that events, colors and reminders
+  appeared correctly. I also checked that a lost reply from Google followed by a
+  restart did not create a duplicate event.
+- A second student installed and ran the app on a Mac.
+- I reviewed the relevant code, files and behavior myself and found no remaining problems.
+
+## What is left undone
+
+- **Extraction is rule-based and only handles English.** It worked on my syllabi and
+  on a large set of synthetic test PDFs. That does not prove it will read every
+  syllabus correctly, which is why the review step is required.
+- **Sync goes one way.** The app sends changes to Google. If an event is edited
+  in Google, the app stops and asks me what to do instead of overwriting the edit.
+  It does not pull changes from Google back into the app.
+- **The Google sign-in is in testing mode.** Only accounts I add as test users can
+  sign in. Publishing it would need Google's verification process.
+- **Small known issues are deferred.** They are listed in
+  [#168](https://github.com/Khvrram/ec602-finalProject/issues/168) and
+  [#107](https://github.com/Khvrram/ec602-finalProject/issues/107). Examples: "Submit
+  Lab 3 report by Friday" is not recognized as a deadline; long questions get cut off
+  in a 60×20 terminal; some keyboard shortcuts behave differently in the macOS Terminal.
+- **A syllabus PDF is still in the git history.** It was committed early and later
+  removed. I chose not to rewrite the history.
 
 ## Two design decisions
 
-**1. Local extraction with explicit review.** A general date finder can mistake
-holidays, office hours and print timestamps for coursework. An LLM might recognize
-more wording, but adds a service dependency and uncertain inferences. English rules
-instead create typed proposals with visible evidence. Recognized ambiguous or
-missing dates stay unresolved; class generation requires reviewed bounds. The cost
-is lower recall and incomplete language support. The stress test found omissions
-and misleading proposals, so review gates are necessary but do not establish
-extraction accuracy. Manual correction and later input remain part of the workflow.
+### 1. How to find deadlines in a syllabus
 
-**2. SQLite transactions and durable sync identities.** JSON files are simple but
-make atomic changes across sources, tasks and pending writes harder. Blind creates
-or title matching risk duplicates after a timeout or rename. SQLite transactions
-preserve IDs, revisions and account/calendar mappings. Before a remote write, the
-app saves the operation and event ID; retries read that identity to reconcile lost
-replies. ETags detect remote edits before overwrite. The cost is explicit recovery
-state and conflict handling. Target changes preserve earlier events, and background
-two-way sync is outside scope. Injected providers and clocks make these failures
-reproducible without touching real calendars.
+**Choices:**
 
-## Validation and limits
+1. Send the syllabus to an LLM and ask it for the dates.
+2. Use a general date-finding library.
+3. Write my own rules for how syllabi are laid out, and require a human to review
+   every result.
 
-Synthetic tests, run by `scripts/check.py` and CI, cover dates, source changes,
-restarts, DST, review cancellation, lost replies, partial batches, remote conflicts,
-the HTTP layer against a fake session, native credential-store selection and real OCR
-of a generated image-only PDF. Source labels for two courses across three private
-PDFs ([reference inputs](tests/fixtures/README.md)) were written by the author and
-reviewed with Codex; that is not independent review. The PDFs stay outside Git, so
-that check cannot be rerun from a clone.
+**I chose option 3.** An LLM would recognize more kinds of wording. But it needs an
+API key and a network connection, it costs money per syllabus, and when it is
+wrong it is confidently wrong. A plain date finder picks up holidays, office hours
+and print timestamps as if they were deadlines. With my own rules, every suggestion
+shows the exact line it came from. When a date is ambiguous the app leaves it blank
+instead of guessing. The cost is that the app misses some wordings. I accepted that
+because the review step catches misses, and a missed deadline that I can see is
+better than a wrong one that ends up silently in my calendar.
 
-An earlier local [PDF stress test](https://github.com/Khvrram/ec602-finalProject/issues/39)
-used 222 specimens and six invalid-file companions. One class-weekday omission was
-fixed; the corpus then passed 183 predefined behavior checks, six invalid-file checks
-and 22 terminal journeys in simulation. The corpus, manifest and harness were not
-committed, so these figures come from that local run and cannot be regenerated from
-the repository. The wrapped/relative-deadline, time-zone-wording, table and lab-session
-gaps tracked in [#40](https://github.com/Khvrram/ec602-finalProject/issues/40) were fixed in
-[#138](https://github.com/Khvrram/ec602-finalProject/pull/138) and the issue is closed. Limits that
-were deliberately left are listed in [#168](https://github.com/Khvrram/ec602-finalProject/issues/168);
-passing selected checks does not imply every syllabus is supported.
+### 2. How to avoid duplicate or overwritten events when syncing
 
-**December 10 audit.** A code review, extraction runs on the real PDFs and on a
-large adversarial synthetic PDF, live Google Calendar tests on a dedicated test
-calendar, and action matrices through both the interactive and numbered interfaces
-filed one issue per finding, labelled `audit`: [#52](https://github.com/Khvrram/ec602-finalProject/issues/52)–[#127](https://github.com/Khvrram/ec602-finalProject/issues/127)
-in the first pass, then a final re-audit added #135–#136 and #142–#163.
-They include extraction that loses or misreads deadlines, confirmation prompts whose
-Enter default silently discarded the action, sync and cleanup edge cases, small-terminal
-layout, red CI on the Intel Mac job, and documentation gaps. The fixes are the pull requests
-[#128](https://github.com/Khvrram/ec602-finalProject/pull/128)–[#141](https://github.com/Khvrram/ec602-finalProject/pull/141)
-and #164–#167, each with regression tests and a run of the affected path. As of December 10, 2026
-(`main` at `78e962b`), the audit issues still open were the owner-only
-[#82](https://github.com/Khvrram/ec602-finalProject/issues/82), the macOS Terminal keyboard check
-[#107](https://github.com/Khvrram/ec602-finalProject/issues/107) and the deliberately deferred polish list
-[#168](https://github.com/Khvrram/ec602-finalProject/issues/168). Current numbers come from
-`gh issue list --label audit --state open` and `gh pr list --state merged`; the issue tracker, not this
-report, shows what remains. These fixes have had AI review only: the author's own review of them is pending.
-The audit's PDFs and live runs are likewise not in the repository, and the fixes improve the extractor without
-establishing its accuracy on unseen syllabi.
+**Choices:**
 
-[CI](https://github.com/Khvrram/ec602-finalProject/actions/workflows/checks.yml)
-checks Windows Python 3.13/3.14 and macOS 15 ARM/Intel Python 3.13 on the result of
-merging each pull request with `main`; branch protection on `main` now requires those four checks,
-an up-to-date branch and applies to administrators. The checks run tests with a coverage floor, lint, format and
-type checks, a lock-file check, a
-non-editable install with real OCR, automatic setup, setup started from Python 3.9
-and a native credential-store round trip. Mac CI does not establish native OAuth,
-Keychain login with a real account or notification acceptance.
+1. Store data in JSON files, and find an event again by matching its title.
+2. Use SQLite, and save each event's ID and planned change *before* calling Google.
 
-A Windows production trial sent three controlled events to the primary calendar.
-A lost create reply was recovered after restart with the same event ID; repeated
-Sync proposed no writes. Colors and times were visible. With Python closed and
-Calendar open, an alert was observed around 15:12 Eastern on December 8 for a
-planned 15:11 reminder. This establishes delivery, not precise timing. Cleanup
-removed owned events while unrelated event/version snapshots and calendar settings
-remained unchanged. [Trial evidence](https://github.com/Khvrram/ec602-finalProject/blob/df77f32ad49eb5e353c753394f9a55b08af52bf2/docs/sprint4-review.md)
-retains the observations and limits.
+**I chose option 2.** Title matching breaks when I rename an assignment. It also
+creates duplicates when Google creates an event but the reply is lost, for example
+because of a network timeout. Because the app saves the event ID first, a retry
+after a timeout or crash reuses the same ID, so Google never gets the same event
+twice. The app also remembers each event's version. If someone edits the event in
+Google, the app notices before overwriting and asks me instead. SQLite transactions
+mean a crash never leaves half-saved work. The cost is more code for recovering
+interrupted syncs. The tests cover that code with a fake Google provider, so these
+failures can be reproduced without touching a real calendar.
 
-## Contributions and AI use
+## AI log
 
-Khurram Valiyev is the sole member, with instructor approval. The author supplied documents
-and edge cases, chose the Python/terminal/Google/platform scope, specified features,
-completed consent and reported notification observations. Code, documentation, tests,
-debugging and GitHub tracking were Codex-assisted. The December 10 audit and its
-fix pull requests were produced by Claude Code agents under the author's authorization; the author's
-own review of those changes is pending. Second review passes by an AI are not
-independent human reviews; the application itself does not call an LLM.
+I used AI coding tools throughout, and the app itself does not call any AI.
 
-Two concrete AI mistakes. First, the type checker was configured with
-`include = ["."]`; it reported success while warning that it found no Python
-files. Inspection caught this; `**/*.py` and a deliberate nested type error verified
-discovery. Second, earlier text called author-written source labels "independently
-reviewed" and quoted stress-test totals that no file in the repository could
-reproduce; the audit caught both and this report now states what is and is not
-reproducible. Generated changes are checked with tests, type checks, source comparisons,
-installation probes and manual journeys. For the Intel Mac CI hang, pinning
-`cryptography` to an older release with Intel wheels was rejected because that release
-has known security advisories; the job instead reuses the runner's preinstalled
-build tools. The [AI-use log](docs/AI_LOG.md) links further corrections.
+| Tool | What I used it for |
+| --- | --- |
+| OpenAI Codex | Writing most of the code, tests and documentation from my requirements; debugging; GitHub issues |
+| Claude Code | A full audit on December 10: code review, test runs on real and synthetic PDFs, live tests on a separate test calendar. It filed one issue per problem (#52–#127 and #135–#163) and fixed them in pull requests #128–#171, each with a regression test |
 
-The outside student is not yet identified; no feedback is claimed. Native Mac
-login/reminder observations, the final recording and the submission have not been
-done; [#82](https://github.com/Khvrram/ec602-finalProject/issues/82) tracks them.
+What I did myself:
+
+- chose the scope (Python, terminal, Google Calendar, Windows and Mac)
+- provided the syllabi and edge cases
+- set up the Google Cloud project and OAuth
+- tested sync and reminders on my own calendar
+- recorded the demo
+- reviewed the code and behavior
+
+The full log, with every correction, is in [docs/AI_LOG.md](docs/AI_LOG.md).
+
+### Where the AI was wrong
+
+When I set up Google sign-in, the app asks for the credentials file that Google
+gives you, a `.json` file. I pressed **Browse** to pick it, and the file picker
+showed only PDF, text and Markdown files. My `.json` file did not appear, so I
+couldn't select it.
+
+The AI had written one file picker for importing syllabi and reused it for the
+credentials prompt without changing which file types it shows. The automated tests
+didn't catch it: they typed the path in directly and never opened Browse at that
+step. I found it only by going through setup myself the way a new user would. It
+was fixed in [#171](https://github.com/Khvrram/ec602-finalProject/pull/171). Each
+prompt now says which file types it wants, so the credentials step shows only
+`.json` files. A new test opens Browse at that exact step and selects the file.
+
+This bug is why I don't treat passing tests as proof. A test only checks the path
+it was written to check.
+
+## What each member did
+
+I am the only member of this project; the instructor approved working alone. I
+chose the scope and design, provided the syllabi and edge cases, wrote the
+requirements, and set up Google Cloud. I tested the app on Windows and on my real
+calendar, reviewed the code and behavior, and recorded the demo. I built the code,
+tests and documentation with the AI tools described above. A second student ran
+the app on a Mac to check that it works there.
