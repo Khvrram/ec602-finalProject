@@ -36,7 +36,7 @@ from syllabus_app.sources import ReadCancelled
 from syllabus_app.inputs import check_wall_time, clean_title, parse_clock, parse_day_text, parse_reminder, parse_tags
 from syllabus_app.work_rules import saved_form, saved_note, toggled_done
 from syllabus_app.meeting_review import review_meetings
-from syllabus_app.terminal import Back, Terminal, input_path, run_session
+from syllabus_app.terminal import Back, FileKind, Terminal, input_path, run_session
 from syllabus_app.tui_widgets import Answer, Field, Prompt, PromptPane
 
 
@@ -277,7 +277,9 @@ class InteractiveTerminal(Terminal):
         self.say(declined)
         return False
 
-    def file_path(self, prompt: str, default: str | None = None, *, save: bool = False) -> Path:
+    def file_path(
+        self, prompt: str, default: str | None = None, *, save: bool = False, files: FileKind = "syllabus"
+    ) -> Path:
         value, error = default or "", ""
         while True:
             value = text_of(
@@ -288,6 +290,7 @@ class InteractiveTerminal(Terminal):
                         value=value,
                         error=error,
                         save_path=save,
+                        files=files,
                         hint="Include the filename. Spaces and quoted paths are accepted.",
                     )
                 )

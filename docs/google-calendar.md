@@ -36,8 +36,8 @@ The scopes above match this app's read/write workflow.
 ## Connect
 
 Store the JSON outside the repository. The filenames below are only the defaults the
-app offers; **Browse** or a typed full path to any filename works too, so one JSON can
-serve both platforms.
+app offers; **Browse** (which lists only `.json` files at this step) or a typed full path to
+any filename works too, so one JSON can serve both platforms.
 
 | Platform | Default path |
 | --- | --- |

@@ -14,7 +14,7 @@ from textual.widget import Widget
 from textual.widgets import Button, Checkbox, DirectoryTree, Input, OptionList, Select, Static, TextArea
 from textual.widgets.option_list import Option
 
-from syllabus_app.terminal import expanded_path
+from syllabus_app.terminal import FileKind, expanded_path
 
 type Answer = str | dict[str, str | bool]
 
@@ -39,6 +39,7 @@ class Prompt:
     error: str = ""
     home: bool = False
     save_path: bool = False
+    files: FileKind = "syllabus"  # which files Browse shows
     phrase: str = ""
     fields: tuple[Field, ...] = ()
     submit_label: str = "Continue"
@@ -48,14 +49,22 @@ class Prompt:
     edited: bool = False  # the form already holds typed changes (it was redrawn after an error)
 
 
-FILE_TYPES = {".pdf", ".txt", ".md", ".markdown"}
+# What Browse lists for each kind of file prompt, and how its hint names them.
+FILE_KINDS: dict[FileKind, tuple[str, frozenset[str]]] = {
+    "syllabus": ("PDF, text and Markdown files", frozenset({".pdf", ".txt", ".md", ".markdown", ".text"})),
+    "credentials": ("JSON files (the Google Desktop credentials file)", frozenset({".json"})),
+}
 
 
 class CandidateTree(DirectoryTree):
-    """Hide dot-folders and show only files the importer can read."""
+    """Hide dot-folders and show only the files the current prompt can use."""
+
+    def __init__(self, path: Path, suffixes: frozenset[str], *, id: str | None = None) -> None:
+        self.suffixes = suffixes
+        super().__init__(path, id=id)
 
     def filter_paths(self, paths):
-        return [p for p in paths if not p.name.startswith(".") and (p.suffix.lower() in FILE_TYPES or is_folder(p))]
+        return [p for p in paths if not p.name.startswith(".") and (p.suffix.lower() in self.suffixes or is_folder(p))]
 
 
 def is_folder(path: Path) -> bool:
@@ -73,8 +82,9 @@ def start_folder() -> Path:
 class FilePicker(ModalScreen[Path | None]):
     BINDINGS = [Binding("escape", "cancel", "Cancel")]
 
-    def __init__(self, value: str) -> None:
+    def __init__(self, value: str, files: FileKind = "syllabus") -> None:
         super().__init__()
+        self.described, self.suffixes = FILE_KINDS[files]
         try:
             start = expanded_path(value) if value else start_folder()
             self.folder = start.parent if not start.is_dir() else start
@@ -88,7 +98,7 @@ class FilePicker(ModalScreen[Path | None]):
         with Vertical(id="file-dialog"):
             yield Static("Choose a file", classes="prompt-title")
             yield Static(
-                "Showing PDF, text and Markdown files. Select one, then Use file; then press Continue.", classes="hint"
+                f"Showing {self.described}. Select one, then Use file; then press Continue.", classes="hint"
             )
             with Horizontal(id="folder-bar"):
                 yield Input(str(self.folder), id="folder")
@@ -97,7 +107,7 @@ class FilePicker(ModalScreen[Path | None]):
             with Horizontal(id="shortcuts"):
                 for name in ("Downloads", "Documents", "Desktop"):
                     yield Button(name, id="go-" + name.lower())
-            yield CandidateTree(self.folder, id="file-tree")
+            yield CandidateTree(self.folder, self.suffixes, id="file-tree")
             yield Static("No file selected", id="selected-file", markup=False)
             with Horizontal(classes="prompt-buttons"):
                 yield Button("Use file", id="use-file", variant="primary", disabled=True)
@@ -476,7 +486,9 @@ class PromptPane(Vertical):
                 else:
                     self.cancel()
             case "browse":
-                self.app.push_screen(FilePicker(self.query_one("#answer", Input).value), self.picked)
+                self.app.push_screen(
+                    FilePicker(self.query_one("#answer", Input).value, self.prompt.files), self.picked
+                )
 
     def picked(self, path: Path | None) -> None:
         if path is not None and not self.answered:
