@@ -10,7 +10,7 @@ from pathlib import Path
 import sqlite3
 import sys
 from collections.abc import Sequence
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 from syllabus_app.application import (
     add_manual,
@@ -89,6 +89,8 @@ from syllabus_app.work_rules import (
 
 
 NOTHING_CHANGED = "Cancelled — nothing was changed."
+# What a file prompt asks for; the interactive Browse window lists only matching files.
+FileKind = Literal["syllabus", "credentials"]
 PRACTICE_FOLDER = "practice"  # --simulate without --data-dir lives here, apart from the real saved work
 WINDOWS_RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 
@@ -175,7 +177,9 @@ class Terminal:
             else:
                 self.say(f"Choose a number from 1 to {len(options)}; unavailable choices cannot be selected.")
 
-    def file_path(self, prompt: str, default: str | None = None, *, save: bool = False) -> Path:
+    def file_path(
+        self, prompt: str, default: str | None = None, *, save: bool = False, files: FileKind = "syllabus"
+    ) -> Path:
         return self.value(prompt, lambda value: input_path(value, existing=not save), default)
 
     def paste(self) -> str:
@@ -1569,6 +1573,7 @@ class Terminal:
         path = self.file_path(
             "Google Desktop credentials JSON file",
             str(self.connection.client_path if self.connection else default_client_path()),
+            files="credentials",
         )
         connection = GoogleConnection(path)
         while True:
