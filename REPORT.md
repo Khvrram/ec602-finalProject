@@ -2,7 +2,7 @@
 
 **Khurram Valiyev · EC602 · December 10, 2026**
 
-**Demo video:** _link to be added_
+**Demo video:** https://youtu.be/SGtS4OsP1qw
 
 ## What I did
 
