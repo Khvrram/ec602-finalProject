@@ -169,7 +169,8 @@ I turned each one into a ticket:
   ([#171](https://github.com/Khvrram/ec602-finalProject/pull/171)).
 
 I also asked for the stress test with more than 200 syllabus PDFs and for the
-December 10 audit, and I set their rules. Live tests could only use a separate test
+December 10 audit. The stress test ran locally, and its PDFs were not committed, so its
+results cannot be regenerated from the repository. I set the rules for both runs: live tests could only use a separate test
 calendar, and my real data was never touched. I went through what they found and
 decided what to fix and what to leave
 ([#168](https://github.com/Khvrram/ec602-finalProject/issues/168)). I also made the

@@ -46,6 +46,6 @@ review, target calendar and Sync preview in a [glossary](docs/first-session.md#g
 [Tests and contributing](CONTRIBUTING.md) · [Report](REPORT.md) ·
 [Delivery checklist](docs/delivery.md) · [GitHub board](https://github.com/Khvrram/ec602-finalProject/issues/11)
 
-Native Mac and outside-student acceptance remain open, and some
+A second student has run the app on a Mac. Some
 [parsing limits](https://github.com/Khvrram/ec602-finalProject/issues/168) were deliberately left. Review
 extracted work against the source.

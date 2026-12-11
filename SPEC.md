@@ -217,9 +217,8 @@ courses or one chosen course; it does not establish Google mappings or guarantee
 
 Follow [review/CI gates](CONTRIBUTING.md). Tests cover extraction, storage, time zones,
 review, provider failures, installation and OCR. CI targets Windows Python 3.13/3.14
-and macOS 15 ARM/Intel Python 3.13. Real Mac authorization/Keychain/reminders and
-outside-student feedback remain in #7/#8; preparation and simulation cannot close them.
-Report, recording and submission remain in #9/#10. Recheck the board for current status.
+and macOS 15 ARM/Intel Python 3.13. A second student ran the app on a Mac (#7/#8). The report, video and submission
+were delivered on December 10, 2026 (#9/#10); see the [delivery record](docs/delivery.md).
 
 ## Reference: implementation boundaries
 
