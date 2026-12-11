@@ -1,8 +1,8 @@
 # Demo recording plan
 
 Record **at most six minutes**, with the author narrating. Show the app, tests running
-and actual code explained. Video and submission are still pending; use the
-[delivery checklist](delivery.md).
+and actual code explained. The recorded video is at https://youtu.be/SGtS4OsP1qw; see the
+[delivery record](delivery.md).
 
 ## Prepare
 

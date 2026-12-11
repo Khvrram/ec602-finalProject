@@ -2,8 +2,8 @@
 
 Recruit a student who did not implement the app. A Mac student can cover both
 [#7](https://github.com/Khvrram/ec602-finalProject/issues/7) and
-[#8](https://github.com/Khvrram/ec602-finalProject/issues/8). These human trials are
-still pending. Allow about an hour plus installation.
+[#8](https://github.com/Khvrram/ec602-finalProject/issues/8). A second student has
+run the app on a Mac. Allow about an hour plus installation.
 
 Start with the [Mac](trial-macos.md) or [Windows](trial-windows.md) guide. Return the
 [results form](student-trial-results.md); use the [manual](../USER_MANUAL.md) when needed.

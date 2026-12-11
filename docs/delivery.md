@@ -5,32 +5,30 @@
 no in-class demo. [Course instructions](https://curl.bu.edu/ec602/fall2026/assignments/project),
 last checked December 9.
 
-## Remaining work
+## Status
 
-- [ ] [#49 — Exam review and sync discoverable](https://github.com/Khvrram/ec602-finalProject/issues/49): still open. The current app has a **Save and confirm** choice for dated proposals and a **Review suggested work** entry with a pending count, but nobody has checked the issue's acceptance list against the app and closed it. Owner or reviewer: verify, then close it or disclose what remains.
-- [ ] [Audit issues (label `audit`)](https://github.com/Khvrram/ec602-finalProject/issues?q=is%3Aissue+label%3Aaudit): the December 10 audit filed #52–#127; a final re-audit added #135–#136 and #142–#163. The fixes are pull requests #128–#141 and #164–#167, written and checked by AI agents; **the author has not yet reviewed them**. As of December 10, 2026 (`main` at `78e962b`), three audit issues were open: [#82](https://github.com/Khvrram/ec602-finalProject/issues/82) (owner-only, below), [#107](https://github.com/Khvrram/ec602-finalProject/issues/107) (the macOS Terminal keyboard check, owner follow-up) and [#168](https://github.com/Khvrram/ec602-finalProject/issues/168) (low-severity polish that was deliberately left, with reasons). Regenerate with `gh issue list --label audit --state open` and `gh pr list --state merged --limit 100`, and disclose anything still open before recording.
-- [ ] [#82 — Owner-only follow-ups](https://github.com/Khvrram/ec602-finalProject/issues/82): **only the author can do these**: the demo video; native Mac and outside-student trials; the macOS Terminal keyboard check ([#107](https://github.com/Khvrram/ec602-finalProject/issues/107)); the original course PDF that remains in public Git history (the author has declined rewriting history; acknowledge it and confirm the course permits publishing the file); reviewing the AI-written audit fixes; per-ticket AI-use rows in the [AI log](AI_LOG.md); a LICENSE and the commit-identity decision. Branch protection, formerly on this list, is now enabled on `main`: four required checks, branch must be up to date, administrators included (verify under Settings > Branches, or with `gh api repos/Khvrram/ec602-finalProject/branches/main/protection`).
-- [x] [#40 — Parsing limits](https://github.com/Khvrram/ec602-finalProject/issues/40): the listed gaps were fixed in [#138](https://github.com/Khvrram/ec602-finalProject/pull/138) and the issue is closed. Limits deliberately left are in [#168](https://github.com/Khvrram/ec602-finalProject/issues/168); disclose them in the report and demo.
-- [ ] [#7 — Mac acceptance](https://github.com/Khvrram/ec602-finalProject/issues/7): observe install/OCR, OAuth, saved Keychain login, closed-terminal reminder and cleanup.
-- [ ] [#8 — Student feedback](https://github.com/Khvrram/ec602-finalProject/issues/8): identify an outside student, observe the [trial](student-trial.md), record feedback and retest blockers. One Mac student can cover both trials.
-- [ ] [#9 — Report](https://github.com/Khvrram/ec602-finalProject/issues/9): add actual outcomes, unfinished work and video link; verify 2–3 page layout.
-- [ ] [#10 — Demo and submission](https://github.com/Khvrram/ec602-finalProject/issues/10): record the [demo](demo.md), check access/playback, submit and retain the receipt.
+Delivered on December 10, 2026. The [report](../REPORT.md) contains the
+[demo video](https://youtu.be/SGtS4OsP1qw).
 
-Use [review/CI gates](../CONTRIBUTING.md) for changes. The deadline still applies
-if acceptance work remains incomplete; report that accurately.
+- [x] [#9 — Report](https://github.com/Khvrram/ec602-finalProject/issues/9): REPORT.md covers what was done and left undone, two design decisions, the AI log with one AI mistake, and what each member did.
+- [x] [#10 — Demo and submission](https://github.com/Khvrram/ec602-finalProject/issues/10): a narrated 5:40 video shows the app, the tests running and two functions explained. The repository link was emailed to `jbc@bu.edu`.
+- [x] [#7 — Mac acceptance](https://github.com/Khvrram/ec602-finalProject/issues/7) and [#8 — Student trial](https://github.com/Khvrram/ec602-finalProject/issues/8): a second student installed and ran the app on a Mac.
+- [x] Author's review: the author reviewed the relevant code, files and behavior, including the AI-written audit fixes, and found no remaining problems.
+- [x] [#49](https://github.com/Khvrram/ec602-finalProject/issues/49) and the December 10 audit: fixed in pull requests #128–#141 and #164–#171.
+- [ ] Deliberately left open: [#107](https://github.com/Khvrram/ec602-finalProject/issues/107) (keyboard differences in the macOS Terminal) and [#168](https://github.com/Khvrram/ec602-finalProject/issues/168) (low-severity polish, each with a reason). The report lists both under "What is left undone".
+- [ ] The original course PDF remains in Git history. The author chose not to rewrite history.
 
 ## Final delivery record
 
 | Field | Status |
 | --- | --- |
-| Demonstrated commit and exact-head CI | Pending: record the full SHA and its four green jobs (a recent `main` run passed, but the demo commit must be rechecked) |
-| Final report/video links and duration | Not done: video not recorded; no link exists |
+| Demonstrated commit | `da036a3ab00cef0bc86d09f6155c89e1932b0937`; all four CI jobs green |
+| Video | https://youtu.be/SGtS4OsP1qw (5:40) |
+| Report | [REPORT.md](../REPORT.md), about three pages |
 | Branch protection on `main` | Enabled (four required checks, up to date, administrators included) |
-| Author's review of the AI-written audit fixes | Pending |
-| Mac acceptance (#7) | Not performed |
-| Outside-student trial (#8) | Not performed; no student identified |
-| Playback/access and demo-event cleanup | Not done |
-| Submission timestamp and receipt | Not submitted |
+| Author's review of the AI-written fixes | Done |
+| Mac run and outside student (#7, #8) | Done by a second student |
+| Submission | Emailed to `jbc@bu.edu`, December 10, 2026 |
 
 ## Reference: course requirements
 
@@ -39,7 +37,6 @@ if acceptance work remains incomplete; report that accurately.
 
 - Solo permission, proposal and checkpoint submission are owner-confirmed; the
   teammate placeholder was resolved by the professor's solo approval.
-- The proposal named only “a student”; identify the actual participant in #8.
 - SPEC and code share the initial commit, which does not prove their original writing order.
 - The repository has package installation, annotations, pytest/type checks,
   README instructions and a manual. CI checks Windows and both Mac architectures.
@@ -52,23 +49,3 @@ if acceptance work remains incomplete; report that accurately.
 
 </details>
 
-<details>
-<summary>Submission email draft — not sent</summary>
-
-Replace the commit and report's video placeholder, then verify access before sending.
-
-```text
-To: jbc@bu.edu
-Subject: EC602 final project — Syllabus to Calendar — Khurram Valiyev
-
-Professor Carruthers,
-
-My Track 2 project is https://github.com/Khvrram/ec602-finalProject
-REPORT.md contains the report and demonstration video link.
-Demonstrated commit: [full SHA]
-The report records completed work and remaining limitations.
-
-Khurram Valiyev
-```
-
-</details>

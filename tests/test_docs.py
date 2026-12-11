@@ -50,6 +50,7 @@ def test_report_has_no_author_instructions_or_unreproducible_claims() -> None:
     assert "cannot be regenerated from" in report  # Local-run numbers are labelled as such.
 
 
-def test_delivery_record_names_open_issue_49_and_marks_unperformed_trials() -> None:
+def test_delivery_record_names_the_demonstrated_commit_video_and_open_issues() -> None:
     delivery = (ROOT / "docs/delivery.md").read_text(encoding="utf-8")
-    assert "issues/49" in delivery and "Not performed" in delivery
+    assert "issues/49" in delivery and "issues/107" in delivery and "issues/168" in delivery
+    assert "da036a3ab00cef0bc86d09f6155c89e1932b0937" in delivery and "youtu.be/" in delivery
