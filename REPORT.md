@@ -141,9 +141,42 @@ it was written to check.
 
 ## What each member did
 
-I am the only member of this project; the instructor approved working alone. I
-chose the scope and design, provided the syllabi and edge cases, wrote the
-requirements, and set up Google Cloud. I tested the app on Windows and on my real
-calendar, reviewed the code and behavior, and recorded the demo. I built the code,
-tests and documentation with the AI tools described above. A second student ran
-the app on a Mac to check that it works there.
+I am the only member of this project, and the instructor approved working alone.
+The AI tools wrote much of the code. I ran the project: I decided what to build,
+broke it into tickets, checked every result and sent work back when it was wrong.
+
+**Planning and tickets.** I set the project up as a GitHub project board with
+sprints and quality gates ([#11](https://github.com/Khvrram/ec602-finalProject/issues/11)).
+I wrote the tickets for each feature: deadline extraction, the review menu, sync without
+duplicates, Google sign-in, reminders, course colors, courses without a syllabus,
+one-command setup and clearing events by date (#1–#17, #30–#35). I gave those tickets
+to the AI tools to work on. They expanded each one into a detailed plan, code and
+tests. I then checked the result against what I had asked for.
+
+**Finding problems.** Using the app myself is how most of the real problems surfaced.
+I turned each one into a ticket:
+
+- Adding and editing exams in the numbered prompts was too awkward. That led to the
+  full interactive interface
+  ([#47](https://github.com/Khvrram/ec602-finalProject/issues/47)).
+- It wasn't clear where to review exams or how to sync
+  ([#49](https://github.com/Khvrram/ec602-finalProject/issues/49)).
+- Deleting a syllabus left its suggestions behind, and reviewed classes could disappear
+  ([#50](https://github.com/Khvrram/ec602-finalProject/issues/50)).
+- My first test reminder never arrived. I kept that failure on record until I had seen
+  a reminder actually arrive.
+- Browse hid the Google credentials file
+  ([#171](https://github.com/Khvrram/ec602-finalProject/pull/171)).
+
+I also asked for the stress test with more than 200 syllabus PDFs and for the
+December 10 audit, and I set their rules. Live tests could only use a separate test
+calendar, and my real data was never touched. I went through what they found and
+decided what to fix and what to leave
+([#168](https://github.com/Khvrram/ec602-finalProject/issues/168)). I also made the
+calls the tools could not make for me, such as working alone, choosing Google over
+Notion, and keeping the git history as it is.
+
+**Setup, testing and delivery.** I set up the Google Cloud project, OAuth and test
+users. I tested sync and reminders on my own calendar and reviewed the code, files
+and behavior myself. I recorded and narrated the demo. I also arranged for a second
+student to install and run the app on a Mac, which they did.
